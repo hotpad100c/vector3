@@ -3,6 +3,7 @@ package ml.mypals.vectorthree.mc.gpu;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import ml.mypals.vectorthree.mixin.minecraft.EffectInstanceAccessor;
 import ml.mypals.vectorthree.mixin.minecraft.ShaderInstanceAccessor;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4fc;
@@ -284,6 +285,8 @@ public final class RenderPass implements AutoCloseable {
         // Vanilla skips glUseProgram for the program it applied last; this pass left another one in use.
         ShaderInstanceAccessor.vector3$setLastProgramId(-1);
         ShaderInstanceAccessor.vector3$setLastAppliedShader(null);
+        EffectInstanceAccessor.vector3$setLastProgramId(-1);
+        EffectInstanceAccessor.vector3$setLastAppliedEffect(null);
         GlStateManager._disableScissorTest();
         if (wasScissor) GlStateManager._enableScissorTest();
         if (wasBlend) GlStateManager._enableBlend();

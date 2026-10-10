@@ -26,6 +26,9 @@ public interface PartRig {
     /** The model was just set up again: forget what earlier poses did to it. */
     default void begin() {}
 
+    /** Every pose of the frame has been applied. */
+    default void end() {}
+
     /** Writes each enabled channel of the pose's parts into the model; with the pose's joints on, joined parts follow. */
     void apply(EntityPose pose);
 

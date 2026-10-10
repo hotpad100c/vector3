@@ -119,6 +119,7 @@ public final class AlbedoCapture {
     public static @Nullable GpuTextureView depthView() { return ready ? Gpu.depth(target) : null; }
     public static void blockChanged(BlockPos pos) { BlockAlbedoCapture.invalidate(pos); }
     public static void chunkChanged(int x, int z) { BlockAlbedoCapture.invalidateChunk(x, z); }
+    public static void regionChanged(BlockPos min, BlockPos max) { BlockAlbedoCapture.invalidateRegion(min, max); }
 
     public static void clear() {
         collecting = false;

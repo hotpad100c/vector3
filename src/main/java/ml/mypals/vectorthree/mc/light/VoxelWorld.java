@@ -5,7 +5,12 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import ml.mypals.vectorthree.mc.gpu.GpuBuffer;
 import ml.mypals.vectorthree.core.light.VoxelLayout;
 import net.minecraft.client.Minecraft;
+import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
+import ml.mypals.vectorthree.mc.shape.area.AreaShape;
+import ml.mypals.vectorthree.mc.shape.area.AreaSuppression;
 import net.minecraft.client.multiplayer.ClientLevel;
+import org.joml.Matrix4d;
+import org.joml.Vector3d;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -26,6 +31,7 @@ import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -53,14 +59,19 @@ public final class VoxelWorld {
     private static boolean tagsDirty;
     private static int minX, minY, minZ;
     private static boolean ready;
+    private static int[] baseFlags;
+    private static final Map<Long, int[]> OVERLAY = new HashMap<>();
+    private static final Map<Long, Integer> OVERLAY_FLAGS = new HashMap<>();
+    private static final int[] COMPOSED = new int[VoxelLayout.WORDS];
+    private static long overlaySignature, overlayAt;
 
     private VoxelWorld() {}
 
-    private static final byte NOTHING = 0, SOLID = 1, GLASS = 2;
+    public static final byte NOTHING = 0, SOLID = 1, GLASS = 2;
     private static final Map<BlockState, Byte> KINDS = new IdentityHashMap<>();
 
     /** What a block does to light: nothing, stops it, or passes it dimmed (glass, ice and other see-through cubes). */
-    static byte kind(BlockState state) {
+    public static byte kind(BlockState state) {
         Byte known = KINDS.get(state);
         if (known != null) return known;
         byte kind = NOTHING;
@@ -80,6 +91,13 @@ public final class VoxelWorld {
     public static void blockChanged(BlockPos pos, BlockState before, BlockState after) {
         if (world == null || kind(before) == kind(after)) return;
         DIRTY_SECTIONS.add(VoxelLayout.key(pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4));
+    }
+
+    public static void regionChanged(BlockPos min, BlockPos max) {
+        if (world == null) return;
+        for (int x = min.getX() >> 4; x <= max.getX() >> 4; x++)
+            for (int y = min.getY() >> 4; y <= max.getY() >> 4; y++)
+                for (int z = min.getZ() >> 4; z <= max.getZ() >> 4; z++) DIRTY_SECTIONS.add(VoxelLayout.key(x, y, z));
     }
 
     public static void columnChanged(int chunkX, int chunkZ) {
@@ -121,6 +139,10 @@ public final class VoxelWorld {
         boxBuffer = null;
         boxCount = 0;
         slotKey = null;
+        baseFlags = null;
+        OVERLAY.clear();
+        OVERLAY_FLAGS.clear();
+        overlaySignature = 0;
         tags = null;
         bits = null;
         if (scratch != null) MemoryUtil.memFree(scratch);
@@ -158,6 +180,7 @@ public final class VoxelWorld {
             slotKey[slot] = key;
             if ((++built & 3) == 0 && System.nanoTime() > deadline) break;
         }
+        updateOverlay();
         if (tagsDirty) {
             upload(tagBuffer, tags, 0, tags.length);
             tagsDirty = false;
@@ -172,6 +195,7 @@ public final class VoxelWorld {
         slotKey = new long[VoxelLayout.SLOTS];
         Arrays.fill(slotKey, NONE);
         tags = new int[VoxelLayout.SLOTS];
+        baseFlags = new int[VoxelLayout.SLOTS];
         bits = new int[VoxelLayout.SLOTS * VoxelLayout.WORDS];
         scratch = MemoryUtil.memAlloc(VoxelLayout.WORDS * 4).order(ByteOrder.nativeOrder());
         tagBuffer = Gpu.device().createBuffer(() -> "vector3_voxel_tags",
@@ -215,10 +239,14 @@ public final class VoxelWorld {
                 LevelChunkSection section = chunk.getSection(index);
                 if (!section.hasOnlyAir() && section.maybeHas(VoxelWorld::occluder)) {
                     Arrays.fill(bits, base, base + VoxelLayout.WORDS, 0);
+                    int baseX = sx << 4, baseY = sy << 4, baseZ = sz << 4;
+                    boolean hidden = AreaSuppression.overlaps(baseX, baseY, baseZ, baseX + 15, baseY + 15, baseZ + 15);
+                    BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
                     for (int y = 0; y < 16; y++)
                         for (int z = 0; z < 16; z++)
                             for (int x = 0; x < 16; x++) {
                                 byte kind = kind(section.getBlockState(x, y, z));
+                                if (kind == NOTHING || hidden && AreaSuppression.isSuppressed(pos.set(baseX + x, baseY + y, baseZ + z))) continue;
                                 if (kind == SOLID) {
                                     VoxelLayout.set(bits, base, x, y, z);
                                     flags |= VoxelLayout.FILLED;
@@ -227,15 +255,103 @@ public final class VoxelWorld {
                                     flags |= VoxelLayout.FILLED | VoxelLayout.GLASS;
                                 }
                             }
-                    if ((flags & VoxelLayout.FILLED) != 0) upload(bitBuffer, bits, base, VoxelLayout.WORDS);
                 }
             }
         }
-        int tag = chunk == null ? 0 : VoxelLayout.tag(sx, sy, sz, flags);
+        baseFlags[slot] = flags;
+        publish(slot, VoxelLayout.key(sx, sy, sz), sx, sy, sz);
+    }
+
+    // The section as the shader sees it: the world's blocks, plus the blocks that area shapes show here.
+    private static void publish(int slot, long key, int sx, int sy, int sz) {
+        int base = slot * VoxelLayout.WORDS;
+        int flags = baseFlags[slot];
+        int[] overlay = OVERLAY.get(key);
+        if (overlay != null) {
+            flags |= VoxelLayout.PRESENT | OVERLAY_FLAGS.get(key);
+            if ((baseFlags[slot] & VoxelLayout.FILLED) != 0) System.arraycopy(bits, base, COMPOSED, 0, VoxelLayout.WORDS);
+            else Arrays.fill(COMPOSED, 0);
+            for (int i = 0; i < VoxelLayout.WORDS; i++) COMPOSED[i] |= overlay[i];
+            upload(bitBuffer, COMPOSED, 0, base, VoxelLayout.WORDS);
+        } else if ((flags & VoxelLayout.FILLED) != 0) {
+            upload(bitBuffer, bits, base, base, VoxelLayout.WORDS);
+        }
+        int tag = flags == 0 ? 0 : VoxelLayout.tag(sx, sy, sz, flags);
         if (tags[slot] != tag) {
             tags[slot] = tag;
             tagsDirty = true;
         }
+    }
+
+    private static List<AreaShape> stampingAreas() {
+        List<AreaShape> found = new ArrayList<>();
+        for (String id : ShapeTrackRegistry.shapeIds()) {
+            if (ShapeTrackRegistry.shape(id) instanceof AreaShape area && area.stampsLight()) found.add(area);
+        }
+        return found;
+    }
+
+    // Blocks that area shapes show somewhere else: stamped into the sections around that place, a block of the
+    // source covering the cells its transformed cube holds the centre of.
+    private static void updateOverlay() {
+        List<AreaShape> areas = stampingAreas();
+        long signature = areas.size();
+        for (AreaShape area : areas) signature = signature * 31 + area.stampVersion();
+        signature = ((signature * 31 + minX) * 31 + minY) * 31 + minZ;
+        long now = System.nanoTime();
+        if (signature == overlaySignature || now - overlayAt < 80_000_000L) return;
+        overlaySignature = signature;
+        overlayAt = now;
+        Set<Long> touched = new HashSet<>(OVERLAY.keySet());
+        OVERLAY.clear();
+        OVERLAY_FLAGS.clear();
+        double windowMinX = minX * 16.0, windowMinY = minY * 16.0, windowMinZ = minZ * 16.0;
+        double windowMaxX = windowMinX + VoxelLayout.GX * 16.0, windowMaxY = windowMinY + VoxelLayout.GY * 16.0,
+                windowMaxZ = windowMinZ + VoxelLayout.GZ * 16.0;
+        Vector3d corner = new Vector3d(), center = new Vector3d();
+        for (AreaShape area : areas) {
+            Matrix4d transform = area.stampTransform();
+            Matrix4d inverse = transform.invert(new Matrix4d());
+            long[] cells = area.stampCells();
+            byte[] kinds = area.stampKinds();
+            for (int i = 0; i < cells.length; i++) {
+                int cx = BlockPos.getX(cells[i]), cy = BlockPos.getY(cells[i]), cz = BlockPos.getZ(cells[i]);
+                double lowX = Double.MAX_VALUE, lowY = Double.MAX_VALUE, lowZ = Double.MAX_VALUE;
+                double highX = -Double.MAX_VALUE, highY = -Double.MAX_VALUE, highZ = -Double.MAX_VALUE;
+                for (int corners = 0; corners < 8; corners++) {
+                    transform.transformPosition(corner.set(cx + (corners & 1), cy + (corners >> 1 & 1), cz + (corners >> 2 & 1)));
+                    lowX = Math.min(lowX, corner.x); highX = Math.max(highX, corner.x);
+                    lowY = Math.min(lowY, corner.y); highY = Math.max(highY, corner.y);
+                    lowZ = Math.min(lowZ, corner.z); highZ = Math.max(highZ, corner.z);
+                }
+                if (highX < windowMinX || lowX >= windowMaxX || highY < windowMinY || lowY >= windowMaxY
+                        || highZ < windowMinZ || lowZ >= windowMaxZ) continue;
+                for (int x = (int) Math.floor(lowX); x <= (int) Math.floor(highX); x++)
+                    for (int y = (int) Math.floor(lowY); y <= (int) Math.floor(highY); y++)
+                        for (int z = (int) Math.floor(lowZ); z <= (int) Math.floor(highZ); z++) {
+                            inverse.transformPosition(center.set(x + 0.5, y + 0.5, z + 0.5));
+                            if (center.x < cx - 1e-4 || center.x > cx + 1 + 1e-4 || center.y < cy - 1e-4 || center.y > cy + 1 + 1e-4
+                                    || center.z < cz - 1e-4 || center.z > cz + 1 + 1e-4) continue;
+                            stamp(x, y, z, kinds[i]);
+                        }
+            }
+        }
+        touched.addAll(OVERLAY.keySet());
+        for (long key : touched) {
+            int sx = (int) (key << 38 >> 38), sz = (int) (key >> 26 << 38 >> 38), sy = (int) (key >> 52 << 52 >> 52);
+            if (sx < minX || sx >= minX + VoxelLayout.GX || sy < minY || sy >= minY + VoxelLayout.GY
+                    || sz < minZ || sz >= minZ + VoxelLayout.GZ) continue;
+            int slot = VoxelLayout.slot(sx, sy, sz);
+            if (slotKey[slot] == key) publish(slot, key, sx, sy, sz);
+        }
+    }
+
+    private static void stamp(int x, int y, int z, byte kind) {
+        long key = VoxelLayout.key(x >> 4, y >> 4, z >> 4);
+        int[] words = OVERLAY.computeIfAbsent(key, k -> new int[VoxelLayout.WORDS]);
+        if (kind == SOLID) VoxelLayout.set(words, 0, x & 15, y & 15, z & 15);
+        else VoxelLayout.setGlass(words, 0, x & 15, y & 15, z & 15);
+        OVERLAY_FLAGS.merge(key, VoxelLayout.FILLED | (kind == GLASS ? VoxelLayout.GLASS : 0), (a, b) -> a | b);
     }
 
     // Living things and vehicles near the camera as boxes, in blocks from the window corner; they move every frame.
@@ -274,13 +390,17 @@ public final class VoxelWorld {
     }
 
     private static void upload(GpuBuffer buffer, int[] source, int offset, int count) {
+        upload(buffer, source, offset, offset, count);
+    }
+
+    private static void upload(GpuBuffer buffer, int[] source, int offset, int destination, int count) {
         ByteBuffer data = count == VoxelLayout.WORDS ? scratch : MemoryUtil.memAlloc(count * 4);
         try {
             data.clear();
             data.order(ByteOrder.nativeOrder()).asIntBuffer().put(source, offset, count);
             data.limit(count * 4);
             Gpu.device().createCommandEncoder().writeToBuffer(
-                    buffer.slice((long) offset * 4, (long) count * 4), data);
+                    buffer.slice((long) destination * 4, (long) count * 4), data);
         } finally {
             if (data != scratch) MemoryUtil.memFree(data);
         }

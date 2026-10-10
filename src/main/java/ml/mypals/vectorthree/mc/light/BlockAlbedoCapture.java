@@ -22,6 +22,9 @@ import ml.mypals.vectorthree.mc.gpu.PrimitiveTopology;
 import ml.mypals.vectorthree.mc.gpu.RenderPass;
 import ml.mypals.vectorthree.mc.gpu.RenderPipeline;
 import ml.mypals.vectorthree.mc.render.DrawType;
+import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
+import ml.mypals.vectorthree.mc.shape.area.AreaShape;
+import ml.mypals.vectorthree.mc.shape.area.AreaSuppression;
 import ml.mypals.vectorthree.mc.render.ShapeDraws;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.color.block.BlockColors;
@@ -46,19 +49,23 @@ import org.lwjgl.system.MemoryUtil;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/** Local opaque-block albedo meshes, independent of the active chunk renderer and shader pack. */
+/**
+ * Opaque-block albedo meshes, independent of the active chunk renderer and shader pack. They are kept per 16-block
+ * section and shared by every light that reaches the section; sections are built nearest first within a time budget
+ * and rebuilt only when the blocks around them change.
+ */
 final class BlockAlbedoCapture {
-    private static final int GRID = 4;
-    private static final int MAX_CELLS = 32768;
-    private static final int MAX_LIGHTS = 4;
-    private static final Map<Key, Cache> CACHES = new LinkedHashMap<>();
+    private static final int MAX_SECTIONS = 12000;
+    private static final long BUILD_BUDGET_NANOS = 3_000_000L;
+    private static final int KEEP_FRAMES = 300;
+    private static final Map<Long, Cache> CACHES = new HashMap<>();
     private static RenderPipeline solidPipeline, cutoutPipeline;
     private static ClientLevel world;
     private static int frame;
@@ -78,50 +85,82 @@ final class BlockAlbedoCapture {
         }
         frame++;
         Vec3 eye = minecraft.gameRenderer.getMainCamera().getPosition();
-        List<Light> lights = new ArrayList<>(LightRenderer.activeLights());
-        lights.sort(Comparator.comparingDouble(light -> light.position().distanceToSqr(eye)));
-        Set<Key> wanted = new HashSet<>();
-        int newBuilds = 0;
-        for (int i = 0; i < Math.min(MAX_LIGHTS, lights.size()); i++) {
-            Key key = bounds(level, lights.get(i));
-            if (key == null) continue;
-            wanted.add(key);
-            Cache cache = CACHES.computeIfAbsent(key, Cache::new);
-            if ((cache.dirty || frame - cache.builtFrame > 120) && newBuilds < 1) {
-                cache.build();
-                cache.builtFrame = frame;
+        Set<Long> wanted = new HashSet<>();
+        for (Light light : LightRenderer.activeLights()) addSections(level, light, wanted);
+        List<Long> order = new ArrayList<>(wanted);
+        double ex = eye.x / 16.0 - 0.5, ey = eye.y / 16.0 - 0.5, ez = eye.z / 16.0 - 0.5;
+        order.sort(Comparator.comparingDouble(key -> {
+            double dx = BlockPos.getX(key) - ex, dy = BlockPos.getY(key) - ey, dz = BlockPos.getZ(key) - ez;
+            return dx * dx + dy * dy + dz * dz;
+        }));
+        if (order.size() > MAX_SECTIONS) order = order.subList(0, MAX_SECTIONS);
+        long start = System.nanoTime();
+        boolean built = false;
+        for (long key : order) {
+            Cache cache = CACHES.get(key);
+            if (cache == null) {
+                if (!level.hasChunk(BlockPos.getX(key), BlockPos.getZ(key))) continue;
+                cache = new Cache(BlockPos.getX(key), BlockPos.getY(key), BlockPos.getZ(key));
+                CACHES.put(key, cache);
+            }
+            cache.usedFrame = frame;
+            if (cache.dirty && (!built || System.nanoTime() - start < BUILD_BUDGET_NANOS)) {
+                cache.build(level);
                 cache.dirty = false;
-                newBuilds++;
+                built = true;
             }
         }
-        CACHES.entrySet().removeIf(entry -> {
-            if (wanted.contains(entry.getKey())) return false;
-            entry.getValue().close();
+        CACHES.values().removeIf(cache -> {
+            if (frame - cache.usedFrame <= KEEP_FRAMES) return false;
+            cache.close();
             return true;
         });
-        return CACHES.values().stream().anyMatch(Cache::hasGeometry);
+        return CACHES.values().stream().anyMatch(cache -> cache.usedFrame == frame && cache.hasGeometry())
+                || !areas().isEmpty();
     }
 
     static void draw(RenderPass pass, Matrix4f view) {
         Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-        for (Cache cache : CACHES.values()) cache.draw(pass, view, eye);
+        for (Cache cache : CACHES.values()) if (cache.usedFrame == frame) cache.draw(pass, view, eye);
+        for (AreaShape area : areas()) area.drawBlocks(pass, pipeline(false), pipeline(true), view, eye);
     }
 
-    static void invalidate(BlockPos pos) {
+    private static List<AreaShape> areas() {
+        List<AreaShape> found = new ArrayList<>();
+        for (String id : ShapeTrackRegistry.shapeIds()) {
+            if (ShapeTrackRegistry.shape(id) instanceof AreaShape area && area.stampsLight()) found.add(area);
+        }
+        return found;
+    }
+
+    static void invalidateRegion(BlockPos min, BlockPos max) {
         for (Cache cache : CACHES.values()) {
-            Key key = cache.key;
-            if (pos.getX() >= key.minX && pos.getX() <= key.maxX
-                    && pos.getY() >= key.minY && pos.getY() <= key.maxY
-                    && pos.getZ() >= key.minZ && pos.getZ() <= key.maxZ) cache.dirty = true;
+            if (cache.sectionX >= (min.getX() >> 4) - 1 && cache.sectionX <= (max.getX() >> 4) + 1
+                    && cache.sectionY >= (min.getY() >> 4) - 1 && cache.sectionY <= (max.getY() >> 4) + 1
+                    && cache.sectionZ >= (min.getZ() >> 4) - 1 && cache.sectionZ <= (max.getZ() >> 4) + 1) cache.dirty = true;
         }
     }
 
+    static void invalidate(BlockPos pos) {
+        int sectionX = pos.getX() >> 4, sectionY = pos.getY() >> 4, sectionZ = pos.getZ() >> 4;
+        int edgeX = edge(pos.getX() & 15), edgeY = edge(pos.getY() & 15), edgeZ = edge(pos.getZ() & 15);
+        for (int x = 0; x <= 1; x++) {
+            for (int y = 0; y <= 1; y++) {
+                for (int z = 0; z <= 1; z++) {
+                    Cache cache = CACHES.get(BlockPos.asLong(sectionX + x * edgeX, sectionY + y * edgeY, sectionZ + z * edgeZ));
+                    if (cache != null) cache.dirty = true;
+                }
+            }
+        }
+    }
+
+    private static int edge(int local) {
+        return local == 0 ? -1 : local == 15 ? 1 : 0;
+    }
+
     static void invalidateChunk(int chunkX, int chunkZ) {
-        int minX = chunkX << 4, minZ = chunkZ << 4;
         for (Cache cache : CACHES.values()) {
-            Key key = cache.key;
-            if (key.minX <= minX + 15 && key.maxX >= minX
-                    && key.minZ <= minZ + 15 && key.maxZ >= minZ) cache.dirty = true;
+            if (Math.abs(cache.sectionX - chunkX) <= 1 && Math.abs(cache.sectionZ - chunkZ) <= 1) cache.dirty = true;
         }
     }
 
@@ -131,7 +170,7 @@ final class BlockAlbedoCapture {
         world = null;
     }
 
-    private static Key bounds(ClientLevel level, Light light) {
+    private static void addSections(ClientLevel level, Light light, Set<Long> out) {
         Vec3 center = light.position();
         double ex = light.radius(), ey = ex, ez = ex;
         if (light.type() == Light.Type.AREA) {
@@ -142,17 +181,14 @@ final class BlockAlbedoCapture {
             ey += Math.abs(axis.y) * light.areaReach() * 0.5 + halfFace;
             ez += Math.abs(axis.z) * light.areaReach() * 0.5 + halfFace;
         }
-        int x = Math.floorDiv((int) Math.floor(center.x), GRID) * GRID;
-        int y = Math.floorDiv((int) Math.floor(center.y), GRID) * GRID;
-        int z = Math.floorDiv((int) Math.floor(center.z), GRID) * GRID;
-        int hx = (int) Math.ceil(ex) + GRID, hy = (int) Math.ceil(ey) + GRID, hz = (int) Math.ceil(ez) + GRID;
-        // A light too long for the budget keeps the part around it, where the albedo matters most.
-        while ((long) (hx * 2 + 1) * (hy * 2 + 1) * (hz * 2 + 1) > MAX_CELLS) {
-            hx = Math.max(GRID, hx * 9 / 10);
-            hy = Math.max(GRID, hy * 9 / 10);
-            hz = Math.max(GRID, hz * 9 / 10);
+        int minY = Math.max(level.getMinSection(), Math.floorDiv((int) Math.floor(center.y - ey), 16));
+        int maxY = Math.min(level.getMaxSection() - 1, Math.floorDiv((int) Math.floor(center.y + ey), 16));
+        int maxX = Math.floorDiv((int) Math.floor(center.x + ex), 16), maxZ = Math.floorDiv((int) Math.floor(center.z + ez), 16);
+        for (int x = Math.floorDiv((int) Math.floor(center.x - ex), 16); x <= maxX; x++) {
+            for (int z = Math.floorDiv((int) Math.floor(center.z - ez), 16); z <= maxZ; z++) {
+                for (int y = minY; y <= maxY; y++) out.add(BlockPos.asLong(x, y, z));
+            }
         }
-        return new Key(level, x - hx, y - hy, z - hz, x + hx, y + hy, z + hz);
     }
 
     private static RenderPipeline pipeline(boolean cutout) {
@@ -173,19 +209,21 @@ final class BlockAlbedoCapture {
         return result;
     }
 
-    private record Key(ClientLevel level, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {}
-
     private static final class Cache {
-        final Key key;
+        final int sectionX, sectionY, sectionZ;
         final Mesh solid = new Mesh(), cutout = new Mesh();
         boolean dirty = true;
-        int builtFrame;
+        int usedFrame;
 
-        Cache(Key key) { this.key = key; }
+        Cache(int sectionX, int sectionY, int sectionZ) {
+            this.sectionX = sectionX;
+            this.sectionY = sectionY;
+            this.sectionZ = sectionZ;
+        }
 
         boolean hasGeometry() { return !solid.empty() || !cutout.empty(); }
 
-        void build() {
+        void build(ClientLevel level) {
             ByteBufferBuilder solidBytes = new ByteBufferBuilder(2048), cutoutBytes = new ByteBufferBuilder(2048);
             BufferBuilder solidBuilder = new BufferBuilder(solidBytes, VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
             BufferBuilder cutoutBuilder = new BufferBuilder(cutoutBytes, VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
@@ -196,27 +234,29 @@ final class BlockAlbedoCapture {
                 BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
                 BlockPos.MutableBlockPos neighbour = new BlockPos.MutableBlockPos();
                 PoseStack poseStack = new PoseStack();
-                for (int x = key.minX; x <= key.maxX; x++) {
-                    for (int z = key.minZ; z <= key.maxZ; z++) {
-                        if (!key.level.hasChunk(x >> 4, z >> 4)) continue;
-                        for (int y = key.minY; y <= key.maxY; y++) {
+                int minX = sectionX << 4, minY = sectionY << 4, minZ = sectionZ << 4;
+                boolean suppressedHere = AreaSuppression.overlaps(minX, minY, minZ, minX + 15, minY + 15, minZ + 15);
+                for (int x = minX; x < minX + 16; x++) {
+                    for (int z = minZ; z < minZ + 16; z++) {
+                        for (int y = minY; y < minY + 16; y++) {
                             pos.set(x, y, z);
-                            BlockState state = key.level.getBlockState(pos);
-                            if (state.isAir() || state.getRenderShape() != RenderShape.MODEL) continue;
+                            BlockState state = level.getBlockState(pos);
+                            if (state.isAir() || state.getRenderShape() != RenderShape.MODEL
+                                    || suppressedHere && AreaSuppression.isSuppressed(pos)) continue;
                             RenderType layer = ItemBlockRenderTypes.getChunkRenderType(state);
                             if (layer == RenderType.translucent()) continue;
                             BufferBuilder out = layer == RenderType.solid() ? solidBuilder : cutoutBuilder;
                             BakedModel model = dispatcher.getBlockModel(state);
                             poseStack.pushPose();
-                            poseStack.translate(x - key.minX, y - key.minY, z - key.minZ);
+                            poseStack.translate(x - minX, y - minY, z - minZ);
                             for (Direction direction : Direction.values()) {
                                 neighbour.setWithOffset(pos, direction);
-                                if (!Block.shouldRenderFace(state, key.level, pos, direction, neighbour)) continue;
+                                if (!Block.shouldRenderFace(state, level, pos, direction, neighbour)) continue;
                                 random.setSeed(state.getSeed(pos));
-                                emit(out, poseStack.last(), model.getQuads(state, direction, random), colors, state, pos);
+                                emit(level, out, poseStack.last(), model.getQuads(state, direction, random), colors, state, pos);
                             }
                             random.setSeed(state.getSeed(pos));
-                            emit(out, poseStack.last(), model.getQuads(state, null, random), colors, state, pos);
+                            emit(level, out, poseStack.last(), model.getQuads(state, null, random), colors, state, pos);
                             poseStack.popPose();
                         }
                     }
@@ -229,10 +269,10 @@ final class BlockAlbedoCapture {
             }
         }
 
-        private void emit(BufferBuilder out, PoseStack.Pose pose, List<BakedQuad> quads, BlockColors colors, BlockState state,
-                          BlockPos pos) {
+        private void emit(ClientLevel level, BufferBuilder out, PoseStack.Pose pose, List<BakedQuad> quads, BlockColors colors,
+                          BlockState state, BlockPos pos) {
             for (BakedQuad quad : quads) {
-                int tint = quad.isTinted() ? colors.getColor(state, key.level, pos, quad.getTintIndex()) : -1;
+                int tint = quad.isTinted() ? colors.getColor(state, level, pos, quad.getTintIndex()) : -1;
                 out.putBulkData(pose, quad, (tint >> 16 & 255) / 255f, (tint >> 8 & 255) / 255f, (tint & 255) / 255f, 1f,
                         0xF000F0, OverlayTexture.NO_OVERLAY);
             }
@@ -240,7 +280,7 @@ final class BlockAlbedoCapture {
 
         void draw(RenderPass pass, Matrix4f view, Vec3 eye) {
             if (!hasGeometry()) return;
-            float dx = (float) (key.minX - eye.x), dy = (float) (key.minY - eye.y), dz = (float) (key.minZ - eye.z);
+            float dx = (float) ((sectionX << 4) - eye.x), dy = (float) ((sectionY << 4) - eye.y), dz = (float) ((sectionZ << 4) - eye.z);
             solid.draw(pass, pipeline(false), view, dx, dy, dz);
             cutout.draw(pass, pipeline(true), view, dx, dy, dz);
         }

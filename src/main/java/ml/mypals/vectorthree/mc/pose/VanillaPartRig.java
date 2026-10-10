@@ -31,6 +31,9 @@ final class VanillaPartRig implements PartRig {
     private final Map<String, ModelPart> parts = new LinkedHashMap<>();
     // What each joined part was carried by this frame (in its parent's space), so its own rotation and offset can be told.
     private final Map<String, Matrix4f> carries = new HashMap<>();
+    private final Set<String> posed = new java.util.HashSet<>();
+    private static final Map<String, String> OVERLAYS = Map.of("hat", "head", "jacket", "body",
+            "left_sleeve", "left_arm", "right_sleeve", "right_arm", "left_pants", "left_leg", "right_pants", "right_leg");
 
     VanillaPartRig(ModelPart root) {
         PartTree.Builder builder = PartTree.builder();
@@ -75,6 +78,17 @@ final class VanillaPartRig implements PartRig {
     @Override
     public void begin() {
         carries.clear();
+        posed.clear();
+    }
+
+    // The outer layers of a humanoid copy their parts from the inner ones when the model is set up; after posing they
+    // are copied again, unless a pose moved them on their own.
+    @Override
+    public void end() {
+        OVERLAYS.forEach((overlay, base) -> {
+            ModelPart outer = parts.get(overlay), inner = parts.get(base);
+            if (outer != null && inner != null && !posed.contains(overlay)) outer.copyFrom(inner);
+        });
     }
 
     @Override
@@ -88,7 +102,10 @@ final class VanillaPartRig implements PartRig {
         if (!pose.joints() || joints.isEmpty()) {
             pose.parts().forEach((name, limb) -> {
                 ModelPart part = parts.get(name);
-                if (part != null) set(part, limb, absolute);
+                if (part != null) {
+                    set(part, limb, absolute);
+                    if (limb.active()) posed.add(name);
+                }
             });
             return;
         }
@@ -103,7 +120,10 @@ final class VanillaPartRig implements PartRig {
             boolean own = limb != null && limb.active();
             if (part == null || !own && carried == null) continue;
             Matrix4f before = placement(part);
-            if (own) set(part, limb, absolute);
+            if (own) {
+                set(part, limb, absolute);
+                posed.add(name);
+            }
             if (carried != null) {
                 place(part, carried.mul(placement(part), new Matrix4f()));
                 carries.put(name, new Matrix4f(carried));

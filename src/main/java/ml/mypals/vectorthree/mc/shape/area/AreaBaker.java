@@ -33,7 +33,15 @@ final class AreaBaker {
 
     record OutlineVertex(float x, float y, float z, float u, float v) {}
 
+    private final List<ByteBufferBuilder> buffers = new ArrayList<>();
+
     AreaBaker() {}
+
+    /** The meshes of a result read these buffers, so they stay open until the result has been uploaded. */
+    void close() {
+        buffers.forEach(ByteBufferBuilder::close);
+        buffers.clear();
+    }
 
     Result bake(ClientLevel level, BlockPos min, BlockPos max) {
         Minecraft minecraft = Minecraft.getInstance();
@@ -41,6 +49,7 @@ final class AreaBaker {
         ModelBlockRenderer modelRenderer = dispatcher.getModelRenderer();
         ByteBufferBuilder solidBytes = new ByteBufferBuilder(2048), cutoutBytes = new ByteBufferBuilder(2048),
                 translucentBytes = new ByteBufferBuilder(2048);
+        buffers.addAll(List.of(solidBytes, cutoutBytes, translucentBytes));
         BufferBuilder solidBuilder = new BufferBuilder(solidBytes, VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
         BufferBuilder cutoutBuilder = new BufferBuilder(cutoutBytes, VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
         BufferBuilder translucentBuilder = new BufferBuilder(translucentBytes, VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
@@ -97,10 +106,9 @@ final class AreaBaker {
             });
             return new Result(solidBuilder.build(), cutoutBuilder.build(), translucentBuilder.build(),
                     outlineCapture.finish(), blockEntities, blockCount[0]);
-        } finally {
-            solidBytes.close();
-            cutoutBytes.close();
-            translucentBytes.close();
+        } catch (RuntimeException exception) {
+            close();
+            throw exception;
         }
     }
 

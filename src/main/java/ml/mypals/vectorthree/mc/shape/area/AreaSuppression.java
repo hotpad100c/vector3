@@ -32,6 +32,16 @@ public final class AreaSuppression {
         return !ACTIVE.isEmpty();
     }
 
+    /** Whether any suppressed region touches the box (inclusive block coordinates). */
+    public static boolean overlaps(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        for (Bounds bounds : ACTIVE.values()) {
+            if (bounds.min().getX() <= maxX && bounds.max().getX() >= minX
+                    && bounds.min().getY() <= maxY && bounds.max().getY() >= minY
+                    && bounds.min().getZ() <= maxZ && bounds.max().getZ() >= minZ) return true;
+        }
+        return false;
+    }
+
     public static boolean isSuppressed(BlockPos pos) {
         if (ACTIVE.isEmpty() || bypassThread == Thread.currentThread()) return false;
         for (Bounds bounds : ACTIVE.values()) {
@@ -74,16 +84,22 @@ public final class AreaSuppression {
         Bounds newBounds = new Bounds(min, max);
         Bounds oldBounds = ACTIVE.put(shapeId, newBounds);
         if (newBounds.equals(oldBounds)) return;
-        if (oldBounds != null) touch(oldBounds);
-        touch(newBounds);
+        if (oldBounds != null) regionChanged(oldBounds);
+        regionChanged(newBounds);
         relightChanged(oldBounds, newBounds);
+    }
+
+    private static void regionChanged(Bounds bounds) {
+        touch(bounds);
+        ml.mypals.vectorthree.mc.light.AlbedoCapture.regionChanged(bounds.min(), bounds.max());
+        ml.mypals.vectorthree.mc.light.VoxelWorld.regionChanged(bounds.min(), bounds.max());
     }
 
     public static void clear(String shapeId) {
         Bounds bounds = ACTIVE.remove(shapeId);
         DIRTY.remove(shapeId);
         if (bounds != null) {
-            touch(bounds);
+            regionChanged(bounds);
             relightChanged(bounds, null);
         }
     }

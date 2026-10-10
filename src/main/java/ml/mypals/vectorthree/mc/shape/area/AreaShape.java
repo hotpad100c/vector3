@@ -6,6 +6,7 @@ import ml.mypals.vectorthree.core.shape.area.AreaOptions;
 import ml.mypals.vectorthree.core.shape.point.ShapePoint;
 import ml.mypals.vectorthree.mc.compat.IrisCompat;
 import ml.mypals.vectorthree.mc.gpu.Gpu;
+import ml.mypals.vectorthree.mc.light.VoxelWorld;
 import ml.mypals.vectorthree.mc.gpu.RenderPass;
 import ml.mypals.vectorthree.mc.render.IrisBypassTarget;
 import ml.mypals.vectorthree.mc.render.ScreenLayer;
@@ -167,14 +168,87 @@ public class AreaShape extends Shape implements EmptyMesh {
         AreaSuppression.set(shapeId, bakedMin, bakedMax);
     }
 
+    private long[] voxelCells = new long[0];
+    private byte[] voxelKinds = new byte[0];
+    private int bakeCount;
+
+    private void collectVoxelCells(ClientLevel level, BlockPos min, BlockPos max) {
+        long[] cells = new long[256];
+        byte[] kinds = new byte[256];
+        int count = 0;
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (int x = min.getX(); x <= max.getX(); x++) {
+            for (int y = min.getY(); y <= max.getY(); y++) {
+                for (int z = min.getZ(); z <= max.getZ(); z++) {
+                    byte kind = VoxelWorld.kind(level.getBlockState(pos.set(x, y, z)));
+                    if (kind == VoxelWorld.NOTHING) continue;
+                    if (count == cells.length) {
+                        cells = java.util.Arrays.copyOf(cells, count * 2);
+                        kinds = java.util.Arrays.copyOf(kinds, count * 2);
+                    }
+                    cells[count] = BlockPos.asLong(x, y, z);
+                    kinds[count++] = kind;
+                }
+            }
+        }
+        voxelCells = java.util.Arrays.copyOf(cells, count);
+        voxelKinds = java.util.Arrays.copyOf(kinds, count);
+        bakeCount++;
+    }
+
+    /** Whether the blocks it shows at its destination should count for light there (shadows and surface colour). */
+    public boolean stampsLight() {
+        return getClass() == AreaShape.class && !screen && projectionShown && enabled();
+    }
+
+    /** Changes whenever the cells or the place they are shown at change. */
+    public long stampVersion() {
+        return destTransform.hashCode() * 31L + bakeCount;
+    }
+
+    public Matrix4d stampTransform() {
+        return new Matrix4d(destTransform);
+    }
+
+    public long[] stampCells() {
+        return voxelCells;
+    }
+
+    public byte[] stampKinds() {
+        return voxelKinds;
+    }
+
+    /** The opaque and cut-out blocks as drawn at the destination, through the given pipelines. */
+    public void drawBlocks(RenderPass pass, ml.mypals.vectorthree.mc.gpu.RenderPipeline solid,
+                           ml.mypals.vectorthree.mc.gpu.RenderPipeline cutout, Matrix4f view, Vec3 cameraPos) {
+        Matrix4f modelView = new Matrix4f(view).mul(destinationModel(cameraPos));
+        for (int layer = 0; layer < 2; layer++) {
+            AreaGpuMesh mesh = layer == 0 ? solidMesh : cutoutMesh;
+            if (mesh.isEmpty()) continue;
+            pass.setPipeline(layer == 0 ? solid : cutout);
+            pass.setUniform("ModelViewMat", modelView);
+            pass.setUniform("ProjMat", RenderSystem.getProjectionMatrix());
+            pass.setUniform("ModelOffset", 0f, 0f, 0f);
+            pass.bindTexture("Sampler0", ml.mypals.vectorthree.mc.render.DrawType.view(TextureAtlas.LOCATION_BLOCKS),
+                    ml.mypals.vectorthree.mc.gpu.GpuSampler.clamp(ml.mypals.vectorthree.mc.gpu.FilterMode.NEAREST));
+            mesh.draw(pass);
+        }
+    }
+
     protected void bakeContent(ClientLevel level, BlockPos min, BlockPos max) {
-        AreaBaker.Result result = new AreaBaker().bake(level, min, max);
-        solidMesh.upload(result.solidMesh());
-        cutoutMesh.upload(result.cutoutMesh());
-        translucentMesh.upload(result.translucentMesh());
-        outlineVertices = result.outlineVertices();
-        blockCount = result.blockCount();
-        blockEntities = result.blockEntities();
+        collectVoxelCells(level, min, max);
+        AreaBaker baker = new AreaBaker();
+        try {
+            AreaBaker.Result result = baker.bake(level, min, max);
+            solidMesh.upload(result.solidMesh());
+            cutoutMesh.upload(result.cutoutMesh());
+            translucentMesh.upload(result.translucentMesh());
+            outlineVertices = result.outlineVertices();
+            blockCount = result.blockCount();
+            blockEntities = result.blockEntities();
+        } finally {
+            baker.close();
+        }
     }
 
     /** Once per level frame, drawn or not: a subclass keeps its editor overlays up to date here. */

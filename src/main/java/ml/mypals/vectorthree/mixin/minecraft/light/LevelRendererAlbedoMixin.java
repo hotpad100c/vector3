@@ -18,5 +18,6 @@ public class LevelRendererAlbedoMixin {
     private void vector3$beginAlbedo(DeltaTracker deltaTracker, boolean renderOutline, Camera camera, GameRenderer gameRenderer,
             LightTexture lightTexture, Matrix4f viewMatrix, Matrix4f projectionMatrix, CallbackInfo ci) {
         AlbedoCapture.begin(viewMatrix);
+        ml.mypals.vectorthree.mc.vfx.ScreenVFXRenderer.beginLevel();
     }
 }

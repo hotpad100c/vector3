@@ -237,6 +237,13 @@ public final class EntityPoses {
         rigPosed(rig, draw.entity, new DrawInfo(draw.inverseOrigin, draw.camera, mainView()), new Matrix4f(stack.last().pose()), own);
     }
 
+    /** A model whose parts were just copied from the entity's own: they carry its poses already, and are not posed again. */
+    public static void inherited(ModelPart part) {
+        Draw draw = drawing;
+        ModelPart root = PartRoots.rootOf(part);
+        if (draw != null && root != null) draw.posed.add(root);
+    }
+
     /** How an entity is being dispatched, for a rig whose bones are only set up when the draw runs (GeckoLib's). */
     public record DrawInfo(Matrix4f inverseOrigin, Vec3 camera, boolean main) {}
 
@@ -257,6 +264,7 @@ public final class EntityPoses {
         rig.begin();
         if (main && own && snapshotRequests.remove(identity)) snapshots.put(identity, rig.read());
         for (EntityPose entityPose : get(identity)) rig.apply(entityPose);
+        rig.end();
         if (!main || !own) return;
         DRAWN_RIGS.put(entity.getUUID(), rig);
         MODEL_MATRICES.put(entity.getUUID(), draw.inverseOrigin().mul(pose, new Matrix4f()));

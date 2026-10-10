@@ -60,12 +60,31 @@ public final class ScreenVFXRenderer {
         AlbedoCapture.clear();
     }
 
+    private static boolean depthCaptured;
+
+    private static boolean needsDepth() {
+        return !Ports.view().mainViewDetached() && (LightRenderer.hasLights() || current.stream().anyMatch(ScreenVFXRenderer::usesDepth));
+    }
+
+    /** Before fabulous graphics' transparency chain, which clears the main depth; the late call then keeps this capture. */
+    public static void captureDepthEarly(Matrix4fc projection, Matrix4fc perspective) {
+        if (!needsDepth()) return;
+        DepthOfFieldEffect.captureDepth(Minecraft.getInstance().getMainRenderTarget(), projection, perspective);
+        depthCaptured = true;
+    }
+
+    public static void beginLevel() {
+        depthCaptured = false;
+    }
+
     /** Called before the hand pass, which clears the main depth buffer. */
     public static void captureDepth(Matrix4fc projection, Matrix4fc perspective) {
-        if (Ports.view().mainViewDetached() || !LightRenderer.hasLights() && current.stream().noneMatch(ScreenVFXRenderer::usesDepth)) return;
+        boolean early = depthCaptured;
+        depthCaptured = false;
+        if (!needsDepth()) return;
         RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         if (LightRenderer.hasLights()) AlbedoCapture.render(main);
-        DepthOfFieldEffect.captureDepth(main, projection, perspective);
+        if (!early) DepthOfFieldEffect.captureDepth(main, projection, perspective);
     }
 
     private static boolean usesDepth(ScreenVFX value) {
