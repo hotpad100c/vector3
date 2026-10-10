@@ -13,7 +13,7 @@ import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -135,7 +135,7 @@ public final class ParticleEmitters {
             emitter.carry = 0;
             return;
         }
-        Object registered = BuiltInRegistries.PARTICLE_TYPE.getValue(Identifier.tryParse(state.model()));
+        Object registered = BuiltInRegistries.PARTICLE_TYPE.get(ResourceLocation.tryParse(state.model()));
         if (!(registered instanceof ParticleOptions options)) return;
 
         double amount = emitter.carry + elapsed / 20.0 * Math.max(0, state.lineWidth())

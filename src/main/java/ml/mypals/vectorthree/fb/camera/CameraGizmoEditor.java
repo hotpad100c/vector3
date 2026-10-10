@@ -16,7 +16,7 @@ import ml.mypals.vectorthree.fb.shape.GizmoTypedInput;
 import ml.mypals.vectorthree.fb.shape.ShapeGizmoEditor;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
@@ -156,8 +156,8 @@ public final class CameraGizmoEditor {
         Vec3 direction = ReplayUI.getMouseLookVector();
         if (direction == null && dragging != null) direction = ShapeGizmoEditor.unboundedMouseLookVector();
         if (direction == null) return;
-        Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
-        RayModelIntersection.Ray ray = new RayModelIntersection.Ray(camera.position(), direction);
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        RayModelIntersection.Ray ray = new RayModelIntersection.Ray(camera.getPosition(), direction);
 
         if (dragging == null) {
             setHovered(ShapeGizmoEditor.mouseInViewport() ? pick(ray) : null);
@@ -195,7 +195,7 @@ public final class CameraGizmoEditor {
         return line;
     }
 
-    private void addHandle(Kind kind, Identifier model, Color color) {
+    private void addHandle(Kind kind, ResourceLocation model, Color color) {
         ObjModelShape shape = new ObjModelShape(Shape.RenderingType.BATCH, transformer -> {}, model, Vec3.ZERO, color, true);
         ShapeManagers.addShape(Mod.id("camera_gizmo/" + session + "/handle/" + handles.size()), shape);
         handles.add(new Handle(kind, shape, color));
@@ -284,7 +284,7 @@ public final class CameraGizmoEditor {
         dragOrigin = pose.eye();
         switch (handle.kind()) {
             case MOVE_FREE -> {
-                dragAxis = new Vec3(camera.forwardVector());
+                dragAxis = new Vec3(camera.getLookVector());
                 dragPlaneStart = ShapeGizmoEditor.intersectPlane(ray, dragOrigin, dragAxis);
             }
             case YAW, PITCH, ROLL -> {

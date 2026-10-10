@@ -5,11 +5,11 @@ import ml.mypals.vectorthree.mc.camera.EditorOverlays;
 import ml.mypals.vectorthree.mc.camera.PreviewPass;
 import com.llamalad7.mixinextras.sugar.Local;
 import ml.mypals.vectorthree.mc.vfx.ScreenVFXRenderer;
-import ml.mypals.vectorthree.mc.render.KitFeatureDispatcher;
 import ml.mypals.vectorthree.mc.render.ScreenLayer;
 import ml.mypals.vectorthree.mc.shape.particle.ParticleEmitters;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
 import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -31,20 +31,19 @@ public class GameRendererMixin {
         EditorOverlays.restoreAfterExport();
     }
 
-    @Inject(method = "render", at = @At("RETURN"))
-    private void vector3$endKitFeatureFrame(CallbackInfo ci) {
-        KitFeatureDispatcher.endFrame();
-    }
-
     // Once the level is drawn, before the hand clears the depth.
     @Inject(method = "renderLevel", at = @At(value = "INVOKE", shift = At.Shift.AFTER,
-            target = "Lnet/minecraft/client/renderer/LevelRenderer;render(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;Lnet/minecraft/client/DeltaTracker;ZLnet/minecraft/client/renderer/state/level/CameraRenderState;Lorg/joml/Matrix4fc;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lorg/joml/Vector4f;Z)V"))
-    private void vector3$captureDepth(CallbackInfo ci, @Local Matrix4f projectionMatrix,
-                                      @Local CameraRenderState cameraState) {
-        ScreenVFXRenderer.captureDepth(projectionMatrix, cameraState.projectionMatrix);
+            target = "Lnet/minecraft/client/renderer/LevelRenderer;renderLevel(Lnet/minecraft/client/DeltaTracker;ZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;)V"))
+    private void vector3$captureDepth(DeltaTracker deltaTracker, CallbackInfo ci, @Local(ordinal = 0) Matrix4f projectionMatrix,
+                                      @Local Camera camera) {
+        GameRenderer renderer = (GameRenderer) (Object) this;
+        float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
+        double fov = ((GameRendererInvoker) renderer).vector3$fov(camera, partialTick, true);
+        ScreenVFXRenderer.captureDepth(projectionMatrix, renderer.getProjectionMatrix(fov));
     }
 
-    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/fog/FogRenderer;endFrame()V"))
+    @Inject(method = "render", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Lcom/mojang/blaze3d/pipeline/RenderTarget;bindWrite(Z)V"))
     private void vector3$fade(CallbackInfo ci) {
         ScreenVFXRenderer.renderEffects();
         ScreenLayer.render();

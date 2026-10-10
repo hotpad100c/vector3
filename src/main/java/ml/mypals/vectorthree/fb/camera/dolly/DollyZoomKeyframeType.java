@@ -66,7 +66,7 @@ public final class DollyZoomKeyframeType extends CustomKeyframeType<DollyZoom> {
         Vec3 target = Targets.resolve(value.target(), 1);
         if (player == null || target == null) return value;
         float distance = (float) Math.max(0.2, player.getEyePosition().distanceTo(target));
-        float fov = minecraft.gameRenderer.mainCamera().getFov();
+        float fov = ml.mypals.vectorthree.mc.camera.Cameras.fov(minecraft.gameRenderer.getMainCamera());
         return value.withShot(distance, DollyZoom.frameHeight(distance, fov), player.getYRot(), player.getXRot());
     }
 

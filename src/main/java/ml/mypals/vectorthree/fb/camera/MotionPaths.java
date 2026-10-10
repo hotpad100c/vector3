@@ -246,8 +246,8 @@ public final class MotionPaths {
                 || Editors.CAMERA_GIZMO.isDragging() || Editors.GIZMO_EDITOR.isDragging();
         Vec3 direction = ReplayUI.getMouseLookVector();
         if (blocked || direction == null || !ShapeGizmoEditor.mouseInViewport()) return;
-        Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
-        Vec3 origin = camera.position();
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        Vec3 origin = camera.getPosition();
         Vec3 look = direction.normalize();
         double best = Double.POSITIVE_INFINITY;
         for (Dot dot : dots) {

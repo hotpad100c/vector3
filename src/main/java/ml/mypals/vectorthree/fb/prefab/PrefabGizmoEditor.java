@@ -14,7 +14,7 @@ import ml.mypals.vectorthree.fb.shape.GizmoMode;
 import ml.mypals.vectorthree.fb.shape.ShapeGizmoEditor;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -76,8 +76,8 @@ public final class PrefabGizmoEditor {
         Vec3 direction = ReplayUI.getMouseLookVector();
         if (direction == null && dragging != null) direction = ShapeGizmoEditor.unboundedMouseLookVector();
         if (direction == null) return;
-        Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
-        RayModelIntersection.Ray ray = new RayModelIntersection.Ray(camera.position(), direction);
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        RayModelIntersection.Ray ray = new RayModelIntersection.Ray(camera.getPosition(), direction);
         if (dragging == null) {
             setHovered(ShapeGizmoEditor.mouseInViewport() ? pick(ray) : null);
             if (ImGui.isMouseClicked(1) && hovered != null) {
@@ -104,7 +104,7 @@ public final class PrefabGizmoEditor {
         if (all || builtMode == GizmoMode.SCALE) add(Operation.SCALE, -1, ShapeGizmoEditor.SCALE_MODEL, CENTER_COLOR);
     }
 
-    private void add(Operation operation, int axis, Identifier model, Color color) {
+    private void add(Operation operation, int axis, ResourceLocation model, Color color) {
         ObjModelShape shape = new ObjModelShape(Shape.RenderingType.BATCH, transformer -> {}, model, Vec3.ZERO, color, true);
         ShapeManagers.addShape(Mod.id("prefab_gizmo/" + session + "/" + handles.size()), shape);
         handles.add(new Handle(operation, axis, shape, color));
@@ -165,7 +165,7 @@ public final class PrefabGizmoEditor {
                 dragParameter = ShapeGizmoEditor.axisParameter(ray, center, dragAxis);
             }
             case MOVE_FREE -> {
-                dragAxis = new Vec3(camera.forwardVector());
+                dragAxis = new Vec3(camera.getLookVector());
                 dragPlaneStart = ShapeGizmoEditor.intersectPlane(ray, center, dragAxis);
             }
             case ROTATE -> {
@@ -174,7 +174,7 @@ public final class PrefabGizmoEditor {
                 dragAngle = point == null ? 0 : ShapeGizmoEditor.angleOnPlane(point.subtract(center), dragAxis);
             }
             case SCALE -> {
-                dragAxis = new Vec3(camera.leftVector()).scale(-1);
+                dragAxis = new Vec3(camera.getLeftVector()).scale(-1);
                 dragParameter = ShapeGizmoEditor.axisParameter(ray, center, dragAxis);
             }
         }

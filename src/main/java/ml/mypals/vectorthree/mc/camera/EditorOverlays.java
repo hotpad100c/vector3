@@ -4,7 +4,7 @@ import ml.mypals.vectorthree.core.Mod;
 import ml.mypals.vectorthree.core.port.Ports;
 import ml.mypals.vectorthree.mc.render.ShapeHider;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 
 import java.util.List;
 
@@ -34,7 +34,7 @@ public final class EditorOverlays {
         EXPORT_HIDER.restore();
     }
 
-    private static boolean isOverlay(Identifier id) {
+    private static boolean isOverlay(ResourceLocation id) {
         if ("particle".equals(ShapeTrackRegistry.typeOf(id.toString()))) return true;
         if (!id.getNamespace().equals(Mod.ID)) return false;
         String path = id.getPath();

@@ -1,6 +1,6 @@
 package ml.mypals.vectorthree.mc.shape.model;
 
-import ml.mypals.vectorthree.mc.render.PreparedDraws;
+import ml.mypals.vectorthree.mc.gpu.Gpu;
 import ml.mypals.vectorthree.core.Mod;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -9,16 +9,16 @@ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
-import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.ColorTargetState;
-import com.mojang.blaze3d.platform.CompareOp;
-import com.mojang.blaze3d.pipeline.DepthStencilState;
-import com.mojang.blaze3d.IndexType;
-import com.mojang.blaze3d.PrimitiveTopology;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import ml.mypals.vectorthree.mc.gpu.GpuBuffer;
+import ml.mypals.vectorthree.mc.gpu.GpuBufferSlice;
+import ml.mypals.vectorthree.mc.gpu.RenderPass;
+import ml.mypals.vectorthree.mc.gpu.BlendFunction;
+import ml.mypals.vectorthree.mc.gpu.ColorTargetState;
+import ml.mypals.vectorthree.mc.gpu.CompareOp;
+import ml.mypals.vectorthree.mc.gpu.DepthStencilState;
+import ml.mypals.vectorthree.mc.gpu.IndexType;
+import ml.mypals.vectorthree.mc.gpu.PrimitiveTopology;
+import ml.mypals.vectorthree.mc.gpu.RenderPipeline;
 import ml.mypals.ryansrenderingkit.builders.vertexBuilders.VertexBuilder;
 import ml.mypals.ryansrenderingkit.shape.Shape;
 import ml.mypals.ryansrenderingkit.shape.basics.tags.EmptyMesh;
@@ -31,19 +31,16 @@ import ml.mypals.vectorthree.mc.compat.IrisCompat;
 import ml.mypals.vectorthree.mc.pose.EntityPoses;
 import ml.mypals.vectorthree.mc.shape.entity.ShapeEntities;
 import ml.mypals.vectorthree.mc.render.IrisBypassTarget;
+import ml.mypals.vectorthree.mc.render.DrawType;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import ml.mypals.vectorthree.mc.render.ScreenLayer;
 import ml.mypals.vectorthree.core.shape.ShapeState;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
 import ml.mypals.vectorthree.core.shape.media.ImageDecoder;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.BindGroupLayouts;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.rendertype.PreparedRenderType;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
-import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -80,13 +77,11 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
     /** Pivot overrides for posing: {@code part=x,y,z;part=x,y,z}. */
     public static final String PIVOTS = "vector3:obj_pivots";
     private static final String DEFAULT_MODEL = "ryansrenderingkit:models/monkey.obj";
-    private static final Identifier WHITE = Mod.id("obj/white");
+    private static final ResourceLocation WHITE = Mod.id("obj/white");
     private record TextureKey(ObjModel.TextureRef texture, @Nullable ObjModel.TextureRef normal,
             @Nullable ObjModel.TextureRef specular) {}
 
-    private static final Map<TextureKey, Identifier> TEXTURES = new HashMap<>();
-    private static final List<TexturedObjShape> PREPARED = new ArrayList<>();
-    private static RenderPipeline entityPipeline, entitySeeThroughPipeline;
+    private static final Map<TextureKey, ResourceLocation> TEXTURES = new HashMap<>();
     private static boolean whiteLoaded;
 
     public enum Mode {
@@ -104,7 +99,8 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
         }
     }
 
-    private record FrameDraw(PreparedRenderType type, int first, int count, boolean translucent) {}
+    private record FrameDraw(DrawType type, Matrix4f modelView, Vector4f color, Matrix4f textureMat, int first, int count,
+            boolean translucent) {}
 
     private final Mode mode;
     private final @Nullable String texturePath;
@@ -114,10 +110,7 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
     private ObjModel model;
     private GpuBuffer gpuVertices;
     private GpuBuffer gpuIndices;
-    private GpuBuffer entityVertices;
-    private Boolean entityExtended;
     private boolean failed;
-    private boolean frameEntity;
     private final List<FrameDraw> frameDraws = new ArrayList<>();
 
     public static Mode mode(ShapeState state) {
@@ -216,7 +209,7 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
             });
         }
         try (ByteBufferBuilder bytes = new ByteBufferBuilder(Math.max(256, vertices.size() * 24))) {
-            BufferBuilder builder = new BufferBuilder(bytes, PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_TEX_COLOR);
+            BufferBuilder builder = new BufferBuilder(bytes, VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_TEX_COLOR);
             for (ObjModel.Corner corner : vertices) {
                 Vec3 p = model.positions.get(corner.position());
                 float[] uv = model.uv(corner);
@@ -225,7 +218,7 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
             MeshData mesh = builder.build();
             if (mesh == null) return;
             try {
-                gpuVertices = RenderSystem.getDevice().createBuffer(() -> "vector3_obj/vertex", GpuBuffer.USAGE_VERTEX,
+                gpuVertices = Gpu.device().createBuffer(() -> "vector3_obj/vertex", GpuBuffer.USAGE_VERTEX,
                         mesh.vertexBuffer());
             } finally {
                 mesh.close();
@@ -234,110 +227,34 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
         ByteBuffer indexBytes = MemoryUtil.memAlloc(indices.length * Integer.BYTES);
         try {
             indexBytes.asIntBuffer().put(indices);
-            gpuIndices = RenderSystem.getDevice().createBuffer(() -> "vector3_obj/index", GpuBuffer.USAGE_INDEX, indexBytes);
+            gpuIndices = Gpu.device().createBuffer(() -> "vector3_obj/index", GpuBuffer.USAGE_INDEX, indexBytes);
         } finally {
             MemoryUtil.memFree(indexBytes);
         }
     }
 
-    // Built during the level render so Iris lays out its extended entity format (tangents, mid-UV), which its
-    // entity program expects when the buffer is bound. Plain triangles, three vertices each and in corner order,
-    // so material ranges index it directly and Iris's per-primitive tangents come out right.
-    private void buildEntityMesh() {
-        if (entityVertices != null) entityVertices.close();
-        entityVertices = null;
-        entityExtended = irisExtendsNow();
-        List<ObjModel.Corner> corners = model.corners;
-        try (ByteBufferBuilder bytes = new ByteBufferBuilder(Math.max(256, corners.size() * 64))) {
-            BufferBuilder builder = new BufferBuilder(bytes, PrimitiveTopology.TRIANGLES, DefaultVertexFormat.ENTITY);
-            Vector3f face = new Vector3f();
-            for (int i = 0; i + 2 < corners.size(); i += 3) {
-                Vec3 a = model.positions.get(corners.get(i).position());
-                Vec3 b = model.positions.get(corners.get(i + 1).position());
-                Vec3 c = model.positions.get(corners.get(i + 2).position());
-                new Vector3f((float) (b.x - a.x), (float) (b.y - a.y), (float) (b.z - a.z))
-                        .cross((float) (c.x - a.x), (float) (c.y - a.y), (float) (c.z - a.z), face);
-                if (face.lengthSquared() > 0) face.normalize(); else face.set(0, 1, 0);
-                for (int k = 0; k < 3; k++) {
-                    ObjModel.Corner corner = corners.get(i + k);
-                    Vec3 p = model.positions.get(corner.position());
-                    float[] uv = model.uv(corner);
-                    Vector3f normal = model.normal(corner);
-                    Vector3f n = normal != null ? normal : face;
-                    builder.addVertex((float) p.x, (float) p.y, (float) p.z).setColor(0xFFFFFFFF).setUv(uv[0], uv[1])
-                            .setOverlay(OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(n.x, n.y, n.z);
-                }
-            }
-            MeshData mesh = builder.build();
-            try (mesh) {
-                if (mesh == null) return;
-                entityVertices = RenderSystem.getDevice().createBuffer(() -> "vector3_obj/entity_vertex",
-                        GpuBuffer.USAGE_VERTEX, mesh.vertexBuffer());
-            }
-        }
-    }
-
     @Override protected void generateRawGeometry(boolean regenerate) {}
 
-    // With a shader pack and bypassShaders set, Iris would still swap our pipeline for its entity program,
-    // which needs normals and light data this mesh lacks (it renders black). Like ImageShape, it then draws with
-    // Iris bypassed into IrisBypassTarget, from RRK's END_MAIN draw where no render pass is open; the target is
-    // blended onto the main target when the level finishes.
     @Override
     protected void drawInternal(VertexBuilder builder) {
-        if (ScreenLayer.isRendering()) {
-            drawOnScreen();
-            return;
-        }
-        if (frameDraws.isEmpty() || inMainPass()) return;
-        IrisBypassTarget.beginIrisBypass();
-        boolean skip = IrisCompat.skipExtension();
-        IrisCompat.setSkipExtension(true);
+        if (failed || gpuVertices == null || !enabled() || baseColor.getAlpha() == 0) return;
+        boolean screen = ScreenLayer.isRendering();
         try {
-            var target = IrisBypassTarget.prepareForDraw("Obj");
-            assert target.getColorTextureView() != null;
-            try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "vector3_obj",
-                    target.getColorTextureView(), Optional.empty(), target.getDepthTextureView(), OptionalDouble.empty())) {
-                RenderSystem.bindDefaultUniforms(pass);
-                draw(pass, false);
-                draw(pass, true);
-            }
-        } finally {
-            IrisCompat.setSkipExtension(skip);
-            IrisBypassTarget.endIrisBypass();
-        }
-    }
-
-    public static void beginFrame() {
-        for (TexturedObjShape shape : PREPARED) shape.frameDraws.clear();
-        PREPARED.clear();
-    }
-
-    /** Called from LevelRenderer#submitFeatures, before any render pass is open. */
-    public void submitFrame() {
-        frameDraws.clear();
-        if (failed || gpuVertices == null || !enabled() || baseColor.getAlpha() == 0 || onScreenLayer()) return;
-        try {
-            // Unless the shape bypasses shaders (ShapeState#bypassShaders), a shader pack shades it.
-            frameEntity = IrisBypassTarget.isActive()
-                    && !Boolean.TRUE.equals(customData.get(IrisBypassTarget.SHAPE_FLAG));
-            if (frameEntity && (entityVertices == null || entityExtended != irisExtendsNow())) buildEntityMesh();
-            if (frameEntity) {
-                if (entityVertices == null) return;
-                PreparedDraws.reserveSequential(PrimitiveTopology.TRIANGLES, model.corners.size());
-            }
-            prepareDraws(new Matrix4f(RenderSystem.getModelViewMatrixCopy()), true);
-            PREPARED.add(this);
+            frameDraws.clear();
+            prepareDraws(screen ? ScreenLayer.basePose() : new Matrix4f(RenderSystem.getModelViewMatrix()), !screen);
+            draw(false);
+            draw(true);
         } catch (Exception exception) {
             failed = true;
-            frameDraws.clear();
             Mod.LOGGER.warn("OBJ draw failed, pausing it until the shape is rebuilt", exception);
+        } finally {
+            frameDraws.clear();
         }
     }
 
     private void prepareDraws(Matrix4f base, boolean publishFrames) {
         PoseStack poseStack = new PoseStack();
-        beforeDraw(poseStack, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true), true);
+        beforeDraw(poseStack, Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true), true);
         Matrix4f pose = new Matrix4f(poseStack.last().pose());
         Matrix4f[] world = partMatrices(pose, publishFrames);
         ObjModel.Material chosen = mode == Mode.TEXTURE ? chosenMaterial() : ObjModel.Material.DEFAULT;
@@ -382,7 +299,7 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
         }
         Matrix4f[] world = new Matrix4f[count];
         Map<String, EntityPoses.Frame> frames = watched ? new LinkedHashMap<>() : null;
-        Vec3 camera = Minecraft.getInstance().gameRenderer.mainCamera().position();
+        Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         boolean[] visiting = new boolean[count];
         for (int i = 0; i < count; i++) world(i, world, visiting, rotation, offset, pose, frames, camera);
         if (watched) EntityPoses.publishFrames(uuid, frames);
@@ -410,33 +327,6 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
         return world[i];
     }
 
-    private boolean onScreenLayer() {
-        return Boolean.TRUE.equals(customData.get(ScreenLayer.SHAPE_FLAG));
-    }
-
-    // On the UI layer the mesh skips the level's main pass and is drawn here, with the UI pass's ortho projection.
-    private void drawOnScreen() {
-        frameDraws.clear();
-        if (failed || gpuVertices == null || baseColor.getAlpha() == 0) return;
-        try {
-            frameEntity = false;
-            prepareDraws(ScreenLayer.basePose(), false);
-            var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-            try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "vector3_obj_screen",
-                    target.getColorTextureView(), Optional.empty(), target.useDepth ? target.getDepthTextureView() : null,
-                    OptionalDouble.empty())) {
-                RenderSystem.bindDefaultUniforms(pass);
-                draw(pass, false);
-                draw(pass, true);
-            }
-        } catch (Exception exception) {
-            failed = true;
-            Mod.LOGGER.warn("OBJ draw failed, pausing it until the shape is rebuilt", exception);
-        } finally {
-            frameDraws.clear();
-        }
-    }
-
     // core/obj_lit reads the shape's own transform from TextureMat to light faces in world orientation. It is never
     // used while a shader pack is loaded, even when the shape bypasses it: the pack does the lighting then.
     private void addDraw(Matrix4f modelView, Matrix4f pose, ObjModel.Material material, int first, int count) {
@@ -445,126 +335,31 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
                 baseColor.getGreen() * inverse * material.green(), baseColor.getBlue() * inverse * material.blue(),
                 baseColor.getAlpha() * inverse * material.alpha());
         if (color.w <= 0) return;
-        boolean lit = lighting && !frameEntity && !IrisCompat.isPackInUse();
-        GpuBufferSlice transform = RenderSystem.getDynamicUniforms().writeTransform(modelView, color, new Vector3f(),
-                lit ? pose : new Matrix4f());
-        Identifier texture = texture(material);
-        PreparedRenderType original = (frameEntity ? entityType(texture, seeThrough)
-                : ShapeTrackRegistry.objType(texture, seeThrough, lit)).prepare();
-        frameDraws.add(new FrameDraw(PreparedDraws.withTransform(original, transform),
-                first, count, seeThrough || color.w < 1));
+        boolean lit = lighting && !IrisCompat.isPackInUse();
+        DrawType type = ShapeTrackRegistry.objType(texture(material), seeThrough, lit);
+        frameDraws.add(new FrameDraw(type, modelView, color, lit ? pose : new Matrix4f(), first, count,
+                seeThrough || color.w < 1));
     }
 
-    public static void drawPreparedOpaque(RenderPass pass) {
-        for (TexturedObjShape shape : PREPARED) {
-            if (shape.inMainPass()) shape.draw(pass, false);
-        }
-        markShadedDepth();
-    }
-
-    public static void drawPreparedTranslucent(RenderPass pass) {
-        for (TexturedObjShape shape : PREPARED) {
-            if (shape.inMainPass()) shape.draw(pass, true);
-        }
-        markShadedDepth();
-    }
-
-    // Shaded models wrote the main depth; shapes drawn later into the bypass target must see it.
-    private static void markShadedDepth() {
-        for (TexturedObjShape shape : PREPARED) {
-            if (shape.frameEntity && !shape.frameDraws.isEmpty()) {
-                IrisBypassTarget.markMainDepthChanged();
-                return;
-            }
-        }
-    }
-
-    public static void drawPreparedTranslucent() {
-        if (!hasMainPassDraws(true)) return;
-        try (RenderPass pass = mainPass("vector3_obj")) {
-            drawPreparedTranslucent(pass);
-        }
-    }
-
-    public static void drawPreparedOpaque() {
-        if (!hasMainPassDraws(false)) return;
-        try (RenderPass pass = mainPass("vector3_obj_opaque")) {
-            drawPreparedOpaque(pass);
-        }
-    }
-
-    private static boolean hasMainPassDraws(boolean translucent) {
-        return PREPARED.stream().anyMatch(shape -> shape.inMainPass()
-                && shape.frameDraws.stream().anyMatch(draw -> draw.translucent() == translucent));
-    }
-
-    private static RenderPass mainPass(String label) {
-        var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-        RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> label,
-                target.getColorTextureView(), Optional.empty(), target.useDepth ? target.getDepthTextureView() : null,
-                OptionalDouble.empty());
-        RenderSystem.bindDefaultUniforms(pass);
-        return pass;
-    }
-
-    // Without a pack, or through Iris's entity program, the mesh is drawn inside the main pass; otherwise from
-    // drawInternal into the bypass target.
-    private boolean inMainPass() {
-        return frameEntity || !IrisBypassTarget.isActive();
-    }
-
-    private void draw(RenderPass pass, boolean translucent) {
-        if (failed) return;
-        try {
+    private void draw(boolean translucent) {
+        if (frameDraws.stream().noneMatch(draw -> draw.translucent() == translucent)) return;
+        var target = IrisBypassTarget.targetFor(Minecraft.getInstance().getMainRenderTarget(), "Obj");
+        try (RenderPass pass = Gpu.device().createCommandEncoder().createRenderPass(() -> "vector3_obj",
+                Gpu.color(target), Optional.empty(), Gpu.depth(target), OptionalDouble.empty())) {
             for (FrameDraw draw : frameDraws) {
                 if (draw.translucent() != translucent) continue;
-                if (frameEntity) {
-                    PreparedDraws.draw(pass, draw.type(), entityVertices, null, null, 0, draw.first(),
-                            draw.count(), PrimitiveTopology.TRIANGLES);
-                } else {
-                    PreparedDraws.draw(pass, draw.type(), gpuVertices, gpuIndices, IndexType.INT,
-                            0, draw.first(), draw.count(), PrimitiveTopology.TRIANGLES);
-                }
+                pass.setPipeline(draw.type().pipeline());
+                pass.setUniform("ModelViewMat", draw.modelView());
+                pass.setUniform("ProjMat", RenderSystem.getProjectionMatrix());
+                pass.setUniform("TextureMat", draw.textureMat());
+                pass.setUniform("ColorModulator", draw.color().x, draw.color().y, draw.color().z, draw.color().w);
+                for (DrawType.Texture texture : draw.type().textures())
+                    pass.bindTexture(texture.sampler(), texture.view().get(), texture.filter());
+                pass.setVertexBuffer(0, gpuVertices.slice());
+                pass.setIndexBuffer(gpuIndices, IndexType.INT);
+                pass.drawIndexed(draw.count(), 1, draw.first(), 0, 0);
             }
-        } catch (Exception exception) {
-            failed = true;
-            Mod.LOGGER.warn("OBJ draw failed, pausing it until the shape is rebuilt", exception);
         }
-    }
-
-    // Same test AreaShape uses: whether Iris would widen an entity-format buffer built right now.
-    private static boolean irisExtendsNow() {
-        return IrisCompat.isPackInUse() && IrisCompat.isRenderingLevel() && !IrisCompat.skipExtension();
-    }
-
-    // Vanilla's ENTITY_TRANSLUCENT, but triangles; Iris gives it its translucent entity program.
-    private static RenderType entityType(Identifier texture, boolean seeThrough) {
-        if (entityPipeline == null) {
-            entityPipeline = entityPipeline("obj_entity", DepthStencilState.DEFAULT);
-            entitySeeThroughPipeline = entityPipeline("obj_entity_see_through",
-                    new DepthStencilState(CompareOp.ALWAYS_PASS, true));
-        }
-        RenderSetup setup = RenderSetup.builder(seeThrough ? entitySeeThroughPipeline : entityPipeline)
-                .withTexture("Sampler0", texture)
-                .useLightmap()
-                .useOverlay()
-                .createRenderSetup();
-        return RenderType.create(seeThrough ? "vector3_obj_entity_see_through" : "vector3_obj_entity", setup);
-    }
-
-    private static RenderPipeline entityPipeline(String name, DepthStencilState depth) {
-        RenderPipeline pipeline = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.ENTITY_SNIPPET)
-                .withLocation(Mod.id("pipeline/" + name))
-                .withShaderDefine("ALPHA_CUTOUT", 0.1f)
-                .withShaderDefine("PER_FACE_LIGHTING")
-                .withBindGroupLayout(BindGroupLayouts.SAMPLER1)
-                .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-                .withCull(false)
-                .withDepthStencilState(depth)
-                .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-                .build());
-        IrisCompat.assignPipeline(pipeline, IrisCompat.Program.ENTITIES_TRANSLUCENT);
-        return pipeline;
     }
 
     private @Nullable ObjModel.Material cachedChosen;
@@ -590,14 +385,14 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
     // A resource texture with no explicit maps goes straight to the texture manager (Iris finds its _n / _s itself).
     // Anything else is decoded once into an ObjPbrTexture, which hands its maps to Iris. A texture that fails to
     // load is cached as white, so it is reported once rather than every frame.
-    private static Identifier texture(ObjModel.Material material) {
+    private static ResourceLocation texture(ObjModel.Material material) {
         ObjModel.TextureRef ref = material.texture();
         if (ref == null) return white();
         if (ref.resource() != null && material.normal() == null && material.specular() == null) return ref.resource();
         TextureKey key = new TextureKey(ref, material.normal(), material.specular());
-        Identifier cached = TEXTURES.get(key);
+        ResourceLocation cached = TEXTURES.get(key);
         if (cached != null) return cached;
-        Identifier id;
+        ResourceLocation id;
         try {
             NativeImage image = ref.read();
             id = Mod.idFor("obj", key.toString());
@@ -611,11 +406,11 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
         return id;
     }
 
-    private static Identifier white() {
+    private static ResourceLocation white() {
         if (!whiteLoaded) {
             NativeImage image = new NativeImage(1, 1, false);
-            image.setPixel(0, 0, 0xFFFFFFFF);
-            Minecraft.getInstance().getTextureManager().register(WHITE, new DynamicTexture(() -> "Vector3 OBJ white", image));
+            image.setPixelRGBA(0, 0, 0xFFFFFFFF);
+            Minecraft.getInstance().getTextureManager().register(WHITE, new DynamicTexture(image));
             whiteLoaded = true;
         }
         return WHITE;
@@ -631,14 +426,12 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
 
     @Override
     public void discard() {
-        PREPARED.remove(this);
         frameDraws.clear();
-        for (GpuBuffer buffer : new GpuBuffer[]{gpuVertices, gpuIndices, entityVertices}) {
+        for (GpuBuffer buffer : new GpuBuffer[]{gpuVertices, gpuIndices}) {
             if (buffer != null) buffer.close();
         }
         gpuVertices = null;
         gpuIndices = null;
-        entityVertices = null;
         super.discard();
     }
 }

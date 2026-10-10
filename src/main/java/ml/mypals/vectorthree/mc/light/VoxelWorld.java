@@ -1,7 +1,8 @@
 package ml.mypals.vectorthree.mc.light;
 
+import ml.mypals.vectorthree.mc.gpu.Gpu;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.buffers.GpuBuffer;
+import ml.mypals.vectorthree.mc.gpu.GpuBuffer;
 import ml.mypals.vectorthree.core.light.VoxelLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -64,7 +65,7 @@ public final class VoxelWorld {
         if (known != null) return known;
         byte kind = NOTHING;
         if (!state.isAir()) {
-            if (state.isSolidRender() || state.is(BlockTags.LEAVES)) kind = SOLID;
+            if (state.isSolidRender(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) || state.is(BlockTags.LEAVES)) kind = SOLID;
             else if (state.getRenderShape() != RenderShape.INVISIBLE
                     && state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)) kind = GLASS;
         }
@@ -173,12 +174,12 @@ public final class VoxelWorld {
         tags = new int[VoxelLayout.SLOTS];
         bits = new int[VoxelLayout.SLOTS * VoxelLayout.WORDS];
         scratch = MemoryUtil.memAlloc(VoxelLayout.WORDS * 4).order(ByteOrder.nativeOrder());
-        tagBuffer = RenderSystem.getDevice().createBuffer(() -> "vector3_voxel_tags",
+        tagBuffer = Gpu.device().createBuffer(() -> "vector3_voxel_tags",
                 GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER | GpuBuffer.USAGE_COPY_DST, VoxelLayout.SLOTS * 4);
-        bitBuffer = RenderSystem.getDevice().createBuffer(() -> "vector3_voxel_bits",
+        bitBuffer = Gpu.device().createBuffer(() -> "vector3_voxel_bits",
                 GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER | GpuBuffer.USAGE_COPY_DST,
                 VoxelLayout.SLOTS * VoxelLayout.WORDS * 4);
-        boxBuffer = RenderSystem.getDevice().createBuffer(() -> "vector3_voxel_boxes",
+        boxBuffer = Gpu.device().createBuffer(() -> "vector3_voxel_boxes",
                 GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER | GpuBuffer.USAGE_COPY_DST, VoxelLayout.MAX_BOXES * 32);
         tagsDirty = true;
     }
@@ -239,7 +240,7 @@ public final class VoxelWorld {
 
     // Living things and vehicles near the camera as boxes, in blocks from the window corner; they move every frame.
     private static void collectBoxes(ClientLevel level, Vec3 camera, Entity hidden) {
-        float partial = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        float partial = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
         List<Entity> found = new ArrayList<>();
         double limit = VoxelLayout.GX * 8.0;
         for (Entity entity : level.entitiesForRendering()) {
@@ -266,7 +267,7 @@ public final class VoxelWorld {
                         .putFloat((float) (box.maxZ - minZ * 16.0)).putFloat(0);
             }
             data.flip();
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(boxBuffer.slice(0, boxCount * 32L), data);
+            Gpu.device().createCommandEncoder().writeToBuffer(boxBuffer.slice(0, boxCount * 32L), data);
         } finally {
             MemoryUtil.memFree(data);
         }
@@ -278,7 +279,7 @@ public final class VoxelWorld {
             data.clear();
             data.order(ByteOrder.nativeOrder()).asIntBuffer().put(source, offset, count);
             data.limit(count * 4);
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(
+            Gpu.device().createCommandEncoder().writeToBuffer(
                     buffer.slice((long) offset * 4, (long) count * 4), data);
         } finally {
             if (data != scratch) MemoryUtil.memFree(data);

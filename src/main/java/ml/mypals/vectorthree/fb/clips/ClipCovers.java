@@ -1,6 +1,5 @@
 package ml.mypals.vectorthree.fb.clips;
 
-import com.moulberry.flashback.editor.ui.ReplayUI;
 import ml.mypals.vectorthree.core.Mod;
 import ml.mypals.vectorthree.mc.clips.CoverTexture;
 import org.jetbrains.annotations.Nullable;
@@ -14,7 +13,7 @@ public final class ClipCovers {
     record Cover(CoverTexture texture) {
         // Asked every frame: the renderer drops ids of textures a frame didn't draw.
         long textureId() {
-            return ReplayUI.imguiRenderer.getTextureId(texture.view());
+            return texture.view().id();
         }
 
         float aspect() {

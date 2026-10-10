@@ -1,31 +1,30 @@
 package ml.mypals.vectorthree.mc.shape.area;
 
-import ml.mypals.vectorthree.mc.render.PreparedDraws;
-import ml.mypals.vectorthree.core.shape.area.AreaOptions;
-
 import ml.mypals.vectorthree.core.Mod;
+import ml.mypals.vectorthree.core.shape.ShapeState;
+import ml.mypals.vectorthree.core.shape.area.AreaOptions;
+import ml.mypals.vectorthree.core.shape.point.ShapePoint;
 import ml.mypals.vectorthree.mc.compat.IrisCompat;
-import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
-import com.mojang.blaze3d.systems.RenderPass;
+import ml.mypals.vectorthree.mc.gpu.Gpu;
+import ml.mypals.vectorthree.mc.gpu.RenderPass;
+import ml.mypals.vectorthree.mc.render.IrisBypassTarget;
+import ml.mypals.vectorthree.mc.render.ScreenLayer;
 import ml.mypals.ryansrenderingkit.builders.vertexBuilders.VertexBuilder;
 import ml.mypals.ryansrenderingkit.shape.Shape;
 import ml.mypals.ryansrenderingkit.shape.basics.tags.EmptyMesh;
-import ml.mypals.vectorthree.mc.render.ScreenLayer;
-import ml.mypals.ryansrenderingkit.utils.Helpers;
-import ml.mypals.vectorthree.core.shape.point.ShapePoint;
-import ml.mypals.vectorthree.core.shape.ShapeState;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
-import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
-import net.minecraft.client.renderer.rendertype.PreparedRenderType;
-import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
@@ -37,7 +36,6 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 import java.awt.Color;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -211,35 +209,33 @@ public class AreaShape extends Shape implements EmptyMesh {
                 1, 2, 6, 1, 6, 5, 0, 3, 7, 0, 7, 4};
     }
 
-    private static final List<AreaShape> PREPARED = new ArrayList<>();
     private boolean drawFailed;
     private boolean blockEntityDrawFailed;
     protected boolean frameTranslucent;
-    private PreparedRenderType frameSolid;
-    private PreparedRenderType frameCutout;
-    private PreparedRenderType frameTranslucentMesh;
+    private final Matrix4f frameModelView = new Matrix4f(), frameFogModel = new Matrix4f();
+    private float[] frameColor = {1, 1, 1, 1};
 
     @Override
     protected void drawInternal(VertexBuilder builder) {
-        if (screen && ScreenLayer.isRendering()) drawOnScreen();
-    }
-
-    private void drawOnScreen() {
+        editorFrame();
+        boolean onScreen = ScreenLayer.isRendering();
+        if (!enabled() || screen != onScreen) return;
         if (AreaSuppression.consumeDirty(shapeId) || (bakedExtended != null && bakedExtended != irisExtendsNow())) {
             rebakeRegion();
         }
         if (baseColor.getAlpha() == 0) return;
         beforePrepare();
-        Matrix4f model = ScreenLayer.origin().mul(new Matrix4f(new Matrix4d(destTransform).mul(meshToSource())));
+        Vec3 cameraPos = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        Matrix4f model = onScreen
+                ? ScreenLayer.origin().mul(new Matrix4f(new Matrix4d(destTransform).mul(meshToSource())))
+                : destinationModel(cameraPos);
         if (hasContent() && !drawFailed) {
             drawSafely(() -> {
                 // No fog on the UI layer: a zero fog transform puts every vertex at distance 0.
-                prepareMesh(model, new Matrix4f().zero(), !IrisCompat.isPackInUse());
-                RenderTarget target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-                try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                        () -> "vector3_area_screen", target.getColorTextureView(), Optional.empty(),
-                        target.useDepth ? target.getDepthTextureView() : null, OptionalDouble.empty())) {
-                    RenderSystem.bindDefaultUniforms(pass);
+                prepareMesh(model, onScreen ? new Matrix4f().zero() : model, true);
+                RenderTarget target = IrisBypassTarget.targetFor(Minecraft.getInstance().getMainRenderTarget(), "Area");
+                try (RenderPass pass = Gpu.device().createCommandEncoder().createRenderPass(
+                        () -> "vector3_area", Gpu.color(target), Optional.empty(), Gpu.depth(target), OptionalDouble.empty())) {
                     drawOpaqueMeshes(pass);
                     drawTranslucentMesh(pass);
                 }
@@ -247,160 +243,47 @@ public class AreaShape extends Shape implements EmptyMesh {
         }
         if (!blockEntities.isEmpty() && !blockEntityDrawFailed) {
             try {
-                Minecraft minecraft = Minecraft.getInstance();
-                SubmitNodeStorage storage = new SubmitNodeStorage();
-                submitBlockEntities(storage, minecraft.gameRenderer.gameRenderState().levelRenderState.cameraRenderState, model);
-                Helpers.renderFeatures(minecraft, storage);
+                renderBlockEntities(model);
             } catch (Exception exception) {
                 blockEntityDrawFailed = true;
                 Mod.LOGGER.warn("AreaShape block entity draw failed, pausing them until the next rebake", exception);
             }
         }
+        if (!onScreen && hasOutline()) submitOutline(cameraPos);
     }
 
-    public static void beginFrame() {
-        PREPARED.clear();
-    }
-
-    public void submitFrame(SubmitNodeCollector collector, CameraRenderState camera) {
-        editorFrame();
-        if (!enabled() || screen) return;
-        if (AreaSuppression.consumeDirty(shapeId) || (bakedExtended != null && bakedExtended != irisExtendsNow())) {
-            rebakeRegion();
-        }
-        if (baseColor.getAlpha() == 0) return;
-        beforePrepare();
-        Matrix4f model = destinationModel(camera.pos);
-        if (hasContent() && !drawFailed) {
-            try {
-                prepareMesh(model, model, !IrisCompat.isPackInUse());
-                PREPARED.add(this);
-            } catch (Exception exception) {
-                drawFailed = true;
-                Mod.LOGGER.warn("AreaShape draw failed, pausing its draws until the next rebake", exception);
-            }
-        }
-        if (!blockEntities.isEmpty() && !blockEntityDrawFailed) {
-            try {
-                submitBlockEntities(collector, camera, model);
-            } catch (Exception exception) {
-                blockEntityDrawFailed = true;
-                Mod.LOGGER.warn("AreaShape block entity draw failed, pausing them until the next rebake", exception);
-            }
-        }
-    }
-
-    protected void submitBlockEntities(SubmitNodeCollector collector, CameraRenderState camera, Matrix4f model) {
+    protected void renderBlockEntities(Matrix4f model) {
         Minecraft minecraft = Minecraft.getInstance();
         BlockEntityRenderDispatcher dispatcher = minecraft.getBlockEntityRenderDispatcher();
-        float partialTick = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        float partialTick = minecraft.getTimer().getGameTimeDeltaPartialTick(false);
         float alpha = baseColor.getAlpha() / 255f;
-        SubmitNodeCollector submits = alpha < 1.0f ? new AreaTintedCollector(collector, alpha) : collector;
+        MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
+        MultiBufferSource source = alpha < 1.0f ? new AreaTintedBuffers(buffers, alpha) : buffers;
         Matrix4f linear = new Matrix4f(model).setTranslation(0, 0, 0);
-        Vec3 viewer = sourceViewer(camera);
         AreaSuppression.bypassing(() -> {
             for (BlockEntity blockEntity : blockEntities) {
-                BlockEntityRenderState state = extractBlockEntity(blockEntity, partialTick, viewer);
-                if (state == null) continue;
+                BlockEntityRenderer<BlockEntity> renderer = dispatcher.getRenderer(blockEntity);
+                if (renderer == null || !blockEntity.hasLevel() || !blockEntity.getType().isValid(blockEntity.getBlockState())) continue;
                 BlockPos pos = blockEntity.getBlockPos();
                 Vector3f destPos = model.transformPosition(new Vector3f(pos.getX(), pos.getY(), pos.getZ()), new Vector3f());
                 PoseStack poseStack = new PoseStack();
                 poseStack.translate(destPos.x, destPos.y, destPos.z);
                 poseStack.mulPose(linear);
-                dispatcher.submit(state, poseStack, submits, camera);
+                renderer.render(blockEntity, partialTick, poseStack, source, LevelRenderer.getLightColor(blockEntity.getLevel(), pos),
+                        OverlayTexture.NO_OVERLAY);
             }
         });
     }
 
-    // Only core/area_block reads fogModel from TextureMat; every other program (Iris's too) takes it as the UV transform.
-    // Where the camera is as seen from the source region: block entity renderers judge distance and facing from it.
-    protected Vec3 sourceViewer(CameraRenderState camera) {
-        if (ScreenLayer.isRendering()) return sourceCenter;
-        org.joml.Vector3d source = new Matrix4d(destTransform).invert()
-                .transformPosition(new org.joml.Vector3d(camera.pos.x, camera.pos.y, camera.pos.z));
-        return new Vec3(source.x, source.y, source.z);
-    }
-
-    // BlockEntityRenderDispatcher#tryExtractRenderState without its distance check, which would measure from the
-    // block entity's own place rather than from where this shape shows it.
-    protected static BlockEntityRenderState extractBlockEntity(BlockEntity blockEntity, float partialTick, Vec3 viewer) {
-        return extract(blockEntity, partialTick, viewer);
-    }
-
-    private static <E extends BlockEntity, S extends BlockEntityRenderState> S extract(E blockEntity, float partialTick, Vec3 viewer) {
-        net.minecraft.client.renderer.blockentity.BlockEntityRenderer<E, S> renderer =
-                Minecraft.getInstance().getBlockEntityRenderDispatcher().getRenderer(blockEntity);
-        if (renderer == null || !blockEntity.hasLevel() || !blockEntity.getType().isValid(blockEntity.getBlockState())) return null;
-        S state = renderer.createRenderState();
-        renderer.extractRenderState(blockEntity, state, partialTick, viewer, null);
-        return state;
-    }
-
     protected void prepareMesh(Matrix4f model, Matrix4f fogModel, boolean ownShader) {
-        Matrix4f modelView = new Matrix4f(RenderSystem.getModelViewMatrixCopy()).mul(model);
+        frameModelView.set(RenderSystem.getModelViewMatrix()).mul(model);
+        frameFogModel.set(fogModel);
         Vector4f colorModulator = colorToVector4f(baseColor);
+        frameColor = new float[]{colorModulator.x(), colorModulator.y(), colorModulator.z(), colorModulator.w()};
         frameTranslucent = colorModulator.w() < 1.0f || forceTranslucent();
         if (!translucentMesh.isEmpty()) {
             translucentMesh.resort(new Matrix4f(model).invert().transformPosition(new Vector3f()));
         }
-        GpuBufferSlice transform = RenderSystem.getDynamicUniforms().writeTransform(
-                modelView, colorModulator, new Vector3f(), ownShader ? fogModel : new Matrix4f());
-        RenderType translucent = AreaRenderType.get(ownShader);
-        frameSolid = solidMesh.isEmpty() ? null
-                : withTransform(frameTranslucent ? translucent : AreaRenderType.getSolid(ownShader), transform);
-        frameCutout = cutoutMesh.isEmpty() ? null
-                : withTransform(frameTranslucent ? translucent : AreaRenderType.getCutout(ownShader), transform);
-        frameTranslucentMesh = translucentMesh.isEmpty() ? null : withTransform(translucent, transform);
-        reserveSequentialIndices(solidMesh);
-        reserveSequentialIndices(cutoutMesh);
-    }
-
-    private static void reserveSequentialIndices(AreaGpuMesh mesh) {
-        if (mesh.isEmpty()) return;
-        PreparedDraws.reserveSequential(mesh.topology(), mesh.indexCount());
-    }
-
-    protected static PreparedRenderType withTransform(RenderType renderType, GpuBufferSlice transform) {
-        return PreparedDraws.withTransform(renderType.prepare(), transform);
-    }
-
-    public static void drawPreparedOpaque(RenderPass pass) {
-        for (AreaShape area : PREPARED) {
-            if (!area.frameTranslucent) area.drawSafely(() -> area.drawOpaqueMeshes(pass));
-        }
-    }
-
-    public static void drawPreparedTranslucent(RenderPass pass) {
-        for (AreaShape area : PREPARED) {
-            area.drawSafely(() -> {
-                if (area.frameTranslucent) area.drawOpaqueMeshes(pass);
-                area.drawTranslucentMesh(pass);
-            });
-        }
-        PREPARED.clear();
-    }
-
-    public static void drawPreparedTranslucent() {
-        if (PREPARED.isEmpty()) return;
-        try (RenderPass pass = mainPass("vector3_area")) {
-            drawPreparedTranslucent(pass);
-        }
-    }
-
-    public static void drawPreparedOpaque() {
-        if (PREPARED.stream().allMatch(area -> area.frameTranslucent)) return;
-        try (RenderPass pass = mainPass("vector3_area_opaque")) {
-            drawPreparedOpaque(pass);
-        }
-    }
-
-    private static RenderPass mainPass(String label) {
-        RenderTarget target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-        RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> label, target.getColorTextureView(), Optional.empty(),
-                target.useDepth ? target.getDepthTextureView() : null, OptionalDouble.empty());
-        RenderSystem.bindDefaultUniforms(pass);
-        return pass;
     }
 
     private void drawSafely(Runnable draw) {
@@ -414,18 +297,22 @@ public class AreaShape extends Shape implements EmptyMesh {
     }
 
     protected void drawTranslucentMesh(RenderPass pass) {
-        if (frameTranslucentMesh == null) return;
-        PreparedDraws.draw(pass, frameTranslucentMesh, translucentMesh.vertexBuffer(), translucentMesh.indexBuffer(),
-                translucentMesh.indexType(), 0, 0, translucentMesh.indexCount(), translucentMesh.topology());
+        if (translucentMesh.isEmpty()) return;
+        AreaRenderType.begin(pass, AreaRenderType.plain(AreaRenderType.Layer.TRANSLUCENT), frameModelView, frameFogModel, frameColor);
+        translucentMesh.draw(pass);
     }
 
     protected void drawOpaqueMeshes(RenderPass pass) {
-        if (frameSolid != null) drawSequential(pass, frameSolid, solidMesh);
-        if (frameCutout != null) drawSequential(pass, frameCutout, cutoutMesh);
-    }
-
-    private static void drawSequential(RenderPass pass, PreparedRenderType prepared, AreaGpuMesh mesh) {
-        PreparedDraws.draw(pass, prepared, mesh.vertexBuffer(), null, null, 0, 0, mesh.indexCount(), mesh.topology());
+        if (!solidMesh.isEmpty()) {
+            AreaRenderType.begin(pass, AreaRenderType.plain(frameTranslucent ? AreaRenderType.Layer.TRANSLUCENT : AreaRenderType.Layer.SOLID),
+                    frameModelView, frameFogModel, frameColor);
+            solidMesh.draw(pass);
+        }
+        if (!cutoutMesh.isEmpty()) {
+            AreaRenderType.begin(pass, AreaRenderType.plain(frameTranslucent ? AreaRenderType.Layer.TRANSLUCENT : AreaRenderType.Layer.CUTOUT),
+                    frameModelView, frameFogModel, frameColor);
+            cutoutMesh.draw(pass);
+        }
     }
 
     /** Whether this shape has outline content to contribute this frame; checked by AreaOutlineSubmitMixin. */
@@ -433,23 +320,15 @@ public class AreaShape extends Shape implements EmptyMesh {
         return !screen && outlineEnabled && !outlineVertices.isEmpty();
     }
 
-    /**
-     * Resubmits the outline geometry through vanilla's own SubmitNodeStorage — the outline pipeline is
-     * vanilla's glow/entity-outline RenderType, which only composites for geometry collected this way
-     * (see AreaOutlineSubmitMixin); this shape's own manual RenderPass (used for solid/cutout/
-     * translucent above) can't reach it. Called once per frame, per AreaShape with outline enabled, by
-     * that mixin — not from drawInternal.
-     */
-    public void submitOutline(SubmitNodeStorage submits, Vec3 cameraPos) {
-        PoseStack poseStack = new PoseStack();
-        poseStack.mulPose(destinationModel(cameraPos));
-        int argb = (Math.round(outlineColor.w() * 255) << 24) | (Math.round(outlineColor.x() * 255) << 16)
-                | (Math.round(outlineColor.y() * 255) << 8) | Math.round(outlineColor.z() * 255);
-        submits.submitCustomGeometry(poseStack, AreaRenderType.getOutline(), (pose, consumer) -> {
-            for (AreaBaker.OutlineVertex v : outlineVertices) {
-                consumer.addVertex(pose, v.x(), v.y(), v.z()).setColor(argb).setUv(v.u(), v.v());
-            }
-        });
+    /** Replays the outline into the entity outline buffer of the game, which composites it as a glowing silhouette. */
+    private void submitOutline(Vec3 cameraPos) {
+        var outlineBuffers = Minecraft.getInstance().renderBuffers().outlineBufferSource();
+        outlineBuffers.setColor(Math.round(outlineColor.x() * 255), Math.round(outlineColor.y() * 255),
+                Math.round(outlineColor.z() * 255), Math.round(outlineColor.w() * 255));
+        VertexConsumer consumer = outlineBuffers.getBuffer(RenderType.outline(TextureAtlas.LOCATION_BLOCKS));
+        Matrix4f pose = destinationModel(cameraPos);
+        for (AreaBaker.OutlineVertex v : outlineVertices) consumer.addVertex(pose, v.x(), v.y(), v.z()).setColor(-1).setUv(v.u(), v.v());
+        AreaOutlines.requested();
     }
 
     protected static Vector4f colorToVector4f(Color color) {
@@ -459,7 +338,6 @@ public class AreaShape extends Shape implements EmptyMesh {
 
     @Override
     public void discard() {
-        PREPARED.remove(this);
         AreaSuppression.clear(shapeId);
         AreaProjection.clear(shapeId);
         solidMesh.close();

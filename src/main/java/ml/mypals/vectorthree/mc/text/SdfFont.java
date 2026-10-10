@@ -5,7 +5,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import org.lwjgl.stb.STBTTFontinfo;
 
 import java.io.InputStream;
@@ -46,13 +46,13 @@ public final class SdfFont {
     private static final class Page {
         final NativeImage image;
         final DynamicTexture texture;
-        final Identifier id;
+        final ResourceLocation id;
         int x;
         int y;
         int rowHeight;
         boolean dirty;
 
-        Page(NativeImage image, DynamicTexture texture, Identifier id) {
+        Page(NativeImage image, DynamicTexture texture, ResourceLocation id) {
             this.image = image;
             this.texture = texture;
             this.id = id;
@@ -95,7 +95,7 @@ public final class SdfFont {
     public static boolean rendersAsSdf(String spec) {
         if (spec == null || spec.isBlank()) return false;
         if (isFontFile(spec)) return true;
-        Identifier fontId = Identifier.tryParse(spec);
+        ResourceLocation fontId = ResourceLocation.tryParse(spec);
         return fontId != null && trueTypeFileOf(fontId, 0) != null;
     }
 
@@ -112,9 +112,9 @@ public final class SdfFont {
     }
 
     /** The TrueType file behind a font definition, following "reference" providers; highest pack first. */
-    private static Identifier trueTypeFileOf(Identifier fontId, int depth) {
+    private static ResourceLocation trueTypeFileOf(ResourceLocation fontId, int depth) {
         if (depth > 8) return null;
-        Identifier definition = Identifier.fromNamespaceAndPath(fontId.getNamespace(), "font/" + fontId.getPath() + ".json");
+        ResourceLocation definition = ResourceLocation.fromNamespaceAndPath(fontId.getNamespace(), "font/" + fontId.getPath() + ".json");
         var stack = Minecraft.getInstance().getResourceManager().getResourceStack(definition);
         for (int i = stack.size() - 1; i >= 0; i--) {
             try (var reader = stack.get(i).openAsReader()) {
@@ -124,11 +124,11 @@ public final class SdfFont {
                     var provider = element.getAsJsonObject();
                     String type = provider.has("type") ? provider.get("type").getAsString() : "";
                     if (type.equals("ttf") && provider.has("file")) {
-                        Identifier file = Identifier.tryParse(provider.get("file").getAsString());
-                        if (file != null) return Identifier.fromNamespaceAndPath(file.getNamespace(), "font/" + file.getPath());
+                        ResourceLocation file = ResourceLocation.tryParse(provider.get("file").getAsString());
+                        if (file != null) return ResourceLocation.fromNamespaceAndPath(file.getNamespace(), "font/" + file.getPath());
                     } else if (type.equals("reference") && provider.has("id")) {
-                        Identifier referenced = Identifier.tryParse(provider.get("id").getAsString());
-                        Identifier file = referenced == null ? null : trueTypeFileOf(referenced, depth + 1);
+                        ResourceLocation referenced = ResourceLocation.tryParse(provider.get("id").getAsString());
+                        ResourceLocation file = referenced == null ? null : trueTypeFileOf(referenced, depth + 1);
                         if (file != null) return file;
                     }
                 }
@@ -146,8 +146,8 @@ public final class SdfFont {
 
     private static Optional<SdfFont> load(String spec) {
         if (!isFontFile(spec)) {
-            Identifier fontId = Identifier.tryParse(spec);
-            Identifier file = fontId == null ? null : trueTypeFileOf(fontId, 0);
+            ResourceLocation fontId = ResourceLocation.tryParse(spec);
+            ResourceLocation file = fontId == null ? null : trueTypeFileOf(fontId, 0);
             return file == null ? Optional.empty() : load(file.toString());
         }
         try {
@@ -178,7 +178,7 @@ public final class SdfFont {
         } catch (RuntimeException notAPath) {
             // "namespace:path" isn't a valid Windows path; fall through to the resource lookup.
         }
-        Identifier id = Identifier.tryParse(spec);
+        ResourceLocation id = ResourceLocation.tryParse(spec);
         if (id == null) return null;
         var resource = Minecraft.getInstance().getResourceManager().getResource(id);
         if (resource.isEmpty()) return null;
@@ -210,7 +210,7 @@ public final class SdfFont {
                 for (int y = 0; y < h; y++) {
                     for (int x = 0; x < w; x++) {
                         int value = sdf.get(y * w + x) & 0xFF;
-                        page.image.setPixel(slot[1] + x, slot[2] + y, (value << 24) | 0xFFFFFF);
+                        page.image.setPixelRGBA(slot[1] + x, slot[2] + y, (value << 24) | 0xFFFFFF);
                     }
                 }
                 page.dirty = true;
@@ -258,15 +258,15 @@ public final class SdfFont {
         NativeImage image = new NativeImage(PAGE_SIZE, PAGE_SIZE, true);
         image.fillRect(0, 0, PAGE_SIZE, PAGE_SIZE, 0x00FFFFFF);
         int index = pages.size();
-        DynamicTexture texture = new DynamicTexture(() -> "Vector3 SDF font " + key + " #" + index, image);
-        Identifier id = Mod.id("sdf_font/" + Mod.idFor("font", key).getPath().substring("font/".length()) + "/" + index);
+        DynamicTexture texture = new DynamicTexture(image);
+        ResourceLocation id = Mod.id("sdf_font/" + Mod.idFor("font", key).getPath().substring("font/".length()) + "/" + index);
         Minecraft.getInstance().getTextureManager().register(id, texture);
         Page page = new Page(image, texture, id);
         pages.add(page);
         return page;
     }
 
-    Identifier pageTexture(int page) {
+    ResourceLocation pageTexture(int page) {
         return pages.get(page).id;
     }
 

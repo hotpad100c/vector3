@@ -1,7 +1,7 @@
 package ml.mypals.vectorthree.mixin.minecraft.area;
 
 import ml.mypals.vectorthree.mc.shape.area.AreaSuppression;
-import net.minecraft.client.renderer.chunk.RenderSectionRegion;
+import net.minecraft.client.renderer.chunk.RenderChunkRegion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -13,8 +13,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-
-@Mixin(RenderSectionRegion.class)
+// What a chunk section compiles from: the suppressed area reads as air to the blocks around it too.
+@Mixin(RenderChunkRegion.class)
 public class AreaSuppressRenderSectionRegionMixin {
     @Inject(method = "getBlockState", at = @At("HEAD"), cancellable = true)
     private void vector3$suppressBlockState(BlockPos pos, CallbackInfoReturnable<BlockState> cir) {

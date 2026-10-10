@@ -29,7 +29,7 @@ import ml.mypals.vectorthree.core.shape.point.ShapePoint;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.language.I18n;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -45,10 +45,10 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 public final class ShapeGizmoEditor implements ShapeTrackEditor {
-    public static final Identifier MOVE_MODEL = Mod.id("models/obj/move.obj");
-    public static final Identifier ROTATE_MODEL = Mod.id("models/obj/rotation.obj");
-    public static final Identifier SCALE_MODEL = Mod.id("models/obj/scale.obj");
-    public static final Identifier CENTER_MODEL = Mod.id("models/obj/m_center.obj");
+    public static final ResourceLocation MOVE_MODEL = Mod.id("models/obj/move.obj");
+    public static final ResourceLocation ROTATE_MODEL = Mod.id("models/obj/rotation.obj");
+    public static final ResourceLocation SCALE_MODEL = Mod.id("models/obj/scale.obj");
+    public static final ResourceLocation CENTER_MODEL = Mod.id("models/obj/m_center.obj");
     private static final Color X_COLOR = new Color(255, 55, 55, 230);
     private static final Color Y_COLOR = new Color(55, 255, 55, 230);
     private static final Color Z_COLOR = new Color(70, 100, 255, 230);
@@ -134,7 +134,7 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
 
         boolean inViewport = mouseInViewport();
         typedValue(inViewport);
-        Camera camera = minecraft.gameRenderer.mainCamera();
+        Camera camera = minecraft.gameRenderer.getMainCamera();
         RayModelIntersection.Ray ray;
         if (isScreenSpace()) {
             ray = ScreenLayer.mouseRay();
@@ -143,7 +143,7 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
             Vec3 direction = ReplayUI.getMouseLookVector();
             if (direction == null && dragging != null) direction = unboundedMouseLookVector();
             if (direction == null) return;
-            ray = new RayModelIntersection.Ray(camera.position(), direction);
+            ray = new RayModelIntersection.Ray(camera.getPosition(), direction);
         }
 
         ShapeState state = null;
@@ -492,7 +492,7 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
 
     // The handles follow the gizmo's space; the bounding box marks the shape itself, so it stays on the UI layer,
     // while an area's source selection is in the world.
-    public boolean ownsScreenOverlay(Identifier id) {
+    public boolean ownsScreenOverlay(ResourceLocation id) {
         if (!screenState() || !id.getNamespace().equals(Mod.ID) || !id.getPath().contains(session)) return false;
         String path = id.getPath();
         if (path.startsWith("gizmo_area_selection")) return false;
@@ -505,11 +505,11 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
     }
 
     private Vec3 viewForward(Camera camera) {
-        return isScreenSpace() ? new Vec3(0, 0, -1) : new Vec3(camera.forwardVector());
+        return isScreenSpace() ? new Vec3(0, 0, -1) : new Vec3(camera.getLookVector());
     }
 
     private Vec3 viewLeft(Camera camera) {
-        return isScreenSpace() ? new Vec3(-1, 0, 0) : new Vec3(camera.leftVector());
+        return isScreenSpace() ? new Vec3(-1, 0, 0) : new Vec3(camera.getLeftVector());
     }
 
     private double gridStep() {
@@ -571,12 +571,12 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         }
     }
 
-    private void add(Operation operation, Axis axis, int point, Identifier model, Color color) {
+    private void add(Operation operation, Axis axis, int point, ResourceLocation model, Color color) {
         // On the UI layer only the in-plane handles make sense: no depth axis, and only the ring about it.
         if (isScreenSpace() && (operation == Operation.ROTATE ? axis != Axis.Z : axis == Axis.Z)) return;
         ObjModelShape shape = new ObjModelShape(Shape.RenderingType.BATCH, transformer -> {},
                 model, Vec3.ZERO, color, true);
-        Identifier id = Mod.id("gizmo/" + session + "/" + handles.size());
+        ResourceLocation id = Mod.id("gizmo/" + session + "/" + handles.size());
         ShapeManagers.addShape(id, shape);
         handles.add(new Handle(operation, axis, point, shape, color));
     }
@@ -740,10 +740,10 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
     }
 
     public static double gizmoScale(Vec3 position) {
-        Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
-        double distance = Math.max(0.25, camera.position().distanceTo(position));
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        double distance = Math.max(0.25, camera.getPosition().distanceTo(position));
         double height = Math.max(1, ReplayUI.viewportSizeY);
-        return Math.max(0.015, 70.0 * (2 * distance * Math.tan(Math.toRadians(camera.getFov()) / 2) / height));
+        return Math.max(0.015, 70.0 * (2 * distance * Math.tan(Math.toRadians(ml.mypals.vectorthree.mc.camera.Cameras.fov(camera)) / 2) / height));
     }
 
     private Handle pick(RayModelIntersection.Ray ray) {

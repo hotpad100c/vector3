@@ -16,7 +16,7 @@ public final class Vector3MixinPlugin implements IMixinConfigPlugin {
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         String name = mixinClassName.startsWith(PACKAGE) ? mixinClassName.substring(PACKAGE.length()) : mixinClassName;
         if (name.startsWith("minecraft.area.sodium.")) return FabricLoader.getInstance().isModLoaded("sodium");
-        if (name.startsWith("minecraft.iris.skyOverride.")) return FabricLoader.getInstance().isModLoaded("iris");
+        if (name.equals("minecraft.iris.skyOverride.HorizonRendererMixin") || name.equals("minecraft.iris.skyOverride.IrisRenderingPipelineMixin")) return FabricLoader.getInstance().isModLoaded("iris");
         if (name.startsWith("minecraft.iris.pack.")) return FabricLoader.getInstance().isModLoaded("iris");
         return true;
     }

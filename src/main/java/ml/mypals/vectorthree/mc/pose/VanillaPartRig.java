@@ -6,7 +6,6 @@ import ml.mypals.vectorthree.core.pose.EntityPose;
 import ml.mypals.vectorthree.core.pose.PartJoints;
 import ml.mypals.vectorthree.core.pose.PartTree;
 import ml.mypals.vectorthree.mixin.minecraft.pose.ModelPartAccessor;
-import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.util.Mth;
@@ -33,15 +32,15 @@ final class VanillaPartRig implements PartRig {
     // What each joined part was carried by this frame (in its parent's space), so its own rotation and offset can be told.
     private final Map<String, Matrix4f> carries = new HashMap<>();
 
-    VanillaPartRig(Model<?> model) {
+    VanillaPartRig(ModelPart root) {
         PartTree.Builder builder = PartTree.builder();
         List<ModelPart> input = new ArrayList<>();
-        collect(model.root(), EntityPose.ROOT, -1, builder, input, Collections.newSetFromMap(new IdentityHashMap<>()));
+        collect(root, EntityPose.ROOT, -1, builder, input, Collections.newSetFromMap(new IdentityHashMap<>()));
         tree = builder.build();
         for (int i = 0; i < input.size(); i++) parts.put(tree.nameOfInput(i), input.get(i));
         joints = PartJoints.infer(describe());
         jointTree = tree.withParents(joints);
-        if (!joints.isEmpty()) Mod.LOGGER.debug("Joined the parts of {}: {}", model.getClass().getSimpleName(), joints);
+        if (!joints.isEmpty()) Mod.LOGGER.debug("Joined the parts of a model: {}", joints);
     }
 
     private List<PartJoints.Part> describe() {
@@ -52,7 +51,7 @@ final class VanillaPartRig implements PartRig {
             for (ModelPart.Cube cube : ((ModelPartAccessor) (Object) part).vector3$cubes()) {
                 volume += Math.abs((cube.maxX - cube.minX) * (cube.maxY - cube.minY) * (cube.maxZ - cube.minZ));
             }
-            described.add(new PartJoints.Part(name, tree.parent(name), rest.x(), rest.y(), rest.z(), volume));
+            described.add(new PartJoints.Part(name, tree.parent(name), rest.x, rest.y, rest.z, volume));
         });
         return described;
     }
@@ -122,9 +121,9 @@ final class VanillaPartRig implements PartRig {
         }
         if (limb.move()) {
             PartPose rest = part.getInitialPose();
-            part.x = (absolute ? rest.x() : part.x) + limb.x();
-            part.y = (absolute ? rest.y() : part.y) + limb.y();
-            part.z = (absolute ? rest.z() : part.z) + limb.z();
+            part.x = (absolute ? rest.x : part.x) + limb.x();
+            part.y = (absolute ? rest.y : part.y) + limb.y();
+            part.z = (absolute ? rest.z : part.z) + limb.z();
         }
     }
 
@@ -148,7 +147,7 @@ final class VanillaPartRig implements PartRig {
         Map<String, EntityPose.Limb> limbs = new LinkedHashMap<>();
         parts.forEach((name, part) -> {
             PartPose rest = part.getInitialPose();
-            float x = part.x - rest.x(), y = part.y - rest.y(), z = part.z - rest.z();
+            float x = part.x - rest.x, y = part.y - rest.y, z = part.z - rest.z;
             boolean moved = Math.abs(x) > 1.0e-4f || Math.abs(y) > 1.0e-4f || Math.abs(z) > 1.0e-4f;
             limbs.put(name, new EntityPose.Limb(true, moved, part.xRot * Mth.RAD_TO_DEG, part.yRot * Mth.RAD_TO_DEG,
                     part.zRot * Mth.RAD_TO_DEG, x, y, z));
@@ -161,8 +160,8 @@ final class VanillaPartRig implements PartRig {
         Map<String, EntityPose.Limb> limbs = new LinkedHashMap<>();
         parts.forEach((name, part) -> {
             PartPose rest = part.getInitialPose();
-            limbs.put(name, new EntityPose.Limb(false, false, rest.xRot() * Mth.RAD_TO_DEG, rest.yRot() * Mth.RAD_TO_DEG,
-                    rest.zRot() * Mth.RAD_TO_DEG, 0, 0, 0));
+            limbs.put(name, new EntityPose.Limb(false, false, rest.xRot * Mth.RAD_TO_DEG, rest.yRot * Mth.RAD_TO_DEG,
+                    rest.zRot * Mth.RAD_TO_DEG, 0, 0, 0));
         });
         return limbs;
     }
@@ -203,7 +202,7 @@ final class VanillaPartRig implements PartRig {
                     EntityPoses.worldStep(parentMatrix, moveX.x, moveX.y, moveX.z),
                     EntityPoses.worldStep(parentMatrix, moveY.x, moveY.y, moveY.z),
                     EntityPoses.worldStep(parentMatrix, moveZ.x, moveZ.y, moveZ.z),
-                    x - rest.x(), y - rest.y(), z - rest.z(), carry, 0, 0, 0));
+                    x - rest.x, y - rest.y, z - rest.z, carry, 0, 0, 0));
         });
         return frames;
     }

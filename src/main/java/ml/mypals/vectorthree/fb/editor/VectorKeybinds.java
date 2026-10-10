@@ -1,21 +1,19 @@
 package ml.mypals.vectorthree.fb.editor;
 
-import ml.mypals.vectorthree.mixin.flashback.KeybindAccessor;
-import ml.mypals.vectorthree.mixin.flashback.KeybindFactory;
-import org.lwjgl.glfw.GLFW;
+import imgui.moulberry90.ImGui;
+import imgui.moulberry90.flag.ImGuiKey;
 
-import java.util.List;
-
-/** Flashback for 26.2 stores keybinds as GLFW key codes. */
+/** Flashback for 1.21.1 has no keybind registry, so vector3's few shortcuts are read off ImGui directly. */
 public final class VectorKeybinds {
-    public static final Object HELP = bind("vector3.help", GLFW.GLFW_KEY_SLASH, true, false, false, false);
-    private static final List<Object> ALL = List.of(HELP);
+    public enum Keybind { HELP }
+
+    public static final Keybind HELP = Keybind.HELP;
 
     private VectorKeybinds() {}
-    public static List<Object> all() { return ALL; }
-    public static boolean pressed(Object keybind) { return ((KeybindAccessor) keybind).vector3$isPressed(false); }
 
-    private static Object bind(String description, int key, boolean shift, boolean ctrl, boolean alt, boolean superMod) {
-        return KeybindFactory.vector3$create(description, key, shift, ctrl, alt, superMod);
+    public static boolean pressed(Keybind keybind) {
+        return switch (keybind) {
+            case HELP -> EditorInput.isShiftDown() && ImGui.isKeyPressed(ImGuiKey.Slash, false);
+        };
     }
 }

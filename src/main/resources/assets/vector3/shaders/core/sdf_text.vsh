@@ -1,7 +1,6 @@
 #version 330
 
-#moj_import <minecraft:dynamictransforms.glsl>
-#moj_import <minecraft:projection.glsl>
+#moj_import <vector3:transforms.glsl>
 
 // PARTICLE vertex format: Position, UV0, Color, UV2. UV2 is repurposed to carry per-glyph style:
 // x = outline colour as RGB565, y = outline width in 1/32 | flags << 8 (bit 0 bold, bit 1 outline).

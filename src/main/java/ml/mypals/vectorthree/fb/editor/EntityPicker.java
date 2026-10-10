@@ -7,7 +7,7 @@ import ml.mypals.vectorthree.mc.shape.entity.ShapeEntities;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -43,8 +43,8 @@ public final class EntityPicker {
     public static @Nullable UUID combo(String label, @Nullable UUID current, boolean shapes, boolean allowNone) {
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
-        Vec3 camera = minecraft.gameRenderer.mainCamera().position();
-        Entity selected = level == null || current == null ? null : level.getEntity(current);
+        Vec3 camera = minecraft.gameRenderer.getMainCamera().getPosition();
+        Entity selected = level == null || current == null ? null : ml.mypals.vectorthree.mc.Levels.entity(level, current);
         String currentShape = shapes ? ShapeEntities.shapeOf(current) : null;
         String preview = selected != null ? describe(selected, camera)
                 : currentShape != null ? I18n.get("vector3.entity_picker.shape", ShapeTrackRegistry.displayName(currentShape))
@@ -105,8 +105,13 @@ public final class EntityPicker {
         return true;
     }
 
+    private static @Nullable Entity entityOf(ClientLevel level, UUID id) {
+        for (Entity entity : level.entitiesForRendering()) if (entity.getUUID().equals(id)) return entity;
+        return null;
+    }
+
     private static String describe(Entity entity, Vec3 camera) {
-        Identifier type = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
+        ResourceLocation type = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
         return String.format(Locale.ROOT, "%s [%s] %.1fm", entity.getName().getString(),
                 type.getPath(), Math.sqrt(entity.distanceToSqr(camera)));
     }

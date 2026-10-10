@@ -5,18 +5,18 @@ import ml.mypals.vectorthree.core.shape.ShapeState;
 import ml.mypals.vectorthree.core.shape.WireframeSettings;
 
 import ml.mypals.vectorthree.core.port.Ports;
-import ml.mypals.vectorthree.mc.compat.IrisCompat;
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.ColorTargetState;
-import com.mojang.blaze3d.platform.CompareOp;
-import com.mojang.blaze3d.pipeline.DepthStencilState;
-import com.mojang.blaze3d.PrimitiveTopology;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import ml.mypals.ryansrenderingkit.RyansRenderingKit;
-import ml.mypals.ryansrenderingkit.builderManager.BuilderManager;
-import ml.mypals.ryansrenderingkit.builderManager.BuilderManagers;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import ml.mypals.vectorthree.mc.gpu.BindGroupLayout;
+import ml.mypals.vectorthree.mc.gpu.Gpu;
+import ml.mypals.vectorthree.core.Mod;
+import ml.mypals.vectorthree.mc.render.DrawType;
+import ml.mypals.vectorthree.mc.gpu.BlendFunction;
+import ml.mypals.vectorthree.mc.gpu.ColorTargetState;
+import ml.mypals.vectorthree.mc.gpu.CompareOp;
+import ml.mypals.vectorthree.mc.gpu.DepthStencilState;
+import ml.mypals.vectorthree.mc.gpu.PrimitiveTopology;
+import ml.mypals.vectorthree.mc.gpu.RenderPipeline;
 import ml.mypals.ryansrenderingkit.builders.shapeBuilders.ShapeGenerator;
-import ml.mypals.ryansrenderingkit.render.RenderMethod;
 import ml.mypals.ryansrenderingkit.shape.Shape;
 import ml.mypals.ryansrenderingkit.shape.cylinder.CylinderShape;
 import ml.mypals.ryansrenderingkit.shape.cylinder.CylinderWireframeShape;
@@ -46,15 +46,11 @@ import ml.mypals.vectorthree.core.shape.point.ShapePoint;
 import ml.mypals.vectorthree.mc.shape.text.FontTextShape;
 import ml.mypals.vectorthree.core.shape.text.TextSettings;
 import ml.mypals.vectorthree.mc.render.IrisBypassTarget;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.language.I18n;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
-import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -87,7 +83,6 @@ public final class ShapeTrackRegistry {
     private static List<String> entityIds;
     private static List<String> particleIds;
     private static String previewHighlightId;
-    private static boolean fixedSeeThroughPipelines;
 
     private ShapeTrackRegistry() {}
 
@@ -267,7 +262,7 @@ public final class ShapeTrackRegistry {
     public static void clear() {
         for (String shapeId : List.copyOf(SHAPES.keySet())) {
             removeWireframe(shapeId);
-            ShapeManagers.removeShapes(Identifier.parse(shapeId));
+            ShapeManagers.removeShapes(ResourceLocation.parse(shapeId));
             SHAPES.get(shapeId).discard();
         }
         SHAPES.clear();
@@ -284,7 +279,7 @@ public final class ShapeTrackRegistry {
         for (String shapeId : List.copyOf(SHAPES.keySet())) {
             if (liveShapeIds.contains(shapeId)) continue;
             removeWireframe(shapeId);
-            ShapeManagers.removeShapes(Identifier.parse(shapeId));
+            ShapeManagers.removeShapes(ResourceLocation.parse(shapeId));
             SHAPES.get(shapeId).discard();
             SHAPES.remove(shapeId);
             SHAPE_TYPES.remove(shapeId);
@@ -300,7 +295,7 @@ public final class ShapeTrackRegistry {
     }
 
     /** Whether an RRK shape id is a UI-layer shape or one of its wireframe parts. */
-    public static boolean onScreenLayer(Identifier id) {
+    public static boolean onScreenLayer(ResourceLocation id) {
         ShapeState state = LAST_STATES.get(id.toString());
         if (state == null && id.getPath().startsWith("wireframe/")) {
             String path = id.getPath().substring("wireframe/".length());
@@ -321,7 +316,6 @@ public final class ShapeTrackRegistry {
 
     public static void apply(ShapeState state) {
         if (state.screen() && state.mount() != null) state = state.withMount(null);
-        fixSeeThroughPipelines();
         Shape shape = SHAPES.get(state.shapeId());
         ShapeState previous = LAST_STATES.get(state.shapeId());
         boolean modelChanged = previous != null
@@ -336,7 +330,7 @@ public final class ShapeTrackRegistry {
         if (shape != null && (!state.shapeType().equals(SHAPE_TYPES.get(state.shapeId()))
                 || modelChanged || areaBoundsChanged)) {
             removeWireframe(state.shapeId());
-            ShapeManagers.removeShapes(Identifier.parse(state.shapeId()));
+            ShapeManagers.removeShapes(ResourceLocation.parse(state.shapeId()));
             shape.discard();
             SHAPES.remove(state.shapeId());
             shape = null;
@@ -346,7 +340,7 @@ public final class ShapeTrackRegistry {
             if (definition == null) return;
             shape = definition.factory().apply(state);
             ensureCustomManager(shape);
-            ShapeManagers.addShape(Identifier.parse(state.shapeId()), shape);
+            ShapeManagers.addShape(ResourceLocation.parse(state.shapeId()), shape);
             SHAPES.put(state.shapeId(), shape);
             SHAPE_TYPES.put(state.shapeId(), state.shapeType());
         }
@@ -386,9 +380,9 @@ public final class ShapeTrackRegistry {
             }
         }
         if (previous != null && previous.seeThrough() != state.seeThrough()) {
-            ShapeManagers.removeShapes(Identifier.parse(state.shapeId()));
+            ShapeManagers.removeShapes(ResourceLocation.parse(state.shapeId()));
             shape.seeThrough = state.seeThrough();
-            ShapeManagers.addShape(Identifier.parse(state.shapeId()), shape);
+            ShapeManagers.addShape(ResourceLocation.parse(state.shapeId()), shape);
         } else {
             shape.seeThrough = state.seeThrough();
         }
@@ -424,7 +418,7 @@ public final class ShapeTrackRegistry {
 
     public static List<String> particleIds() {
         if (particleIds == null) particleIds = BuiltInRegistries.PARTICLE_TYPE.keySet().stream()
-                .map(Identifier::toString).sorted().toList();
+                .map(ResourceLocation::toString).sorted().toList();
         return particleIds;
     }
 
@@ -620,14 +614,14 @@ public final class ShapeTrackRegistry {
                 .build(Shape.RenderingType.BATCH);
     }
 
-    private static Identifier wireframeId(String shapeId) {
-        Identifier id = Identifier.parse(shapeId);
-        return Identifier.fromNamespaceAndPath(id.getNamespace(), "wireframe/" + id.getPath());
+    private static ResourceLocation wireframeId(String shapeId) {
+        ResourceLocation id = ResourceLocation.parse(shapeId);
+        return ResourceLocation.fromNamespaceAndPath(id.getNamespace(), "wireframe/" + id.getPath());
     }
 
-    private static Identifier wireframePartId(String shapeId, int index) {
-        Identifier root = wireframeId(shapeId);
-        return Identifier.fromNamespaceAndPath(root.getNamespace(), root.getPath() + "/" + index);
+    private static ResourceLocation wireframePartId(String shapeId, int index) {
+        ResourceLocation root = wireframeId(shapeId);
+        return ResourceLocation.fromNamespaceAndPath(root.getNamespace(), root.getPath() + "/" + index);
     }
 
     private static void syncWireframe(Shape shape, ShapeState state, ShapeState previous) {
@@ -716,8 +710,8 @@ public final class ShapeTrackRegistry {
     }
 
     public static BlockState blockState(String blockId, Map<String, String> properties) {
-        Identifier id = Identifier.tryParse(blockId);
-        BlockState result = (id == null ? Blocks.STONE : BuiltInRegistries.BLOCK.getValue(id)).defaultBlockState();
+        ResourceLocation id = ResourceLocation.tryParse(blockId);
+        BlockState result = (id == null ? Blocks.STONE : BuiltInRegistries.BLOCK.get(id)).defaultBlockState();
         Map<String, String> values = properties == null ? Map.of() : properties;
         for (Property<?> property : result.getProperties()) {
             String value = values.get(property.getName());
@@ -728,30 +722,30 @@ public final class ShapeTrackRegistry {
 
     public static List<String> blockIds() {
         if (blockIds == null) blockIds = BuiltInRegistries.BLOCK.keySet().stream()
-                .map(Identifier::toString).sorted().toList();
+                .map(ResourceLocation::toString).sorted().toList();
         return blockIds;
     }
 
     public static List<String> itemIds() {
         if (itemIds == null) itemIds = BuiltInRegistries.ITEM.keySet().stream()
-                .map(Identifier::toString).sorted().toList();
+                .map(ResourceLocation::toString).sorted().toList();
         return itemIds;
     }
 
     public static List<String> entityIds() {
         if (entityIds == null) entityIds = BuiltInRegistries.ENTITY_TYPE.entrySet().stream()
                 .filter(entry -> entry.getValue().canSummon())
-                .map(entry -> entry.getKey().identifier().toString()).sorted().toList();
+                .map(entry -> entry.getKey().location().toString()).sorted().toList();
         return entityIds;
     }
 
     private static Entity entity(ShapeState state) {
         var level = Minecraft.getInstance().level;
-        EntityType<?> fallback = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.withDefaultNamespace("pig"));
-        Identifier id = Identifier.tryParse(state.model());
-        EntityType<?> type = id == null ? fallback : BuiltInRegistries.ENTITY_TYPE.getValue(id);
-        Entity entity = level == null ? null : type.create(level, EntitySpawnReason.COMMAND);
-        if (entity == null && level != null) entity = fallback.create(level, EntitySpawnReason.COMMAND);
+        EntityType<?> fallback = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.withDefaultNamespace("pig"));
+        ResourceLocation id = ResourceLocation.tryParse(state.model());
+        EntityType<?> type = id == null ? fallback : BuiltInRegistries.ENTITY_TYPE.get(id);
+        Entity entity = level == null ? null : type.create(level);
+        if (entity == null && level != null) entity = fallback.create(level);
         if (entity != null) {
             entity.setId(nextEntityId--);
             entity.setUUID(ShapeEntities.uuidOf(state.shapeId()));
@@ -767,8 +761,8 @@ public final class ShapeTrackRegistry {
     }
 
     private static net.minecraft.world.item.Item item(ShapeState state) {
-        Identifier id = Identifier.tryParse(state.model());
-        return id == null ? Items.DIAMOND : BuiltInRegistries.ITEM.getValue(id);
+        ResourceLocation id = ResourceLocation.tryParse(state.model());
+        return id == null ? Items.DIAMOND : BuiltInRegistries.ITEM.get(id);
     }
 
     private static void applyParent(Shape shape, String parentId) {
@@ -843,83 +837,39 @@ public final class ShapeTrackRegistry {
         return false;
     }
 
-    // RRK registers its own line and triangle pipelines but leaves them unmapped for Iris.
-    public static void fixSeeThroughPipelines() {
-        if (fixedSeeThroughPipelines || BuilderManagers.LINES_BUILDER_MANAGER == null
-                || BuilderManagers.LINE_STRIP_BUILDER_MANAGER == null
-                || BuilderManagers.TRIANGLES_BUILDER_MANAGER == null) return;
-        for (BuilderManager manager : new BuilderManager[]{BuilderManagers.LINES_BUILDER_MANAGER,
-                BuilderManagers.LINE_STRIP_BUILDER_MANAGER, BuilderManagers.TRIANGLES_BUILDER_MANAGER}) {
-            RenderMethod method = manager.renderMethod;
-            IrisCompat.Program program = method.mode() == PrimitiveTopology.TRIANGLES
-                    ? IrisCompat.Program.PARTICLES_TRANSLUCENT : IrisCompat.Program.LINES;
-            for (RenderType type : new RenderType[]{method.seeThroughType(), method.normalRenderType()}) {
-                RenderPipeline pipeline = type.pipeline();
-                if (pipeline.getLocation().getNamespace().equals(RyansRenderingKit.MOD_ID)) {
-                    IrisCompat.assignPipeline(pipeline, program);
-                }
-            }
-        }
-        fixedSeeThroughPipelines = true;
+    private static final Map<String, DrawType> DRAW_TYPES = new java.util.HashMap<>();
+
+    public static DrawType imageType(ResourceLocation textureId, boolean seeThrough) {
+        return DRAW_TYPES.computeIfAbsent((seeThrough ? "image_see_through/" : "image/") + textureId,
+                key -> DrawType.textured(seeThrough ? "vector3_image_see_through" : "vector3_image",
+                        imagePipeline(seeThrough), "Sampler0", textureId, Gpu.nearest()));
     }
 
-    private static RenderPipeline imagePipeline;
-    private static RenderPipeline imageSeeThroughPipeline;
-
-
-    public static RenderType imageType(Identifier textureId, boolean seeThrough) {
-        if (imagePipeline == null) {
-            imagePipeline = registerImagePipeline("image_translucent", DepthStencilState.DEFAULT);
-            imageSeeThroughPipeline = registerImagePipeline("image_translucent_see_through",
-                    new DepthStencilState(CompareOp.ALWAYS_PASS, true));
-        }
-        RenderSetup setup = RenderSetup.builder(seeThrough ? imageSeeThroughPipeline : imagePipeline)
-                .withTexture("Sampler0", textureId)
-                .sortOnUpload()
-                .createRenderSetup();
-        return RenderType.create(seeThrough ? "vector3_image_see_through" : "vector3_image", setup);
-    }
-
-    private static RenderPipeline objLitPipeline;
-    private static RenderPipeline objLitSeeThroughPipeline;
-
-    public static RenderType objType(Identifier textureId, boolean seeThrough, boolean lit) {
+    public static DrawType objType(ResourceLocation textureId, boolean seeThrough, boolean lit) {
         if (!lit) return imageType(textureId, seeThrough);
-        if (objLitPipeline == null) {
-            objLitPipeline = registerObjLitPipeline("obj_lit", DepthStencilState.DEFAULT);
-            objLitSeeThroughPipeline = registerObjLitPipeline("obj_lit_see_through",
-                    new DepthStencilState(CompareOp.ALWAYS_PASS, true));
-        }
-        RenderSetup setup = RenderSetup.builder(seeThrough ? objLitSeeThroughPipeline : objLitPipeline)
-                .withTexture("Sampler0", textureId)
-                .sortOnUpload()
-                .createRenderSetup();
-        return RenderType.create(seeThrough ? "vector3_obj_lit_see_through" : "vector3_obj_lit", setup);
+        return DRAW_TYPES.computeIfAbsent((seeThrough ? "obj_lit_see_through/" : "obj_lit/") + textureId,
+                key -> DrawType.textured(seeThrough ? "vector3_obj_lit_see_through" : "vector3_obj_lit",
+                        pipeline("core/obj_lit", seeThrough ? "obj_lit_see_through" : "obj_lit", seeThrough, true),
+                        "Sampler0", textureId, Gpu.nearest()));
     }
 
-    // The image pipeline with core/obj_lit, which shades each face like vanilla lights entities.
-    private static RenderPipeline registerObjLitPipeline(String name, DepthStencilState depth) {
-        Identifier shader = Identifier.fromNamespaceAndPath("vector3", "core/obj_lit");
-        RenderPipeline pipeline = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
-                .withLocation(Identifier.fromNamespaceAndPath("vector3", name))
+    private static final Map<String, RenderPipeline> PIPELINES = new java.util.HashMap<>();
+
+    private static RenderPipeline imagePipeline(boolean seeThrough) {
+        return pipeline("core/image", seeThrough ? "image_translucent_see_through" : "image_translucent", seeThrough, false);
+    }
+
+    private static RenderPipeline pipeline(String shader, String name, boolean seeThrough, boolean lit) {
+        return PIPELINES.computeIfAbsent(name, n -> RenderPipeline.register(RenderPipeline.builder()
+                .withLocation(Mod.id(n))
                 .withVertexShader(shader)
                 .withFragmentShader(shader)
+                .withBindGroupLayout(BindGroupLayout.builder().withSampler("Sampler0").build())
+                .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR)
+                .withPrimitiveTopology(PrimitiveTopology.QUADS)
                 .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-                .withDepthStencilState(depth)
+                .withDepthStencilState(seeThrough ? new DepthStencilState(CompareOp.ALWAYS_PASS, true) : DepthStencilState.DEFAULT)
                 .withCull(true)
-                .build());
-        IrisCompat.assignPipeline(pipeline, IrisCompat.Program.ENTITIES_TRANSLUCENT);
-        return pipeline;
-    }
-
-    private static RenderPipeline registerImagePipeline(String name, DepthStencilState depth) {
-        RenderPipeline pipeline = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
-                .withLocation(Identifier.fromNamespaceAndPath("vector3", name))
-                .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-                .withDepthStencilState(depth)
-                .withCull(true)
-                .build());
-        IrisCompat.assignPipeline(pipeline, IrisCompat.Program.ENTITIES_TRANSLUCENT);
-        return pipeline;
+                .build()));
     }
 }

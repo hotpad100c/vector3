@@ -1,22 +1,19 @@
 package ml.mypals.vectorthree.mc.shape.area;
 
-import ml.mypals.vectorthree.mc.render.PreparedDraws;
+import ml.mypals.vectorthree.mc.gpu.Gpu;
 import ml.mypals.vectorthree.core.Mod;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
-import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
-import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.IndexType;
+import ml.mypals.vectorthree.mc.gpu.GpuBuffer;
+import ml.mypals.vectorthree.mc.gpu.GpuBufferSlice;
+import ml.mypals.vectorthree.mc.gpu.RenderPass;
+import ml.mypals.vectorthree.mc.gpu.RenderPipeline;
+import ml.mypals.vectorthree.mc.gpu.IndexType;
 import ml.mypals.vectorthree.mc.compat.IrisCompat;
-import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import org.joml.Vector4f;
 import org.lwjgl.system.MemoryUtil;
 import java.nio.ByteBuffer;
@@ -31,10 +28,12 @@ import ml.mypals.vectorthree.core.shape.blast.BlastMotion;
 import ml.mypals.vectorthree.core.shape.blast.BlastSettings;
 import ml.mypals.vectorthree.core.shape.point.ShapePoint;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.Identifier;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
 import org.joml.Matrix4d;
@@ -91,9 +90,12 @@ public final class BlastShape extends AreaShape {
     private int groupCount;
     private GpuBuffer transformBuffer;
     private final List<ClumpDraw> clumpDraws = new ArrayList<>();
-    private PreparedRenderType[] skinnedTypes;
+    private final Matrix4f skinnedModelView = new Matrix4f(), skinnedFog = new Matrix4f();
+    private float[] skinnedColor = {1, 1, 1, 1};
+    private boolean skinnedReady;
 
-    private record ClumpDraw(int layer, PreparedRenderType type, GpuBuffer indices, int first, int count) {}
+    private record ClumpDraw(int layer, RenderPipeline pipeline, Matrix4f modelView, Matrix4f fog, float[] color, GpuBuffer indices,
+            int first, int count) {}
     private StripLineShape pathPreview;
 
     public BlastShape(ShapeState state, Color color, boolean seeThrough) {
@@ -281,13 +283,13 @@ public final class BlastShape extends AreaShape {
         int bytes = pack.length * 4;
         if (transformBuffer == null || transformBuffer.size() < bytes) {
             if (transformBuffer != null) transformBuffer.close();
-            transformBuffer = RenderSystem.getDevice().createBuffer(() -> "vector3_blast/transforms",
+            transformBuffer = Gpu.device().createBuffer(() -> "vector3_blast/transforms",
                     GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER | GpuBuffer.USAGE_COPY_DST, Math.max(bytes, 48));
         }
         ByteBuffer data = MemoryUtil.memAlloc(bytes);
         try {
             data.asFloatBuffer().put(pack);
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(transformBuffer.slice(0, bytes), data);
+            Gpu.device().createCommandEncoder().writeToBuffer(transformBuffer.slice(0, bytes), data);
         } finally {
             MemoryUtil.memFree(data);
         }
@@ -296,9 +298,9 @@ public final class BlastShape extends AreaShape {
     // Faces a neighbor in the same clump would hide are left out here too.
     private void buildCpuMeshes() {
         if (buffers == null) buffers = new ByteBufferBuilder[]{new ByteBufferBuilder(1 << 16), new ByteBufferBuilder(1 << 12), new ByteBufferBuilder(1 << 12)};
-        BufferBuilder solid = builder(buffers[0], AreaRenderType.getSolid());
-        BufferBuilder cutout = builder(buffers[1], AreaRenderType.getCutout());
-        BufferBuilder translucent = builder(buffers[2], AreaRenderType.get());
+        BufferBuilder solid = builder(buffers[0]);
+        BufferBuilder cutout = builder(buffers[1]);
+        BufferBuilder translucent = builder(buffers[2]);
         Vec3 center = sourceCenter();
         Vector3f position = new Vector3f(), normal = new Vector3f();
         Matrix4f transform = new Matrix4f();
@@ -320,8 +322,8 @@ public final class BlastShape extends AreaShape {
         translucentMesh.upload(translucent.build());
     }
 
-    private static BufferBuilder builder(ByteBufferBuilder bytes, RenderType type) {
-        return new BufferBuilder(bytes, type.primitiveTopology(), type.format());
+    private static BufferBuilder builder(ByteBufferBuilder bytes) {
+        return new BufferBuilder(bytes, com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS, com.mojang.blaze3d.vertex.DefaultVertexFormat.BLOCK);
     }
 
     private void write(BufferBuilder builder, BlastBaker.Layer layer, int block, Matrix4f transform, Matrix3f normalMatrix,
@@ -351,29 +353,32 @@ public final class BlastShape extends AreaShape {
 
     // Each block entity rides its block: same transform, same alpha.
     @Override
-    protected void submitBlockEntities(SubmitNodeCollector collector, CameraRenderState camera, Matrix4f model) {
+    protected void renderBlockEntities(Matrix4f model) {
         if (pack == null) return;
         Minecraft minecraft = Minecraft.getInstance();
         BlockEntityRenderDispatcher dispatcher = minecraft.getBlockEntityRenderDispatcher();
-        float partialTick = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        float partialTick = minecraft.getTimer().getGameTimeDeltaPartialTick(false);
         float baseAlpha = baseColor.getAlpha() / 255f;
-        Vec3 viewer = sourceViewer(camera), center = sourceCenter();
+        Vec3 center = sourceCenter();
+        MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
         Matrix4f block = new Matrix4f();
         AreaSuppression.bypassing(() -> {
             for (int i = 0; i < pieces.size(); i++) {
                 BlastBaker.Piece piece = pieces.get(i);
-                if (piece.blockEntity() == null) continue;
+                BlockEntity blockEntity = piece.blockEntity();
+                if (blockEntity == null) continue;
                 float alpha = baseAlpha * pack[i * BlastMotion.PACK + 11];
                 if (alpha <= 0.001f) continue;
-                BlockEntityRenderState state = extractBlockEntity(piece.blockEntity(), partialTick, viewer);
-                if (state == null) continue;
+                BlockEntityRenderer<BlockEntity> renderer = dispatcher.getRenderer(blockEntity);
+                if (renderer == null || !blockEntity.hasLevel() || !blockEntity.getType().isValid(blockEntity.getBlockState())) continue;
                 Matrix4f placed = new Matrix4f(model).mul(BlastMotion.matrix(pack, i, block));
                 Vector3f at = placed.transformPosition(new Vector3f((float) (piece.pos().getX() - center.x),
                         (float) (piece.pos().getY() - center.y), (float) (piece.pos().getZ() - center.z)));
                 PoseStack poseStack = new PoseStack();
                 poseStack.translate(at.x, at.y, at.z);
                 poseStack.mulPose(placed.setTranslation(0, 0, 0));
-                dispatcher.submit(state, poseStack, alpha < 1 ? new AreaTintedCollector(collector, alpha) : collector, camera);
+                renderer.render(blockEntity, partialTick, poseStack, alpha < 1 ? new AreaTintedBuffers(buffers, alpha) : buffers,
+                        LevelRenderer.getLightColor(blockEntity.getLevel(), piece.pos()), OverlayTexture.NO_OVERLAY);
             }
         });
     }
@@ -392,16 +397,14 @@ public final class BlastShape extends AreaShape {
         }
         Vector4f base = colorToVector4f(baseColor);
         frameTranslucent = base.w() < 1 || translucentFrame;
-        Matrix4f view = RenderSystem.getModelViewMatrixCopy();
+        Matrix4f view = new Matrix4f(RenderSystem.getModelViewMatrix());
         clumpDraws.clear();
+        skinnedReady = false;
         if (mode == Mode.SKINNED) {
-            GpuBufferSlice transform = RenderSystem.getDynamicUniforms().writeTransform(new Matrix4f(view).mul(model),
-                    base, new Vector3f(), fogModel);
-            skinnedTypes = new PreparedRenderType[BlastGpu.LAYERS];
-            for (int layer = 0; layer < BlastGpu.LAYERS; layer++) {
-                RenderType type = AreaRenderType.skinned(frameTranslucent ? 2 : layer);
-                skinnedTypes[layer] = withTransform(type, transform);
-            }
+            skinnedModelView.set(view).mul(model);
+            skinnedFog.set(fogModel);
+            skinnedColor = new float[]{base.x(), base.y(), base.z(), base.w()};
+            skinnedReady = true;
             return;
         }
         Matrix4f clump = new Matrix4f();
@@ -411,17 +414,18 @@ public final class BlastShape extends AreaShape {
             if (alpha <= 0.001f) continue;
             BlastMotion.matrix(pack, representative, clump);
             Matrix4f placed = new Matrix4f(model).mul(clump);
-            GpuBufferSlice transform = RenderSystem.getDynamicUniforms().writeTransform(new Matrix4f(view).mul(placed),
-                    new Vector4f(base.x(), base.y(), base.z(), base.w() * alpha), new Vector3f(),
-                    ownShader ? new Matrix4f(fogModel).mul(clump) : new Matrix4f());
+            Matrix4f modelView = new Matrix4f(view).mul(placed);
+            Matrix4f fog = new Matrix4f(fogModel).mul(clump);
+            float[] color = {base.x(), base.y(), base.z(), base.w() * alpha};
             int level = groupLevel[group];
             for (int layer = 0; layer < BlastGpu.LAYERS; layer++) {
                 int[] start = gpu.starts[level][layer];
                 int first = start[groupStart[group]], count = start[groupEnd[group]] - first;
                 if (count <= 0 || gpu.indices[level][layer] == null) continue;
-                RenderType type = frameTranslucent || layer == 2 ? AreaRenderType.get(ownShader)
-                        : layer == 0 ? AreaRenderType.getSolid(ownShader) : AreaRenderType.getCutout(ownShader);
-                clumpDraws.add(new ClumpDraw(layer, withTransform(type, transform), gpu.indices[level][layer], first, count));
+                AreaRenderType.Layer type = frameTranslucent || layer == 2 ? AreaRenderType.Layer.TRANSLUCENT
+                        : layer == 0 ? AreaRenderType.Layer.SOLID : AreaRenderType.Layer.CUTOUT;
+                clumpDraws.add(new ClumpDraw(layer, AreaRenderType.plain(type), modelView, fog, color,
+                        gpu.indices[level][layer], first, count));
             }
         }
     }
@@ -456,31 +460,30 @@ public final class BlastShape extends AreaShape {
             if ((draw.layer() == 2) != translucentLayer) continue;
             GpuBuffer vertices = gpu.vertices[draw.layer()];
             if (vertices == null) continue;
-            PreparedDraws.draw(pass, draw.type(), vertices, draw.indices(), IndexType.INT, 0,
-                    draw.first(), draw.count(), draw.type().pipeline().getPrimitiveTopology());
+            AreaRenderType.begin(pass, draw.pipeline(), draw.modelView(), draw.fog(), draw.color());
+            pass.setVertexBuffer(0, vertices.slice());
+            pass.setIndexBuffer(draw.indices(), IndexType.INT);
+            pass.drawIndexed(draw.count(), 1, draw.first(), 0, 0);
         }
     }
 
-    // PreparedRenderType#drawFromBuffer, plus the two texel buffers core/blast_skin reads.
+    // The texel buffers core/blast_skin reads move every block by its own transform.
     private void drawSkinned(RenderPass pass, int layer) {
         GpuBuffer vertices = gpu.vertices[layer], indices = gpu.indices[0][layer];
         int count = gpu.starts[0][layer][order.length];
-        if (vertices == null || indices == null || count == 0 || transformBuffer == null || skinnedTypes == null) return;
-        PreparedRenderType type = skinnedTypes[layer];
+        if (vertices == null || indices == null || count == 0 || transformBuffer == null || !skinnedReady) return;
+        RenderPipeline pipeline;
         try {
-            pass.setPipeline(type.pipeline());
+            pipeline = AreaRenderType.skinned(frameTranslucent ? AreaRenderType.Layer.TRANSLUCENT
+                    : layer == 0 ? AreaRenderType.Layer.SOLID : layer == 1 ? AreaRenderType.Layer.CUTOUT : AreaRenderType.Layer.TRANSLUCENT);
+            AreaRenderType.begin(pass, pipeline, skinnedModelView, skinnedFog, skinnedColor);
         } catch (IllegalStateException exception) {
             if (!skinUnavailable) Mod.LOGGER.warn("GPU-skinned blast pipeline unavailable, moving blocks on the CPU", exception);
             skinUnavailable = true;
             builtKey = null;
             return;
         }
-        RenderSystem.bindDefaultUniforms(pass);
-        pass.setUniform("DynamicTransforms", type.dynamicTransforms());
         pass.setVertexBuffer(0, vertices.slice());
-        for (PreparedRenderType.Texture texture : type.textures()) {
-            pass.bindTexture(texture.name(), texture.textureView(), texture.sampler());
-        }
         pass.setUniform("BlastBlockOf", gpu.blockOf[layer]);
         pass.setUniform("BlastTransforms", transformBuffer);
         pass.setIndexBuffer(indices, IndexType.INT);
@@ -558,7 +561,7 @@ public final class BlastShape extends AreaShape {
         }
     }
 
-    private Identifier sweepPreviewId() {
+    private ResourceLocation sweepPreviewId() {
         return Mod.id("gizmo_blast_sweep/" + Integer.toHexString(Objects.hashCode(shapeId)));
     }
 
@@ -574,7 +577,7 @@ public final class BlastShape extends AreaShape {
         return new Vec3(world.x, world.y, world.z);
     }
 
-    private Identifier pathPreviewId() {
+    private ResourceLocation pathPreviewId() {
         return Mod.id("gizmo_blast_path/" + Integer.toHexString(Objects.hashCode(shapeId)));
     }
 

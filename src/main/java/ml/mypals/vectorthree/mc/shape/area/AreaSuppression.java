@@ -28,6 +28,10 @@ public final class AreaSuppression {
 
     private AreaSuppression() {}
 
+    public static boolean active() {
+        return !ACTIVE.isEmpty();
+    }
+
     public static boolean isSuppressed(BlockPos pos) {
         if (ACTIVE.isEmpty() || bypassThread == Thread.currentThread()) return false;
         for (Bounds bounds : ACTIVE.values()) {
@@ -93,7 +97,7 @@ public final class AreaSuppression {
             if (bounds == null) continue;
             for (int cx = (bounds.min().getX() - 1) >> 4; cx <= (bounds.max().getX() + 1) >> 4; cx++) {
                 for (int cz = (bounds.min().getZ() - 1) >> 4; cz <= (bounds.max().getZ() + 1) >> 4; cz++) {
-                    chunks.add(ChunkPos.pack(cx, cz));
+                    chunks.add(ChunkPos.asLong(cx, cz));
                 }
             }
         }
@@ -119,7 +123,7 @@ public final class AreaSuppression {
      * queued sections last, over whatever those checks worked out. So the chunk is relit after that run instead.
      */
     public static void relightChunk(int chunkX, int chunkZ) {
-        if (!ACTIVE.isEmpty()) PENDING.add(ChunkPos.pack(chunkX, chunkZ));
+        if (!ACTIVE.isEmpty()) PENDING.add(ChunkPos.asLong(chunkX, chunkZ));
     }
 
     /** After the client light engine's runLightUpdates; the checks queued here run in its next update. */
@@ -151,7 +155,7 @@ public final class AreaSuppression {
                 int index = (x & 15) | (z & 15) << 4;
                 int source = chunk.getSkyLightSources().getLowestSourceY(x & 15, z & 15);
                 if (sourcesBefore != null) source = Math.min(source, sourcesBefore[index]);
-                int bottom = Math.max(level.getMinY(), Math.min(bounds.min().getY() - 1, source));
+                int bottom = Math.max(level.getMinBuildHeight(), Math.min(bounds.min().getY() - 1, source));
                 for (int y = bounds.max().getY() + 1; y >= bottom; y--) level.getLightEngine().checkBlock(pos.set(x, y, z));
             }
         }

@@ -1,7 +1,7 @@
 package ml.mypals.vectorthree.mc.clips;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.textures.GpuTextureView;
+import ml.mypals.vectorthree.mc.gpu.GpuTextureView;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import org.jetbrains.annotations.Nullable;
 
@@ -14,16 +14,11 @@ import java.nio.file.Path;
 /** The icon.png Flashback saves in every replay, as a texture. */
 public record CoverTexture(DynamicTexture texture, float aspect) {
     public GpuTextureView view() {
-        return texture.getTextureView();
+        return new GpuTextureView(texture.getId(), 0, 0);
     }
 
     public boolean alive() {
-        try {
-            texture.getTextureView();
-            return true;
-        } catch (IllegalStateException freed) {
-            return false;
-        }
+        return texture.getId() > 0;
     }
 
     public void close() {
@@ -37,7 +32,7 @@ public record CoverTexture(DynamicTexture texture, float aspect) {
             try (InputStream stream = Files.newInputStream(icon)) {
                 NativeImage image = NativeImage.read(stream);
                 float aspect = (float) image.getWidth() / Math.max(1, image.getHeight());
-                return new CoverTexture(new DynamicTexture(() -> "Vector3 clip cover " + source, image), aspect);
+                return new CoverTexture(new DynamicTexture(image), aspect);
             }
         } catch (Exception exception) {
             return null;

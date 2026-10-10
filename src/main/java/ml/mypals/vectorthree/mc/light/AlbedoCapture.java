@@ -1,150 +1,129 @@
 package ml.mypals.vectorthree.mc.light;
 
-import ml.mypals.vectorthree.mc.render.Pipelines;
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.systems.RenderPassDescriptor;
-import com.mojang.blaze3d.pipeline.ColorTargetState;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.textures.GpuTextureView;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexMultiConsumer;
 import ml.mypals.vectorthree.core.Mod;
 import ml.mypals.vectorthree.mc.compat.IrisCompat;
-import ml.mypals.vectorthree.mixin.minecraft.area.RenderSetupAccessor;
-import ml.mypals.vectorthree.mixin.minecraft.area.RenderTypeAccessor;
-import ml.mypals.vectorthree.mixin.minecraft.area.TextureBindingAccessor;
-import ml.mypals.vectorthree.mixin.minecraft.light.LevelRendererAlbedoAccessor;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.Model;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.SubmitNodeStorage;
-import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
-import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.resources.Identifier;
+import ml.mypals.vectorthree.mc.gpu.BindGroupLayout;
+import ml.mypals.vectorthree.mc.gpu.ColorTargetState;
+import ml.mypals.vectorthree.mc.gpu.DepthStencilState;
+import ml.mypals.vectorthree.mc.gpu.Gpu;
+import ml.mypals.vectorthree.mc.gpu.FilterMode;
+import ml.mypals.vectorthree.mc.gpu.GpuFormat;
+import ml.mypals.vectorthree.mc.gpu.GpuSampler;
+import ml.mypals.vectorthree.mc.gpu.GpuTextureView;
+import ml.mypals.vectorthree.mc.gpu.PrimitiveTopology;
+import ml.mypals.vectorthree.mc.gpu.RenderPass;
+import ml.mypals.vectorthree.mc.gpu.RenderPipeline;
+import ml.mypals.vectorthree.mc.render.DrawType;
+import ml.mypals.vectorthree.mc.render.ShapeDraws;
+import ml.mypals.vectorthree.mixin.minecraft.CompositeRenderTypeAccessor;
+import ml.mypals.vectorthree.mixin.minecraft.CompositeStateAccessor;
+import ml.mypals.vectorthree.mixin.minecraft.TextureStateShardAccessor;
+import net.minecraft.client.renderer.RenderStateShard;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
-import org.joml.Vector4f;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
-import org.joml.Matrix4fStack;
 
-import java.util.List;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
-import java.util.concurrent.ConcurrentHashMap;
 
-/** Captures base texture and tint without lightmap, fog or shader-pack lighting. */
+/**
+ * Captures base texture and tint without lightmap, fog or shader-pack lighting. Whatever is drawn through the level's
+ * buffer source while the level renders with its vertex layout is the entity one is copied into a buffer of its own,
+ * and so are the blocks around the lights (see BlockAlbedoCapture); both are drawn flat into a target the lights read.
+ */
 public final class AlbedoCapture {
-    private static final Map<RenderType, RenderType> TYPES = new ConcurrentHashMap<>();
+    private static final class Capture {
+        final DrawType type;
+        final ByteBufferBuilder bytes = new ByteBufferBuilder(4096);
+        final BufferBuilder builder;
+
+        Capture(DrawType type) {
+            this.type = type;
+            this.builder = new BufferBuilder(bytes, VertexFormat.Mode.QUADS, DefaultVertexFormat.NEW_ENTITY);
+        }
+    }
+
+    private static final Map<RenderType, Optional<DrawType>> TYPES = new IdentityHashMap<>();
+    private static final Map<DrawType, Capture> CAPTURES = new LinkedHashMap<>();
     private static RenderPipeline pipeline;
     private static RenderTarget target;
-    private static SubmitNodeStorage submits;
-    private static final Matrix4f modelView = new Matrix4f();
-    private static boolean collecting, copying, ready;
-    private static int modelCount;
+    private static final Matrix4f view = new Matrix4f();
+    private static boolean collecting, ready;
 
     private AlbedoCapture() {}
 
-    public static void begin() {
+    /** At the start of the level render, with the matrix that takes the world to the camera's view. */
+    public static void begin(Matrix4f viewMatrix) {
+        discardCaptures();
         collecting = LightRenderer.hasLights() && !IrisCompat.isRenderingShadowPass();
-        if (!collecting) return;
-        submits = new SubmitNodeStorage();
-        modelView.set(RenderSystem.getModelViewMatrixCopy());
-        modelCount = 0;
         ready = false;
+        if (collecting) view.set(viewMatrix);
     }
 
     public static void end() {
         collecting = false;
     }
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    public static void model(Model<?> model, Object state, PoseStack pose,
-            RenderType original, int color, TextureAtlasSprite sprite) {
-        if (!collecting || copying || submits == null) return;
-        RenderType albedo = TYPES.computeIfAbsent(original, AlbedoCapture::albedoType);
-        if (albedo == null) return;
-        copying = true;
-        try {
-            submits.submitModel((Model) model, state, pose, albedo, 0xF000F0, 0, color, sprite, 0, null);
-            modelCount++;
-        } finally {
-            copying = false;
-        }
+    /** The buffer a render type draws into: also copied to the albedo capture when it is a plain textured entity layer. */
+    public static VertexConsumer wrap(RenderType type, VertexConsumer real) {
+        if (!collecting) return real;
+        DrawType albedo = albedoType(type);
+        if (albedo == null) return real;
+        Capture capture = CAPTURES.computeIfAbsent(albedo, Capture::new);
+        return VertexMultiConsumer.create(real, capture.builder);
     }
 
     public static void render(RenderTarget main) {
         collecting = false;
         ready = false;
-        SubmitNodeStorage frame = submits;
-        submits = null;
-        if (main.width <= 0 || main.height <= 0) return;
-        boolean blocks = BlockAlbedoCapture.prepare();
-        if (!blocks && modelCount == 0) return;
-        ensureTarget(main);
-        FeatureRenderDispatcher dispatcher = ((LevelRendererAlbedoAccessor) Minecraft.getInstance().levelRenderer)
-                .vector3$featureRenderDispatcher();
-        boolean oldBypass = IrisCompat.bypass();
-        Matrix4fStack stack = RenderSystem.getModelViewStack();
-        stack.pushMatrix();
-        stack.set(modelView);
-        IrisCompat.setBypass(true);
-        FeatureRenderDispatcher.PreparedFrame prepared = null;
+        Map<DrawType, Capture> frame = new LinkedHashMap<>(CAPTURES);
+        CAPTURES.clear();
+        Map<DrawType, MeshData> built = new LinkedHashMap<>();
         try {
-            if (modelCount > 0) prepared = dispatcher.prepareFrame(frame);
-            RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
-                    target.getColorTexture(), new Vector4f(0), target.getDepthTexture(), 0.0);
-            RenderPassDescriptor descriptor = RenderPassDescriptor.create(() -> "vector3_geometry_albedo")
-                    .withColorAttachment(target.getColorTextureView(), Optional.empty())
-                    .withDepthAttachment(target.getDepthTextureView(), OptionalDouble.empty())
-                    .withRenderArea(new RenderPass.RenderArea(0, 0, target.width, target.height));
-            if (blocks) {
-                try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(descriptor)) {
-                    RenderSystem.bindDefaultUniforms(pass);
-                    BlockAlbedoCapture.draw(pass);
-                }
+            if (main.width <= 0 || main.height <= 0) return;
+            boolean blocks = BlockAlbedoCapture.prepare();
+            for (Map.Entry<DrawType, Capture> entry : frame.entrySet()) {
+                MeshData mesh = entry.getValue().builder.build();
+                if (mesh != null) built.put(entry.getKey(), mesh);
             }
-            if (prepared != null) {
-                // 26.2's feature renderers open a pass per draw; the output override points them at the capture.
-                GpuTextureView oldColor = RenderSystem.outputColorTextureOverride;
-                GpuTextureView oldDepth = RenderSystem.outputDepthTextureOverride;
-                RenderSystem.outputColorTextureOverride = target.getColorTextureView();
-                RenderSystem.outputDepthTextureOverride = target.getDepthTextureView();
-                try {
-                    prepared.executeSolid();
-                } finally {
-                    RenderSystem.outputColorTextureOverride = oldColor;
-                    RenderSystem.outputDepthTextureOverride = oldDepth;
-                }
+            if (!blocks && built.isEmpty()) return;
+            RenderTarget albedo = ensureTarget(main);
+            Gpu.device().createCommandEncoder().clearColorAndDepthTextures(Gpu.color(albedo), 0, Gpu.depth(albedo), 1.0);
+            try (RenderPass pass = Gpu.device().createCommandEncoder().createRenderPass(() -> "vector3_geometry_albedo",
+                    Gpu.color(albedo), Optional.empty(), Gpu.depth(albedo), OptionalDouble.empty())) {
+                if (blocks) BlockAlbedoCapture.draw(pass, view);
+                for (Map.Entry<DrawType, MeshData> entry : built.entrySet()) ShapeDraws.draw(pass, entry.getKey(), entry.getValue(), view);
             }
             ready = true;
         } finally {
-            try {
-                if (prepared != null) prepared.close();
-            } finally {
-                IrisCompat.setBypass(oldBypass);
-                stack.popMatrix();
-            }
+            built.values().forEach(MeshData::close);
+            frame.values().forEach(capture -> capture.bytes.close());
         }
     }
 
     public static boolean ready() { return ready; }
-    public static GpuTextureView colorView() { return ready ? target.getColorTextureView() : null; }
-    public static GpuTextureView depthView() { return ready ? target.getDepthTextureView() : null; }
+    public static @Nullable GpuTextureView colorView() { return ready ? Gpu.color(target) : null; }
+    public static @Nullable GpuTextureView depthView() { return ready ? Gpu.depth(target) : null; }
     public static void blockChanged(BlockPos pos) { BlockAlbedoCapture.invalidate(pos); }
     public static void chunkChanged(int x, int z) { BlockAlbedoCapture.invalidateChunk(x, z); }
 
     public static void clear() {
         collecting = false;
-        copying = false;
         ready = false;
-        submits = null;
-        modelCount = 0;
+        discardCaptures();
         BlockAlbedoCapture.clear();
         if (target != null) {
             target.destroyBuffers();
@@ -152,34 +131,52 @@ public final class AlbedoCapture {
         }
     }
 
-    private static void ensureTarget(RenderTarget main) {
-        if (target == null) target = new TextureTarget("vector3_geometry_albedo", main.width, main.height,
-                true, GpuFormat.RGBA8_UNORM);
-        else if (target.width != main.width || target.height != main.height) target.resize(main.width, main.height);
+    private static void discardCaptures() {
+        CAPTURES.values().forEach(capture -> capture.bytes.close());
+        CAPTURES.clear();
     }
 
-    private static RenderType albedoType(RenderType original) {
-        Map<String, ?> textures = ((RenderSetupAccessor) (Object) ((RenderTypeAccessor) original).vector3$state())
-                .vector3$textures();
-        Object binding = textures.get("Sampler0");
-        if (binding == null) return null;
-        Identifier texture = ((TextureBindingAccessor) binding).vector3$location();
-        if (texture == null || !original.format().equals(RenderPipelines.ENTITY_CUTOUT.getVertexFormatBinding(0)))
-            return null;
-        RenderSetup setup = RenderSetup.builder(pipeline()).withTexture("Sampler0", texture)
-                .useLightmap().useOverlay().createRenderSetup();
-        return RenderType.create("vector3_albedo_" + texture, setup);
+    static RenderTarget ensureTarget(RenderTarget main) {
+        if (target == null) target = Gpu.target("vector3_geometry_albedo", main.width, main.height, true, GpuFormat.RGBA8_UNORM);
+        else if (target.width != main.width || target.height != main.height) target.resize(main.width, main.height, false);
+        return target;
+    }
+
+    static Matrix4f view() { return view; }
+
+    static void ready(boolean value) { ready = value; }
+
+    private static @Nullable DrawType albedoType(RenderType original) {
+        Optional<DrawType> cached = TYPES.get(original);
+        if (cached != null) return cached.orElse(null);
+        ResourceLocation texture = texture(original);
+        DrawType type = texture == null || !original.format().equals(DefaultVertexFormat.NEW_ENTITY)
+                || original.mode() != VertexFormat.Mode.QUADS ? null
+                : DrawType.textured("vector3_albedo", pipeline(), "Sampler0", texture, GpuSampler.clamp(FilterMode.NEAREST));
+        TYPES.put(original, Optional.ofNullable(type));
+        return type;
+    }
+
+    private static @Nullable ResourceLocation texture(RenderType type) {
+        if (!(type instanceof CompositeRenderTypeAccessor composite)) return null;
+        RenderStateShard.EmptyTextureStateShard texture = ((CompositeStateAccessor) (Object) composite.vector3$state()).vector3$textureState();
+        return texture instanceof TextureStateShardAccessor accessor ? accessor.vector3$texture().orElse(null) : null;
     }
 
     private static RenderPipeline pipeline() {
-        if (pipeline != null) return pipeline;
-        RenderPipeline base = RenderPipelines.ENTITY_CUTOUT;
-        RenderPipeline.Snippet snippet = Pipelines.snippetOf(base);
-        pipeline = RenderPipelines.register(RenderPipeline.builder(snippet)
-                .withLocation(Mod.id("pipeline/entity_albedo"))
-                .withVertexShader(Mod.id("core/entity_albedo"))
-                .withFragmentShader(Mod.id("core/entity_albedo"))
-                .build());
+        if (pipeline == null) {
+            pipeline = RenderPipeline.register(RenderPipeline.builder()
+                    .withLocation(Mod.id("pipeline/entity_albedo"))
+                    .withVertexShader("core/entity_albedo")
+                    .withFragmentShader("core/entity_albedo")
+                    .withBindGroupLayout(BindGroupLayout.builder().withSampler("Sampler0").build())
+                    .withVertexFormat(DefaultVertexFormat.NEW_ENTITY)
+                    .withPrimitiveTopology(PrimitiveTopology.QUADS)
+                    .withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_ALL))
+                    .withDepthStencilState(DepthStencilState.DEFAULT)
+                    .withCull(false)
+                    .build());
+        }
         return pipeline;
     }
 }

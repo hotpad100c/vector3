@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ClientPacketListener.class)
 public class AreaLightPacketMixin {
     @Inject(method = "applyLightData", at = @At("RETURN"))
-    private void vector3$relight(int x, int z, ClientboundLightUpdatePacketData data, boolean update, CallbackInfo ci) {
+    private void vector3$relight(int x, int z, ClientboundLightUpdatePacketData data, CallbackInfo ci) {
         AreaSuppression.relightChunk(x, z);
     }
 

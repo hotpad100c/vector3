@@ -133,7 +133,7 @@ public final class EntityFields {
             case Vec2 vec -> Value.vec(vec.x, vec.y);
             case Vector3fc vec -> Value.vec(vec.x(), vec.y(), vec.z());
             case Quaternionfc quaternion -> Value.vec(quaternion.x(), quaternion.y(), quaternion.z(), quaternion.w());
-            case Rotations rotations -> Value.vec(rotations.x(), rotations.y(), rotations.z());
+            case Rotations rotations -> Value.vec(rotations.getX(), rotations.getY(), rotations.getZ());
             case BlockPos pos -> Value.vec(pos.getX(), pos.getY(), pos.getZ());
             case UUID uuid -> Value.text(uuid.toString());
             case Component component -> Value.text(component.getString());

@@ -2,11 +2,11 @@ package ml.mypals.vectorthree.mc.vfx.effects;
 
 import ml.mypals.vectorthree.core.Mod;
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.textures.GpuTextureView;
+import ml.mypals.vectorthree.mc.gpu.GpuTextureView;
 import ml.mypals.vectorthree.core.shape.media.ImageDecoder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -18,7 +18,7 @@ import java.util.Optional;
 
 /** Effect textures given either as a resource ID or as an image file on disk. */
 public final class EffectTextures {
-    private static final Map<Path, Optional<Identifier>> FILES = new HashMap<>();
+    private static final Map<Path, Optional<ResourceLocation>> FILES = new HashMap<>();
 
     private static final Map<Path, Long> MISSING = new HashMap<>();
     private static final long RECHECK_NANOS = 1_000_000_000L;
@@ -27,15 +27,15 @@ public final class EffectTextures {
 
     public static GpuTextureView view(String source) {
         if (source == null || source.isBlank()) return null;
-        Identifier id = file(source.trim());
+        ResourceLocation id = file(source.trim());
         if (id == null) {
-            id = Identifier.tryParse(source.trim());
+            id = ResourceLocation.tryParse(source.trim());
             if (id == null || Minecraft.getInstance().getResourceManager().getResource(id).isEmpty()) return null;
         }
-        return Minecraft.getInstance().getTextureManager().getTexture(id).getTextureView();
+        return new GpuTextureView(Minecraft.getInstance().getTextureManager().getTexture(id).getId(), 0, 0);
     }
 
-    private static Identifier file(String source) {
+    private static ResourceLocation file(String source) {
         Path path;
         try {
             path = Path.of(source);
@@ -44,7 +44,7 @@ public final class EffectTextures {
         } catch (InvalidPathException exception) {
             return null;
         }
-        Optional<Identifier> cached = FILES.get(path);
+        Optional<ResourceLocation> cached = FILES.get(path);
         if (cached != null) return cached.orElse(null);
         long now = System.nanoTime();
         Long missedAt = MISSING.get(path);
@@ -54,13 +54,13 @@ public final class EffectTextures {
             return null;
         }
         MISSING.remove(path);
-        Identifier id = null;
+        ResourceLocation id = null;
         try {
             NativeImage image = ImageDecoder.decode(path);
             id = Mod.idFor("effect_texture", path.toString());
             final Path imagePath = path;
             Minecraft.getInstance().getTextureManager().register(id,
-                    new DynamicTexture(() -> "Vector3 effect texture " + imagePath, image));
+                    new DynamicTexture(image));
         } catch (IOException | RuntimeException exception) {
             Mod.LOGGER.warn("Could not load effect texture {}", path, exception);
             id = null;
@@ -71,7 +71,7 @@ public final class EffectTextures {
 
     public static void clear() {
         Minecraft minecraft = Minecraft.getInstance();
-        for (Optional<Identifier> id : FILES.values()) id.ifPresent(minecraft.getTextureManager()::release);
+        for (Optional<ResourceLocation> id : FILES.values()) id.ifPresent(minecraft.getTextureManager()::release);
         FILES.clear();
         MISSING.clear();
     }

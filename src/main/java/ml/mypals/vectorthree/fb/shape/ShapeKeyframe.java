@@ -653,8 +653,8 @@ public final class ShapeKeyframe extends CustomKeyframe<ShapeState> {
     private static final float SCREEN_SCALE = 100;
 
     private static Vec3 inFrontOfCamera() {
-        net.minecraft.client.Camera camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera();
-        return camera.position().add(new Vec3(camera.forwardVector()).scale(5));
+        net.minecraft.client.Camera camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera();
+        return camera.getPosition().add(new Vec3(camera.getLookVector()).scale(5));
     }
 
     private static boolean editPoint(String label, List<ShapePoint> points, int index) {

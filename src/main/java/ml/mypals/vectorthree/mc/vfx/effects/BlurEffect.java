@@ -1,17 +1,17 @@
 package ml.mypals.vectorthree.mc.vfx.effects;
 
+import ml.mypals.vectorthree.mc.gpu.Gpu;
 import ml.mypals.vectorthree.core.fade.effects.BlurSettings;
 
-import com.mojang.blaze3d.buffers.Std140Builder;
+import ml.mypals.vectorthree.mc.gpu.Std140Builder;
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.pipeline.BindGroupLayout;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.shaders.UniformType;
+import ml.mypals.vectorthree.mc.gpu.GpuFormat;
+import ml.mypals.vectorthree.mc.gpu.GpuBuffer;
+import ml.mypals.vectorthree.mc.gpu.RenderPass;
+import ml.mypals.vectorthree.mc.gpu.BindGroupLayout;
+import ml.mypals.vectorthree.mc.gpu.RenderPipeline;
+import ml.mypals.vectorthree.mc.gpu.UniformType;
 import org.lwjgl.system.MemoryStack;
 
 import java.util.Optional;
@@ -60,12 +60,11 @@ public final class BlurEffect {
 
         write(composite, value.amount(), value.clear(), value.feather(), (float) main.width / main.height);
         RenderTarget target = ScreenPass.scratch(main);
-        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "vector3_blur_composite", target.getColorTextureView(), Optional.empty())) {
+        try (RenderPass pass = Gpu.device().createCommandEncoder().createRenderPass(
+                () -> "vector3_blur_composite", Gpu.color(target), Optional.empty())) {
             pass.setPipeline(compositePipeline);
-            RenderSystem.bindDefaultUniforms(pass);
-            pass.bindTexture("InSampler", main.getColorTextureView(), ScreenPass.linear());
-            pass.bindTexture("BlurSampler", result.getColorTextureView(), ScreenPass.linear());
+            pass.bindTexture("InSampler", Gpu.color(main), ScreenPass.linear());
+            pass.bindTexture("BlurSampler", Gpu.color(result), ScreenPass.linear());
             pass.setUniform("BlurComposite", composite);
             pass.draw(3, 1, 0, 0);
         }
@@ -74,11 +73,10 @@ public final class BlurEffect {
 
     private static void pass(String name, RenderTarget from, RenderTarget to, RenderPipeline pipeline,
                              GpuBuffer settings) {
-        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "vector3_blur_" + name, to.getColorTextureView(), Optional.empty())) {
+        try (RenderPass pass = Gpu.device().createCommandEncoder().createRenderPass(
+                () -> "vector3_blur_" + name, Gpu.color(to), Optional.empty())) {
             pass.setPipeline(pipeline);
-            RenderSystem.bindDefaultUniforms(pass);
-            pass.bindTexture("InSampler", from.getColorTextureView(), ScreenPass.linear());
+            pass.bindTexture("InSampler", Gpu.color(from), ScreenPass.linear());
             if (settings != null) pass.setUniform("BlurPass", settings);
             pass.draw(3, 1, 0, 0);
         }
@@ -87,7 +85,7 @@ public final class BlurEffect {
     private static void write(GpuBuffer buffer, float x, float y, float z, float w) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var data = Std140Builder.onStack(stack, 16).putVec4(x, y, z, w).get();
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(buffer.slice(), data);
+            Gpu.device().createCommandEncoder().writeToBuffer(buffer.slice(), data);
         }
     }
 
@@ -114,13 +112,13 @@ public final class BlurEffect {
 
     private static RenderTarget fit(RenderTarget target, String name, RenderTarget main, int shift) {
         int width = Math.max(1, main.width >> shift), height = Math.max(1, main.height >> shift);
-        if (target == null) return new TextureTarget("vector3_blur_" + name, width, height, false, FORMAT);
-        if (target.width != width || target.height != height) target.resize(width, height);
+        if (target == null) return Gpu.target("vector3_blur_" + name, width, height, false, FORMAT);
+        if (target.width != width || target.height != height) target.resize(width, height, false);
         return target;
     }
 
     private static GpuBuffer buffer(String name) {
-        return RenderSystem.getDevice().createBuffer(() -> "vector3_blur_" + name,
+        return Gpu.device().createBuffer(() -> "vector3_blur_" + name,
                 GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, 16);
     }
 }

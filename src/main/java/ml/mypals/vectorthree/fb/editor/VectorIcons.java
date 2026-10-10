@@ -6,7 +6,7 @@ import imgui.moulberry90.ImFontAtlas;
 import imgui.moulberry90.ImFontConfig;
 import imgui.moulberry90.ImFontGlyphRangesBuilder;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import org.lwjgl.stb.STBTTFontinfo;
 import org.jetbrains.annotations.Nullable;
@@ -48,7 +48,7 @@ public final class VectorIcons {
             "line", "line_strip", "text", "block", "item", "entity", "obj", "arrow", "image", "video", "area", "particle", "blast");
     private static final char FIRST = '\uF500';
     private static final char LAST = '\uF5FF';
-    private static final Identifier FONT = Mod.id("ui/icons.ttf");
+    private static final ResourceLocation FONT = Mod.id("ui/icons.ttf");
 
     private static final BitSet present = new BitSet();
     private static @Nullable ImFontConfig lastConfig;

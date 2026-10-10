@@ -38,7 +38,7 @@ public final class DollyZoomCamera {
         LocalPlayer player = minecraft.player;
         if (player == null || minecraft.getCameraEntity() != player) return;
 
-        float partialTick = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        float partialTick = minecraft.getTimer().getGameTimeDeltaPartialTick(false);
         Vec3 start = Targets.resolve(from.target(), partialTick);
         Vec3 end = Targets.resolve(to.target(), partialTick);
         if (start == null) start = end;

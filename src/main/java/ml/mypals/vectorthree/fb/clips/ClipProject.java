@@ -208,7 +208,7 @@ public final class ClipProject {
             // Left for the next compose to overwrite.
         }
         Minecraft minecraft = Minecraft.getInstance();
-        SystemToast.add(minecraft.gui.toastManager(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
+        SystemToast.add(minecraft.getToasts(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
                 Component.translatable("vector3.clips.compose_failed"), Component.literal(String.valueOf(error.getMessage())));
     }
 

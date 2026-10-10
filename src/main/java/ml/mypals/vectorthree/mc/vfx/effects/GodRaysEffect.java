@@ -1,18 +1,18 @@
 package ml.mypals.vectorthree.mc.vfx.effects;
 
+import ml.mypals.vectorthree.mc.gpu.Gpu;
 import ml.mypals.vectorthree.core.fade.effects.GodRaysSettings;
 
-import com.mojang.blaze3d.buffers.Std140Builder;
+import ml.mypals.vectorthree.mc.gpu.Std140Builder;
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.pipeline.BindGroupLayout;
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.shaders.UniformType;
+import ml.mypals.vectorthree.mc.gpu.GpuFormat;
+import ml.mypals.vectorthree.mc.gpu.GpuBuffer;
+import ml.mypals.vectorthree.mc.gpu.RenderPass;
+import ml.mypals.vectorthree.mc.gpu.BindGroupLayout;
+import ml.mypals.vectorthree.mc.gpu.BlendFunction;
+import ml.mypals.vectorthree.mc.gpu.RenderPipeline;
+import ml.mypals.vectorthree.mc.gpu.UniformType;
 import ml.mypals.vectorthree.core.fade.effects.ColorGradingSettings.Rgb;
 import org.lwjgl.system.MemoryStack;
 
@@ -47,39 +47,36 @@ public final class GodRaysEffect {
         float gain = value.intensity() * light.fade();
         write(compositeSettings, tint.r() * gain, tint.g() * gain, tint.b() * gain, 0);
 
-        try (RenderPass pass = begin("mask", mask.getColorTextureView())) {
+        try (RenderPass pass = begin("mask", Gpu.color(mask))) {
             pass.setPipeline(maskPipeline);
-            RenderSystem.bindDefaultUniforms(pass);
-            pass.bindTexture("InSampler", main.getColorTextureView(), ScreenPass.linear());
+            pass.bindTexture("InSampler", Gpu.color(main), ScreenPass.linear());
             pass.bindTexture("DistanceSampler", DepthOfFieldEffect.distanceView(), ScreenPass.nearest());
             pass.setUniform("GodRaysMask", maskSettings);
             pass.draw(3, 1, 0, 0);
         }
-        try (RenderPass pass = begin("blur", rays.getColorTextureView())) {
+        try (RenderPass pass = begin("blur", Gpu.color(rays))) {
             pass.setPipeline(blurPipeline);
-            RenderSystem.bindDefaultUniforms(pass);
-            pass.bindTexture("InSampler", mask.getColorTextureView(), ScreenPass.linear());
+            pass.bindTexture("InSampler", Gpu.color(mask), ScreenPass.linear());
             pass.setUniform("GodRaysBlur", blurSettings);
             pass.draw(3, 1, 0, 0);
         }
-        try (RenderPass pass = begin("composite", main.getColorTextureView())) {
+        try (RenderPass pass = begin("composite", Gpu.color(main))) {
             pass.setPipeline(compositePipeline);
-            RenderSystem.bindDefaultUniforms(pass);
-            pass.bindTexture("InSampler", rays.getColorTextureView(), ScreenPass.linear());
+            pass.bindTexture("InSampler", Gpu.color(rays), ScreenPass.linear());
             pass.setUniform("GodRaysComposite", compositeSettings);
             pass.draw(3, 1, 0, 0);
         }
     }
 
-    private static RenderPass begin(String name, com.mojang.blaze3d.textures.GpuTextureView target) {
-        return RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+    private static RenderPass begin(String name, ml.mypals.vectorthree.mc.gpu.GpuTextureView target) {
+        return Gpu.device().createCommandEncoder().createRenderPass(
                 () -> "vector3_god_rays_" + name, target, Optional.empty());
     }
 
     private static void write(GpuBuffer buffer, float x, float y, float z, float w) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var data = Std140Builder.onStack(stack, 16).putVec4(x, y, z, w).get();
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(buffer.slice(), data);
+            Gpu.device().createCommandEncoder().writeToBuffer(buffer.slice(), data);
         }
     }
 
@@ -87,7 +84,7 @@ public final class GodRaysEffect {
                               float e, float f, float g, float h) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var data = Std140Builder.onStack(stack, 32).putVec4(a, b, c, d).putVec4(e, f, g, h).get();
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(buffer.slice(), data);
+            Gpu.device().createCommandEncoder().writeToBuffer(buffer.slice(), data);
         }
     }
 
@@ -110,16 +107,16 @@ public final class GodRaysEffect {
         }
         int width = Math.max(1, main.width / 2), height = Math.max(1, main.height / 2);
         if (mask == null) {
-            mask = new TextureTarget("vector3_god_rays_mask", width, height, false, FORMAT);
-            rays = new TextureTarget("vector3_god_rays", width, height, false, FORMAT);
+            mask = Gpu.target("vector3_god_rays_mask", width, height, false, FORMAT);
+            rays = Gpu.target("vector3_god_rays", width, height, false, FORMAT);
         } else if (mask.width != width || mask.height != height) {
-            mask.resize(width, height);
-            rays.resize(width, height);
+            mask.resize(width, height, false);
+            rays.resize(width, height, false);
         }
     }
 
     private static GpuBuffer buffer(String name, int size) {
-        return RenderSystem.getDevice().createBuffer(() -> "vector3_god_rays_" + name,
+        return Gpu.device().createBuffer(() -> "vector3_god_rays_" + name,
                 GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, size);
     }
 }

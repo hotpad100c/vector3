@@ -4,7 +4,7 @@ package ml.mypals.vectorthree.mc.text;
 import ml.mypals.vectorthree.core.Mod;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -47,7 +47,7 @@ public final class FontOptions {
         var resources = Minecraft.getInstance().getResourceManager();
         List<String> definitions = new ArrayList<>();
         List<String> packFiles = new ArrayList<>();
-        for (Identifier id : resources.listResources("font", FontOptions::isListed).keySet()) {
+        for (ResourceLocation id : resources.listResources("font", FontOptions::isListed).keySet()) {
             String path = id.getPath();
             if (path.endsWith(".json")) {
                 // font/include/* are fragments other definitions pull in, not fonts of their own.
@@ -65,7 +65,7 @@ public final class FontOptions {
         return List.copyOf(fonts);
     }
 
-    private static boolean isListed(Identifier id) {
+    private static boolean isListed(ResourceLocation id) {
         String path = id.getPath().toLowerCase(Locale.ROOT);
         return path.endsWith(".json") || isFontFile(path);
     }

@@ -337,7 +337,7 @@ public final class ClipTimeline {
             try {
                 ClipProject.addClip(Timeline.scene(), java.nio.file.Path.of(path), Timeline.tickAt(Timeline.mouseX() - Timeline.x()));
             } catch (ClipProject.IncompatibleClipException exception) {
-                net.minecraft.client.gui.components.toasts.SystemToast.add(Minecraft.getInstance().gui.toastManager(),
+                net.minecraft.client.gui.components.toasts.SystemToast.add(Minecraft.getInstance().getToasts(),
                         net.minecraft.client.gui.components.toasts.SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
                         net.minecraft.network.chat.Component.translatable("vector3.clips.incompatible"),
                         net.minecraft.network.chat.Component.translatable("vector3.clips.incompatible_detail",

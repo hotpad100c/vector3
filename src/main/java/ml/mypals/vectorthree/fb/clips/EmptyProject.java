@@ -57,7 +57,7 @@ public final class EmptyProject {
         }
         Minecraft minecraft = Minecraft.getInstance();
         LevelSettings settings = new LevelSettings(WORLD, GameType.SPECTATOR,
-                new LevelSettings.DifficultySettings(Difficulty.PEACEFUL, false, false), true, WorldDataConfiguration.DEFAULT);
+                false, Difficulty.PEACEFUL, true, new net.minecraft.world.level.GameRules(), WorldDataConfiguration.DEFAULT);
         stage = Stage.WAITING_FOR_WORLD;
         ticks = 0;
         minecraft.createWorldOpenFlows().createFreshLevel(WORLD, settings, new WorldOptions(0, false, false),
@@ -97,7 +97,7 @@ public final class EmptyProject {
         if (recorder == null) return;
         Flashback.RECORDER = null;
         try {
-            recorder.endTickWithContext(true);
+            recorder.endTick(true);
             ReplayExporter.export(recorder.finish(), template(), "Empty project");
         } catch (RuntimeException exception) {
             Mod.LOGGER.error("Could not record the empty project template", exception);

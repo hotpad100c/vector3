@@ -18,6 +18,11 @@ public interface PartRig {
         return tree();
     }
 
+    /** Whether the model's space is vanilla's upside-down one, which a part's world frame has to flip back. */
+    default boolean flipped() {
+        return true;
+    }
+
     /** The model was just set up again: forget what earlier poses did to it. */
     default void begin() {}
 

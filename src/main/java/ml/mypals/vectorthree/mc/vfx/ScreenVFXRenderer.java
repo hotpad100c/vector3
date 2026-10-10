@@ -63,7 +63,7 @@ public final class ScreenVFXRenderer {
     /** Called before the hand pass, which clears the main depth buffer. */
     public static void captureDepth(Matrix4fc projection, Matrix4fc perspective) {
         if (Ports.view().mainViewDetached() || !LightRenderer.hasLights() && current.stream().noneMatch(ScreenVFXRenderer::usesDepth)) return;
-        RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         if (LightRenderer.hasLights()) AlbedoCapture.render(main);
         DepthOfFieldEffect.captureDepth(main, projection, perspective);
     }
@@ -84,7 +84,7 @@ public final class ScreenVFXRenderer {
                 if (value.has(ScreenVFX.GOD_RAYS) && value.additional().rays().localLights())
                     localRays = value.additional().rays();
             if (!Ports.view().mainViewDetached())
-                LightRenderer.render(Minecraft.getInstance().gameRenderer.mainRenderTarget(), localRays);
+                LightRenderer.render(Minecraft.getInstance().getMainRenderTarget(), localRays);
             render();
         } finally {
             DepthOfFieldEffect.endFrame();
@@ -93,7 +93,7 @@ public final class ScreenVFXRenderer {
 
     private static void render() {
         if (Ports.view().mainViewDetached()) return;
-        RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         if (main.width <= 0 || main.height <= 0) return;
         boolean overlay = Ports.view().focusOverlayActive() && !PreviewPass.isRendering();
         for (ScreenVFX value : current) {
@@ -125,7 +125,7 @@ public final class ScreenVFXRenderer {
 
     public static void renderFade() {
         if (Ports.view().mainViewDetached()) return;
-        RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         for (ScreenVFX value : current)
             if (value.has(ScreenVFX.FADE)) FadeEffect.render(main, value);
     }

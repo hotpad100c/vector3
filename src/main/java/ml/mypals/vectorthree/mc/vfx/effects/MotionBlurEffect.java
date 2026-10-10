@@ -1,17 +1,18 @@
 package ml.mypals.vectorthree.mc.vfx.effects;
 
+import ml.mypals.vectorthree.mc.gpu.Gpu;
 import ml.mypals.vectorthree.core.fade.effects.MotionBlurSettings;
 
 import ml.mypals.vectorthree.mc.camera.PreviewPass;
-import com.mojang.blaze3d.buffers.Std140Builder;
+import ml.mypals.vectorthree.mc.gpu.Std140Builder;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.pipeline.BindGroupLayout;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.shaders.UniformType;
+import ml.mypals.vectorthree.mc.gpu.GpuFormat;
+import ml.mypals.vectorthree.mc.gpu.GpuBuffer;
+import ml.mypals.vectorthree.mc.gpu.RenderPass;
+import ml.mypals.vectorthree.mc.gpu.BindGroupLayout;
+import ml.mypals.vectorthree.mc.gpu.RenderPipeline;
+import ml.mypals.vectorthree.mc.gpu.UniformType;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
@@ -36,11 +37,11 @@ public final class MotionBlurEffect {
     public static void render(RenderTarget main, MotionBlurSettings value) {
         if (!DepthOfFieldEffect.hasCapturedDepth()) return;
         History history = HISTORY[PreviewPass.isRendering() ? 1 : 0];
-        Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
-        Vec3 position = camera.position();
-        Vector3f right = new Vector3f(camera.leftVector()).negate();
-        Vector3f up = new Vector3f(camera.upVector());
-        Vector3f forward = new Vector3f(camera.forwardVector());
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        Vec3 position = camera.getPosition();
+        Vector3f right = new Vector3f(camera.getLeftVector()).negate();
+        Vector3f up = new Vector3f(camera.getUpVector());
+        Vector3f forward = new Vector3f(camera.getLookVector());
         boolean valid = history.position != null && position.distanceTo(history.position) < 8
                 && forward.dot(history.forward) > 0.7f;
         Vec3 delta = valid ? position.subtract(history.position) : Vec3.ZERO;
@@ -57,7 +58,7 @@ public final class MotionBlurEffect {
                     .withSampler("InSampler")
                     .withSampler("DistanceSampler")
                     .withUniform("MotionSettings", UniformType.UNIFORM_BUFFER).build(), GpuFormat.RGBA8_UNORM, null);
-            settings = RenderSystem.getDevice().createBuffer(() -> "vector3_motion_blur",
+            settings = Gpu.device().createBuffer(() -> "vector3_motion_blur",
                     GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, 128);
         }
         try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -70,14 +71,13 @@ public final class MotionBlurEffect {
                     .putVec4(oldForward.x, oldForward.y, oldForward.z, 0)
                     .putVec4((float) delta.x, (float) delta.y, (float) delta.z, 0)
                     .putVec4(main.width, main.height, value.maxPixels(), 0).get();
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(settings.slice(), data);
+            Gpu.device().createCommandEncoder().writeToBuffer(settings.slice(), data);
         }
         RenderTarget target = ScreenPass.scratch(main);
-        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "vector3_motion_blur", target.getColorTextureView(), Optional.empty())) {
+        try (RenderPass pass = Gpu.device().createCommandEncoder().createRenderPass(
+                () -> "vector3_motion_blur", Gpu.color(target), Optional.empty())) {
             pass.setPipeline(pipeline);
-            RenderSystem.bindDefaultUniforms(pass);
-            pass.bindTexture("InSampler", main.getColorTextureView(), ScreenPass.linear());
+            pass.bindTexture("InSampler", Gpu.color(main), ScreenPass.linear());
             pass.bindTexture("DistanceSampler", DepthOfFieldEffect.distanceView(), ScreenPass.nearest());
             pass.setUniform("MotionSettings", settings);
             pass.draw(3, 1, 0, 0);

@@ -7,13 +7,11 @@ import ml.mypals.vectorthree.core.port.Ports;
 import ml.mypals.ryansrenderingkit.builders.vertexBuilders.VertexBuilder;
 import ml.mypals.ryansrenderingkit.shape.Shape;
 import ml.mypals.ryansrenderingkit.shape.basics.tags.EmptyMesh;
-import ml.mypals.ryansrenderingkit.utils.Helpers;
-import ml.mypals.vectorthree.mc.render.IrisBypassTarget;
+import ml.mypals.vectorthree.mc.render.ShapeDraws;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 
 import java.awt.Color;
@@ -26,7 +24,7 @@ public final class VideoShape extends Shape implements EmptyMesh {
 
     private final String file;
     private final VideoFrameSource source;
-    private Identifier textureId;
+    private ResourceLocation textureId;
     private DynamicTexture texture;
     private float aspect = 1.0f;
     private boolean sized;
@@ -76,7 +74,7 @@ public final class VideoShape extends Shape implements EmptyMesh {
             sized = true;
             aspect = (float) source.width() / source.height();
             textureId = Mod.id("local_video/" + UUID.randomUUID());
-            texture = new DynamicTexture(() -> "Vector3 video " + file, source.width(), source.height(), false);
+            texture = new DynamicTexture(source.width(), source.height(), false);
             Minecraft.getInstance().getTextureManager().register(textureId, texture);
             generateRawGeometry(true);
         }
@@ -93,20 +91,15 @@ public final class VideoShape extends Shape implements EmptyMesh {
         if (exporting) source.awaitServed(EXPORT_WAIT_MILLIS);
         if (source.pollFrame(texture.getPixels())) texture.upload();
 
-        Minecraft minecraft = Minecraft.getInstance();
-        SubmitNodeStorage submits = new SubmitNodeStorage();
-        PoseStack poseStack = new PoseStack();
-        poseStack.mulPose(builder.getPositionMatrix());
         int argb = baseColor.getRGB();
         float halfWidth = aspect * 0.5f;
-        submits.submitCustomGeometry(poseStack, ShapeTrackRegistry.imageType(textureId, seeThrough),
+        ShapeDraws.submitCustomGeometry(builder.getPositionMatrix(), ShapeTrackRegistry.imageType(textureId, seeThrough),
                 (pose, consumer) -> quad(pose, consumer, halfWidth, argb));
-        IrisBypassTarget.renderFeatures(() -> Helpers.renderFeatures(minecraft, submits));
         if (!exporting && source.isLoading()) drawProgress(builder, false);
     }
 
     private static final int TRACK = 0x90181818, FILL = 0xE650C8FF, FAILED = 0xE6E04040;
-    private static Identifier white;
+    private static ResourceLocation white;
 
     // No percentage is available from ffmpeg while opening or seeking, so the bar sweeps.
     private void drawProgress(VertexBuilder builder, boolean failed) {
@@ -115,23 +108,19 @@ public final class VideoShape extends Shape implements EmptyMesh {
         float segment = 0.3f, start = -segment + sweep * (1 + segment);
         float from = -halfWidth + Math.max(0, start) * halfWidth * 2;
         float to = -halfWidth + Math.min(1, start + segment) * halfWidth * 2;
-        SubmitNodeStorage submits = new SubmitNodeStorage();
-        PoseStack poseStack = new PoseStack();
-        poseStack.mulPose(builder.getPositionMatrix());
-        submits.submitCustomGeometry(poseStack, ShapeTrackRegistry.imageType(white(), seeThrough), (pose, consumer) -> {
+        ShapeDraws.submitCustomGeometry(builder.getPositionMatrix(), ShapeTrackRegistry.imageType(white(), seeThrough), (pose, consumer) -> {
             box(consumer, pose, -halfWidth, y - half, -half, halfWidth, y + half, half, TRACK);
             float grow = 0.004f;
             if (failed) box(consumer, pose, -halfWidth - grow, y - half - grow, -half - grow, halfWidth + grow, y + half + grow, half + grow, FAILED);
             else if (to > from) box(consumer, pose, from, y - half - grow, -half - grow, to, y + half + grow, half + grow, FILL);
         });
-        IrisBypassTarget.renderFeatures(() -> Helpers.renderFeatures(Minecraft.getInstance(), submits));
     }
 
-    private static Identifier white() {
+    private static ResourceLocation white() {
         if (white == null) {
             white = Mod.id("video_progress_white");
-            DynamicTexture texture = new DynamicTexture(() -> "Vector3 video progress", 1, 1, false);
-            texture.getPixels().setPixelABGR(0, 0, 0xFFFFFFFF);
+            DynamicTexture texture = new DynamicTexture(1, 1, false);
+            texture.getPixels().setPixelRGBA(0, 0, 0xFFFFFFFF);
             texture.upload();
             Minecraft.getInstance().getTextureManager().register(white, texture);
         }

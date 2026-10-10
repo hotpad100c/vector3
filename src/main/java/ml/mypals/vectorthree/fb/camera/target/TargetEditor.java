@@ -86,18 +86,18 @@ public final class TargetEditor {
 
     public static Target defaultTarget() {
         Minecraft minecraft = Minecraft.getInstance();
-        Camera camera = minecraft.gameRenderer.mainCamera();
-        Vector3fc forward = camera.forwardVector();
-        ViewportPick.Hit hit = ViewportPick.pick(camera.position(), new Vec3(forward.x(), forward.y(), forward.z()));
+        Camera camera = minecraft.gameRenderer.getMainCamera();
+        Vector3fc forward = camera.getLookVector();
+        ViewportPick.Hit hit = ViewportPick.pick(camera.getPosition(), new Vec3(forward.x(), forward.y(), forward.z()));
         Target target = Target.at(crosshairTarget()).withKind(Target.Kind.ENTITY);
         return hit != null && hit.entity() != null ? target.withEntity(hit.entity().getUUID()) : target;
     }
 
     public static Vec3 crosshairTarget() {
         Minecraft minecraft = Minecraft.getInstance();
-        Camera camera = minecraft.gameRenderer.mainCamera();
-        Vector3fc forward = camera.forwardVector();
-        Vec3 from = camera.position();
+        Camera camera = minecraft.gameRenderer.getMainCamera();
+        Vector3fc forward = camera.getLookVector();
+        Vec3 from = camera.getPosition();
         Vec3 to = from.add(forward.x() * PICK_DISTANCE, forward.y() * PICK_DISTANCE, forward.z() * PICK_DISTANCE);
         if (minecraft.level != null && minecraft.player != null) {
             HitResult hit = minecraft.level.clip(new ClipContext(from, to, ClipContext.Block.OUTLINE,

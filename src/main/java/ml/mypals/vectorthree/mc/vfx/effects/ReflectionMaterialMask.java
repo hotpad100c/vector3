@@ -1,7 +1,8 @@
 package ml.mypals.vectorthree.mc.vfx.effects;
 
+import ml.mypals.vectorthree.mc.gpu.GpuTextureView;
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.textures.GpuTextureView;
+import ml.mypals.vectorthree.mc.gpu.GpuTextureView;
 import ml.mypals.vectorthree.core.Mod;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -9,7 +10,7 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -25,7 +26,7 @@ import java.util.Set;
 /** A camera-local block lookup texture for SSR. The scene depth supplies the visible surface position. */
 final class ReflectionMaterialMask {
     static final int HORIZONTAL = 48, VERTICAL = 64;
-    private static final Identifier TEXTURE_ID = Mod.id("reflection/material_mask");
+    private static final ResourceLocation TEXTURE_ID = Mod.id("reflection/material_mask");
     private static final BlockPos.MutableBlockPos POS = new BlockPos.MutableBlockPos();
     private static final Map<Block, Boolean> MATCH_CACHE = new HashMap<>();
     private static final Set<Block> SELECTED = new HashSet<>();
@@ -51,7 +52,7 @@ final class ReflectionMaterialMask {
                 || Math.abs(camera.getZ() - originZ - HORIZONTAL / 2) > 8;
         if (texture == null) {
             pixels = new NativeImage(HORIZONTAL * HORIZONTAL, VERTICAL, false);
-            texture = new DynamicTexture(() -> "Vector3 reflection materials", pixels);
+            texture = new DynamicTexture(pixels);
             Minecraft.getInstance().getTextureManager().register(TEXTURE_ID, texture);
         }
         if (selectionChanged || previousLevel != level || moved || now - updatedAt > 1_000_000_000L) {
@@ -66,7 +67,7 @@ final class ReflectionMaterialMask {
             previousLevel = level;
             updatedAt = now;
         }
-        return texture.getTextureView();
+        return new GpuTextureView(texture.getId(), 0, 0);
     }
 
     static int originX() { return originX; }
@@ -86,11 +87,11 @@ final class ReflectionMaterialMask {
                 case "ice" -> ice = true;
                 default -> {
                     boolean tag = token.startsWith("#");
-                    Identifier id = Identifier.tryParse(tag ? token.substring(1) : token);
+                    ResourceLocation id = ResourceLocation.tryParse(tag ? token.substring(1) : token);
                     if (id == null) continue;
                     if (tag) TAGS.add(TagKey.create(Registries.BLOCK, id));
                     else if (BuiltInRegistries.BLOCK.keySet().contains(id))
-                        SELECTED.add(BuiltInRegistries.BLOCK.getValue(id));
+                        SELECTED.add(BuiltInRegistries.BLOCK.get(id));
                 }
             }
         }
@@ -111,7 +112,7 @@ final class ReflectionMaterialMask {
     }
 
     private static void fill(ClientLevel level) {
-        int bottom = level.getMinY(), top = level.getMaxY();
+        int bottom = level.getMinBuildHeight(), top = level.getMaxBuildHeight();
         for (int z = 0; z < HORIZONTAL; z++) for (int x = 0; x < HORIZONTAL; x++) {
             int worldX = originX + x, worldZ = originZ + z;
             POS.set(worldX, originY, worldZ);
@@ -124,7 +125,7 @@ final class ReflectionMaterialMask {
                     POS.set(worldX, worldY, worldZ);
                     reflective = selected(level.getBlockState(POS));
                 }
-                pixels.setPixel(pixelX, y, reflective ? 0xFFFFFFFF : 0xFF000000);
+                pixels.setPixelRGBA(pixelX, y, reflective ? 0xFFFFFFFF : 0xFF000000);
             }
         }
     }

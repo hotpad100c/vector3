@@ -11,13 +11,18 @@ import org.joml.Vector3f;
 public final class Targets {
     private Targets() {}
 
+    private static @Nullable Entity find(Minecraft minecraft, java.util.UUID id) {
+        for (Entity entity : minecraft.level.entitiesForRendering()) if (entity.getUUID().equals(id)) return entity;
+        return null;
+    }
+
     /** Where the target is, or null when its entity or shape isn't loaded. */
     public static @Nullable Vec3 resolve(Target target, float partialTick) {
         return switch (target.kind()) {
             case POSITION -> new Vec3(target.x(), target.y(), target.z());
             case ENTITY -> {
                 Minecraft minecraft = Minecraft.getInstance();
-                Entity entity = target.entity() == null || minecraft.level == null ? null : minecraft.level.getEntity(target.entity());
+                Entity entity = target.entity() == null || minecraft.level == null ? null : ml.mypals.vectorthree.mc.Levels.entity(minecraft.level, target.entity());
                 if (entity == null) yield null;
                 // Same points as Flashback's Track Entity keyframe.
                 yield switch (target.bodyPart()) {

@@ -41,7 +41,7 @@ public final class LookToCamera {
         // While spectating an entity the camera isn't the player, same as Flashback's camera keyframes.
         if (player == null || minecraft.getCameraEntity() != player) return;
 
-        float partialTick = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        float partialTick = minecraft.getTimer().getGameTimeDeltaPartialTick(false);
         Vec3 start = Targets.resolve(from.target(), partialTick);
         Vec3 end = Targets.resolve(to.target(), partialTick);
         if (start == null) start = end;

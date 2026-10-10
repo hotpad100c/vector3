@@ -22,7 +22,7 @@ final class ChunkCutter {
         int registrySize = in.readVarInt();
         int nextTick = -1;
         for (int i = 0; i < registrySize; i++) {
-            if (ActionRegistry.getAction(in.readIdentifier()) instanceof ActionNextTick) nextTick = i;
+            if (ActionRegistry.getAction(in.readResourceLocation()) instanceof ActionNextTick) nextTick = i;
         }
         if (nextTick < 0) throw new IOException("Chunk has no next-tick action");
         int headerEnd = in.readerIndex();

@@ -26,6 +26,11 @@ public interface ParticleAccessor {
     @Accessor("zd") void vector3$setZd(double value);
     @Accessor("age") int vector3$age();
     @Accessor("gravity") void vector3$setGravity(float value);
+    @Accessor("rCol") float vector3$rCol();
+    @Accessor("gCol") float vector3$gCol();
+    @Accessor("bCol") float vector3$bCol();
+    @Accessor("alpha") float vector3$alpha();
+    @Accessor("alpha") void vector3$setAlpha(float value);
     @Accessor("friction") void vector3$setFriction(float value);
     @Accessor("hasPhysics") void vector3$setHasPhysics(boolean value);
 }

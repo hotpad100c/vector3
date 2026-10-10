@@ -23,14 +23,14 @@ public final class LightKeyframeType extends CustomKeyframeType<Light> {
     @Override public String icon() { return VectorIcons.icon(VectorIcons.LIGHT_TRACK, null); }
 
     @Override protected Light createValue() {
-        var camera = Minecraft.getInstance().gameRenderer.mainCamera();
+        var camera = Minecraft.getInstance().gameRenderer.getMainCamera();
         Vec3 position = camera.isInitialized()
-                ? camera.position().add(new Vec3(camera.forwardVector()).scale(5)) : Vec3.ZERO;
+                ? camera.getPosition().add(new Vec3(camera.getLookVector()).scale(5)) : Vec3.ZERO;
         Light defaults = Light.defaults(position);
         if (!camera.isInitialized()) return defaults;
         return new Light(defaults.position(), defaults.red(), defaults.green(), defaults.blue(),
                 defaults.intensity(), defaults.radius(), defaults.volume(), defaults.shadow(),
-                defaults.type(), new Vec3(camera.forwardVector()), defaults.areaWidth(), defaults.areaHeight(),
+                defaults.type(), new Vec3(camera.getLookVector()), defaults.areaWidth(), defaults.areaHeight(),
                 defaults.innerAngle(), defaults.outerAngle(), defaults.areaReach(), "");
     }
 

@@ -1,16 +1,17 @@
 package ml.mypals.vectorthree.mc.vfx.effects;
 
+import ml.mypals.vectorthree.mc.gpu.Gpu;
 import ml.mypals.vectorthree.core.fade.effects.PixelationSettings;
 
-import com.mojang.blaze3d.buffers.Std140Builder;
+import ml.mypals.vectorthree.mc.gpu.Std140Builder;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.pipeline.BindGroupLayout;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.shaders.UniformType;
+import ml.mypals.vectorthree.mc.gpu.GpuFormat;
+import ml.mypals.vectorthree.mc.gpu.GpuBuffer;
+import ml.mypals.vectorthree.mc.gpu.RenderPass;
+import ml.mypals.vectorthree.mc.gpu.BindGroupLayout;
+import ml.mypals.vectorthree.mc.gpu.RenderPipeline;
+import ml.mypals.vectorthree.mc.gpu.UniformType;
 import org.lwjgl.system.MemoryStack;
 
 import java.util.Optional;
@@ -26,21 +27,20 @@ public final class PixelationEffect {
             pipeline = ScreenPass.pipeline("pixelation", BindGroupLayout.builder()
                     .withSampler("InSampler")
                     .withUniform("PixelationSettings", UniformType.UNIFORM_BUFFER).build(), GpuFormat.RGBA8_UNORM, null);
-            parameters = RenderSystem.getDevice().createBuffer(() -> "vector3_pixelation_settings",
+            parameters = Gpu.device().createBuffer(() -> "vector3_pixelation_settings",
                     GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, 16);
         }
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var data = Std140Builder.onStack(stack, 16).putVec4(value.blockSize(), value.colorLevels(),
                     main.width, main.height).get();
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(parameters.slice(), data);
+            Gpu.device().createCommandEncoder().writeToBuffer(parameters.slice(), data);
         }
         RenderTarget target = ScreenPass.scratch(main);
-        assert target.getColorTextureView() != null;
-        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "vector3_pixelation", target.getColorTextureView(), Optional.empty())) {
+        assert Gpu.color(target) != null;
+        try (RenderPass pass = Gpu.device().createCommandEncoder().createRenderPass(
+                () -> "vector3_pixelation", Gpu.color(target), Optional.empty())) {
             pass.setPipeline(pipeline);
-            RenderSystem.bindDefaultUniforms(pass);
-            pass.bindTexture("InSampler", main.getColorTextureView(), ScreenPass.nearest());
+            pass.bindTexture("InSampler", Gpu.color(main), ScreenPass.nearest());
             pass.setUniform("PixelationSettings", parameters);
             pass.draw(3, 1, 0, 0);
         }

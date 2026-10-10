@@ -1,20 +1,19 @@
 package ml.mypals.vectorthree.mc.vfx.effects;
 
+import ml.mypals.vectorthree.mc.gpu.Gpu;
 import ml.mypals.vectorthree.core.Mod;
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.pipeline.BindGroupLayout;
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.ColorTargetState;
-import com.mojang.blaze3d.PrimitiveTopology;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.shaders.UniformType;
-import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.GpuSampler;
-import net.minecraft.client.renderer.RenderPipelines;
+import ml.mypals.vectorthree.mc.gpu.GpuFormat;
+import ml.mypals.vectorthree.mc.gpu.RenderPass;
+import ml.mypals.vectorthree.mc.gpu.BindGroupLayout;
+import ml.mypals.vectorthree.mc.gpu.BlendFunction;
+import ml.mypals.vectorthree.mc.gpu.ColorTargetState;
+import ml.mypals.vectorthree.mc.gpu.PrimitiveTopology;
+import ml.mypals.vectorthree.mc.gpu.RenderPipeline;
+import ml.mypals.vectorthree.mc.gpu.UniformType;
+import ml.mypals.vectorthree.mc.gpu.FilterMode;
+import ml.mypals.vectorthree.mc.gpu.GpuSampler;
 
 import java.util.Optional;
 
@@ -25,9 +24,9 @@ public final class ScreenPass {
     private ScreenPass() {}
 
     public static RenderTarget scratch(RenderTarget main) {
-        if (scratch == null) scratch = new TextureTarget("vector3_vfx_scratch", main.width, main.height,
+        if (scratch == null) scratch = Gpu.target("vector3_vfx_scratch", main.width, main.height,
                 false, GpuFormat.RGBA8_UNORM);
-        else if (scratch.width != main.width || scratch.height != main.height) scratch.resize(main.width, main.height);
+        else if (scratch.width != main.width || scratch.height != main.height) scratch.resize(main.width, main.height, false);
         return scratch;
     }
 
@@ -35,18 +34,17 @@ public final class ScreenPass {
         if (copyPipeline == null) copyPipeline = pipeline("screen_vfx_copy", BindGroupLayout.builder()
                 .withSampler("InSampler").build(),
                 GpuFormat.RGBA8_UNORM, null);
-        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "vector3_vfx_copy", target.getColorTextureView(), Optional.empty())) {
+        try (RenderPass pass = Gpu.device().createCommandEncoder().createRenderPass(
+                () -> "vector3_vfx_copy", Gpu.color(target), Optional.empty())) {
             pass.setPipeline(copyPipeline);
-            RenderSystem.bindDefaultUniforms(pass);
-            pass.bindTexture("InSampler", source.getColorTextureView(), linear());
+            pass.bindTexture("InSampler", Gpu.color(source), linear());
             pass.draw(3, 1, 0, 0);
         }
     }
 
     public static RenderPipeline pipeline(String name, BindGroupLayout layout, GpuFormat format,
                                           BlendFunction blend) {
-        return RenderPipelines.register(RenderPipeline.builder()
+        return RenderPipeline.register(RenderPipeline.builder()
                 .withLocation(Mod.id("pipeline/" + name))
                 .withVertexShader("core/screenquad")
                 .withFragmentShader(Mod.id("post/" + name))
@@ -58,10 +56,10 @@ public final class ScreenPass {
     }
 
     public static GpuSampler linear() {
-        return RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+        return GpuSampler.clamp(FilterMode.LINEAR);
     }
 
     public static GpuSampler nearest() {
-        return RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+        return GpuSampler.clamp(FilterMode.NEAREST);
     }
 }

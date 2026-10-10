@@ -113,7 +113,7 @@ final class Preview implements Hints {
         } else if (function.equals("entity")) {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.level == null) return arguments;
-            Vec3 camera = minecraft.gameRenderer.mainCamera().position();
+            Vec3 camera = minecraft.gameRenderer.getMainCamera().getPosition();
             List<Entity> entities = new ArrayList<>();
             for (Entity entity : minecraft.level.entitiesForRendering()) entities.add(entity);
             entities.sort(Comparator.comparingDouble(entity -> entity.distanceToSqr(camera)));

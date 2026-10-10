@@ -29,8 +29,12 @@ public class AreaSkyLightSourcesMixin {
     @WrapOperation(method = "findLowestSourceY", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/chunk/LevelChunkSection;getBlockState(III)Lnet/minecraft/world/level/block/state/BlockState;"))
     private BlockState vector3$suppressSection(LevelChunkSection section, int x, int y, int z, Operation<BlockState> original,
-            @Local(argsOnly = true) ChunkAccess chunk, @Local(name = "sectionIndex") int sectionIndex) {
-        int worldY = SectionPos.sectionToBlockCoord(chunk.getSectionYFromSectionIndex(sectionIndex)) + y;
+            @Local(argsOnly = true) ChunkAccess chunk) {
+        if (!AreaSuppression.active()) return original.call(section, x, y, z);
+        int index = 0;
+        LevelChunkSection[] sections = chunk.getSections();
+        while (index < sections.length && sections[index] != section) index++;
+        int worldY = SectionPos.sectionToBlockCoord(chunk.getSectionYFromSectionIndex(index)) + y;
         return vector3$suppressed(chunk, x, worldY, z) ? Blocks.AIR.defaultBlockState() : original.call(section, x, y, z);
     }
 

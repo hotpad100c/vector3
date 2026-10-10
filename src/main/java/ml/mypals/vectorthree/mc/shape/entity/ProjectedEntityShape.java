@@ -3,12 +3,9 @@ package ml.mypals.vectorthree.mc.shape.entity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import ml.mypals.ryansrenderingkit.builders.vertexBuilders.VertexBuilder;
 import ml.mypals.ryansrenderingkit.shape.minecraftBuiltIn.EntityShape;
-import ml.mypals.ryansrenderingkit.utils.Helpers;
 import ml.mypals.vectorthree.mc.pose.EntityPoses;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
-import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -29,7 +26,7 @@ public final class ProjectedEntityShape extends EntityShape {
 
     public @Nullable Entity source() {
         Minecraft minecraft = Minecraft.getInstance();
-        Entity found = sourceId == null || minecraft.level == null ? null : minecraft.level.getEntity(sourceId);
+        Entity found = sourceId == null || minecraft.level == null ? null : ml.mypals.vectorthree.mc.Levels.entity(minecraft.level, sourceId);
         if (found != null && found != source) {
             source = found;
             entity = found;
@@ -44,13 +41,12 @@ public final class ProjectedEntityShape extends EntityShape {
         if (projected == null) return;
         Minecraft minecraft = Minecraft.getInstance();
         EntityRenderDispatcher dispatcher = minecraft.getEntityRenderDispatcher();
-        EntityRenderState state = EntityPoses.asIdentity(identity,
-                () -> dispatcher.extractEntity(projected, transformer.getTickDelta()));
         PoseStack poseStack = new PoseStack();
         poseStack.mulPose(builder.getPositionMatrix());
-        SubmitNodeStorage storage = new SubmitNodeStorage();
-        dispatcher.submit(state, minecraft.gameRenderer.gameRenderState().levelRenderState.cameraRenderState,
-                0, 0, 0, poseStack, storage);
-        Helpers.renderFeatures(minecraft, storage);
+        EntityPoses.asIdentity(identity, () -> {
+            dispatcher.render(projected, 0, 0, 0, projected.getYRot(), transformer.getTickDelta(), poseStack,
+                    minecraft.renderBuffers().bufferSource(), light);
+            return null;
+        });
     }
 }

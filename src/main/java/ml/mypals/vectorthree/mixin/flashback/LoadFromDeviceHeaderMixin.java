@@ -3,9 +3,8 @@ package ml.mypals.vectorthree.mixin.flashback;
 import com.moulberry.flashback.screen.select_replay.ReplaySelectionEntry;
 import ml.mypals.vectorthree.fb.clips.EmptyProject;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.WidgetSprites;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -24,23 +23,23 @@ public abstract class LoadFromDeviceHeaderMixin extends ReplaySelectionEntry {
 
     @Unique private static final Component EMPTY_PROJECT = Component.translatable("vector3.clips.empty_project");
 
-    @Inject(method = "extractContent", at = @At("HEAD"), cancellable = true)
-    private void vector3$splitRow(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float partialTick,
-            CallbackInfo ci) {
+    @Inject(method = "render", at = @At("HEAD"), cancellable = true)
+    private void vector3$splitRow(GuiGraphics graphics, int index, int y, int x, int width, int height, int mouseX,
+            int mouseY, boolean hovered, float partialTick, CallbackInfo ci) {
         ci.cancel();
-        int left = getContentX() + 4, top = getContentY() + 2, height = getContentHeight() - 4;
-        int half = (getContentWidth() - 8 - 4) / 2;
+        int left = x + 4, top = y + 2, buttonHeight = height - 4;
+        int half = (width - 8 - 4) / 2;
         int right = left + half + 4;
         boolean overRight = hovered && mouseX >= right;
         EmptyProject.hoveredInList = overRight;
-        vector3$button(graphics, LOAD_REPLAY_LABEL, left, top, half, height, hovered && !overRight);
-        vector3$button(graphics, EMPTY_PROJECT, right, top, half, height, overRight);
+        vector3$button(graphics, LOAD_REPLAY_LABEL, left, top, half, buttonHeight, hovered && !overRight);
+        vector3$button(graphics, EMPTY_PROJECT, right, top, half, buttonHeight, overRight);
     }
 
     @Unique
-    private void vector3$button(GuiGraphicsExtractor graphics, Component label, int x, int y, int width, int height, boolean highlighted) {
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SPRITES.get(true, highlighted), x, y, width, height);
+    private void vector3$button(GuiGraphics graphics, Component label, int x, int y, int width, int height, boolean highlighted) {
+        graphics.blitSprite(SPRITES.get(true, highlighted), x, y, width, height);
         int textY = y + (height - minecraft.font.lineHeight) / 2 + 1;
-        graphics.text(minecraft.font, label, x + (width - minecraft.font.width(label)) / 2, textY, -1, true);
+        graphics.drawString(minecraft.font, label, x + (width - minecraft.font.width(label)) / 2, textY, -1, true);
     }
 }

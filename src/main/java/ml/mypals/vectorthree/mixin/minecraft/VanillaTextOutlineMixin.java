@@ -6,10 +6,10 @@ import net.minecraft.client.gui.Font;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-// Each of the eight outline copies sits one shadow offset away; a ring of a wider outline sits further out.
+// The lambda of drawInBatch8xOutline (unmapped, so named by its intermediary id): each of the eight outline copies sits one shadow offset away; a ring of a wider outline sits further out.
 @Mixin(Font.class)
 public class VanillaTextOutlineMixin {
-    @ModifyExpressionValue(method = "lambda$prepare8xTextOutline$0", at = @At(value = "INVOKE",
+    @ModifyExpressionValue(method = "method_37297", at = @At(value = "INVOKE",
             target = "Lcom/mojang/blaze3d/font/GlyphInfo;getShadowOffset()F"))
     private float vector3$ringOffset(float offset) {
         return offset * VanillaText.outlineScale;

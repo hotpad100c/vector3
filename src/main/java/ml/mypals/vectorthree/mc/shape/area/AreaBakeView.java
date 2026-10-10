@@ -1,11 +1,10 @@
 package ml.mypals.vectorthree.mc.shape.area;
 
 import it.unimi.dsi.fastutil.ints.IntArrayFIFOQueue;
-import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.ColorResolver;
-import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -13,7 +12,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
-import org.jspecify.annotations.NonNull;
 
 /**
  * The source region as if it floated alone in open air: everything outside reads as air, and the light is worked
@@ -47,22 +45,22 @@ final class AreaBakeView implements BlockAndTintGetter {
     }
 
     @Override
-    public @NonNull BlockState getBlockState(@NonNull BlockPos pos) {
+    public BlockState getBlockState(BlockPos pos) {
         return inside(pos) ? delegate.getBlockState(pos) : Blocks.AIR.defaultBlockState();
     }
 
     @Override
-    public @NonNull FluidState getFluidState(@NonNull BlockPos pos) {
+    public FluidState getFluidState(BlockPos pos) {
         return inside(pos) ? delegate.getFluidState(pos) : Fluids.EMPTY.defaultFluidState();
     }
 
     @Override
-    public BlockEntity getBlockEntity(@NonNull BlockPos pos) {
+    public BlockEntity getBlockEntity(BlockPos pos) {
         return inside(pos) ? delegate.getBlockEntity(pos) : null;
     }
 
     @Override
-    public int getBrightness(@NonNull LightLayer layer, @NonNull BlockPos pos) {
+    public int getBrightness(LightLayer layer, BlockPos pos) {
         int index = index(pos.getX() - min.getX() + 1, pos.getY() - min.getY() + 1, pos.getZ() - min.getZ() + 1);
         if (index < 0) return layer == LightLayer.SKY ? 15 : 0;
         ensureLight();
@@ -70,12 +68,12 @@ final class AreaBakeView implements BlockAndTintGetter {
     }
 
     @Override
-    public int getRawBrightness(@NonNull BlockPos pos, int skyDarken) {
+    public int getRawBrightness(BlockPos pos, int skyDarken) {
         return Math.max(getBrightness(LightLayer.SKY, pos) - skyDarken, getBrightness(LightLayer.BLOCK, pos));
     }
 
     @Override
-    public boolean canSeeSky(@NonNull BlockPos pos) {
+    public boolean canSeeSky(BlockPos pos) {
         return getBrightness(LightLayer.SKY, pos) >= 15;
     }
 
@@ -132,8 +130,8 @@ final class AreaBakeView implements BlockAndTintGetter {
                 int next = index(x + direction.getStepX(), y + direction.getStepY(), z + direction.getStepZ());
                 if (next < 0) continue;
                 BlockState state = states[next];
-                int value = skyLight && level == 15 && direction == Direction.DOWN && state.propagatesSkylightDown()
-                        ? 15 : level - Math.max(1, state.getLightDampening());
+                int value = skyLight && level == 15 && direction == Direction.DOWN && state.propagatesSkylightDown(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO)
+                        ? 15 : level - Math.max(1, state.getLightBlock(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO));
                 if (value > light[next]) {
                     light[next] = (byte) value;
                     queue.enqueue(next);
@@ -143,7 +141,7 @@ final class AreaBakeView implements BlockAndTintGetter {
     }
 
     @Override
-    public @NonNull LevelLightEngine getLightEngine() {
+    public LevelLightEngine getLightEngine() {
         return delegate.getLightEngine();
     }
 
@@ -153,17 +151,17 @@ final class AreaBakeView implements BlockAndTintGetter {
     }
 
     @Override
-    public int getMinY() {
-        return delegate.getMinY();
+    public int getMinBuildHeight() {
+        return delegate.getMinBuildHeight();
     }
 
     @Override
-    public @NonNull CardinalLighting cardinalLighting() {
-        return delegate.cardinalLighting();
+    public float getShade(Direction direction, boolean shade) {
+        return delegate.getShade(direction, shade);
     }
 
     @Override
-    public int getBlockTint(@NonNull BlockPos pos, @NonNull ColorResolver resolver) {
+    public int getBlockTint(BlockPos pos, ColorResolver resolver) {
         return delegate.getBlockTint(pos, resolver);
     }
 }

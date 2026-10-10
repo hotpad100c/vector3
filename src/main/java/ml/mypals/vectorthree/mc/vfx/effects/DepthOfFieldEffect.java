@@ -1,27 +1,26 @@
 package ml.mypals.vectorthree.mc.vfx.effects;
 
+import ml.mypals.vectorthree.mc.gpu.Gpu;
 import ml.mypals.vectorthree.core.fade.effects.DofSettings;
 
 import ml.mypals.vectorthree.mc.camera.PreviewPass;
 import ml.mypals.vectorthree.core.Mod;
-import com.mojang.blaze3d.buffers.Std140Builder;
+import ml.mypals.vectorthree.mc.gpu.Std140Builder;
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.pipeline.BindGroupLayout;
-import com.mojang.blaze3d.pipeline.ColorTargetState;
-import com.mojang.blaze3d.PrimitiveTopology;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.shaders.UniformType;
-import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.textures.GpuTextureView;
+import ml.mypals.vectorthree.mc.gpu.GpuFormat;
+import ml.mypals.vectorthree.mc.gpu.GpuBuffer;
+import ml.mypals.vectorthree.mc.gpu.RenderPass;
+import ml.mypals.vectorthree.mc.gpu.BindGroupLayout;
+import ml.mypals.vectorthree.mc.gpu.ColorTargetState;
+import ml.mypals.vectorthree.mc.gpu.PrimitiveTopology;
+import ml.mypals.vectorthree.mc.gpu.RenderPipeline;
+import ml.mypals.vectorthree.mc.gpu.UniformType;
+import ml.mypals.vectorthree.mc.gpu.FilterMode;
+import ml.mypals.vectorthree.mc.gpu.MipTexture;
+import ml.mypals.vectorthree.mc.gpu.GpuSampler;
+import ml.mypals.vectorthree.mc.gpu.GpuTextureView;
 import ml.mypals.vectorthree.core.port.Ports;
 import ml.mypals.vectorthree.core.fade.ScreenVFX;
-import net.minecraft.client.renderer.RenderPipelines;
 import org.joml.Matrix4fc;
 import org.joml.Matrix4f;
 import org.lwjgl.system.MemoryStack;
@@ -41,7 +40,7 @@ public final class DepthOfFieldEffect {
     private static RenderPipeline depthPipeline, mip0Pipeline, mipPipeline, dilatePipeline, blurPipeline,
             autofocusPipeline;
     private static RenderTarget distance, dilateH, dilateV;
-    private static GpuTexture mips;
+    private static MipTexture mips;
     private static GpuTextureView mipsView;
     private static GpuTextureView[] levels = new GpuTextureView[0];
     private static GpuBuffer projectionSettings, settings, horizontal, vertical, autofocusSettings;
@@ -66,7 +65,7 @@ public final class DepthOfFieldEffect {
     private DepthOfFieldEffect() {}
 
     public static void captureDepth(RenderTarget main, Matrix4fc projection, Matrix4fc perspective) {
-        if (main.getDepthTextureView() == null || main.width <= 0 || main.height <= 0) return;
+        if (Gpu.depth(main) == null || main.width <= 0 || main.height <= 0) return;
         ensure(main);
         focalScale = Math.abs(projection.m11());
         projectionX = projection.m00();
@@ -76,11 +75,11 @@ public final class DepthOfFieldEffect {
         perspectiveMatrix.set(perspective);
         inversePerspectiveMatrix.set(perspective).invert();
         bobMatrix.set(inversePerspectiveMatrix).mul(projection);
-        boolean zeroToOne = RenderSystem.getDevice().getDeviceInfo().isZZeroToOne();
+        boolean zeroToOne = Gpu.device().getDeviceInfo().isZZeroToOne();
         write(projectionSettings, perspective.m22(), perspective.m32(), perspective.m23(), perspective.m33(),
                 zeroToOne ? 1 : 0, skyDepth(perspective, zeroToOne), 0, 0);
-        try (RenderPass pass = begin("depth", distance.getColorTextureView(), depthPipeline)) {
-            pass.bindTexture("DepthSampler", main.getDepthTextureView(), ScreenPass.nearest());
+        try (RenderPass pass = begin("depth", Gpu.color(distance), depthPipeline)) {
+            pass.bindTexture("DepthSampler", Gpu.depth(main), ScreenPass.nearest());
             pass.setUniform("DOFProjection", projectionSettings);
             pass.draw(3, 1, 0, 0);
         }
@@ -104,7 +103,7 @@ public final class DepthOfFieldEffect {
     }
 
     public static boolean hasCapturedDepth() { return depthReady; }
-    public static GpuTextureView distanceView() { return depthReady ? distance.getColorTextureView() : null; }
+    public static GpuTextureView distanceView() { return depthReady ? Gpu.color(distance) : null; }
     public static float projectionX() { return projectionX; }
     public static float projectionY() { return projectionY; }
     public static Matrix4fc projectionMatrix() { return projectionMatrix; }
@@ -133,12 +132,12 @@ public final class DepthOfFieldEffect {
                             dof.autofocus() && !distanceBlur ? 1 : 0)
                     .putVec4(1f / main.width, 1f / main.height, (float) main.height / main.width,
                             dof.chromaticStrength()).get();
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(settings.slice(), data);
+            Gpu.device().createCommandEncoder().writeToBuffer(settings.slice(), data);
         }
-        GpuTextureView focus = dof.autofocus() && !distanceBlur ? autofocus(dof) : distance.getColorTextureView();
+        GpuTextureView focus = dof.autofocus() && !distanceBlur ? autofocus(dof) : Gpu.color(distance);
         try (RenderPass pass = begin("mip0", levels[0], mip0Pipeline)) {
-            pass.bindTexture("InSampler", main.getColorTextureView(), ScreenPass.nearest());
-            pass.bindTexture("DistanceSampler", distance.getColorTextureView(), ScreenPass.nearest());
+            pass.bindTexture("InSampler", Gpu.color(main), ScreenPass.nearest());
+            pass.bindTexture("DistanceSampler", Gpu.color(distance), ScreenPass.nearest());
             pass.bindTexture("FocusSampler", focus, ScreenPass.nearest());
             pass.setUniform("DOFSettings", settings);
             pass.draw(3, 1, 0, 0);
@@ -153,14 +152,14 @@ public final class DepthOfFieldEffect {
             write(horizontal, 1f / mips.getWidth(1), 0, 1, 0, 0, 0, 0, 0);
             write(vertical, 0, 1f / mips.getHeight(1), 0, 0, 0, 0, 0, 0);
             dilate(levels[1], dilateH, horizontal);
-            dilate(dilateH.getColorTextureView(), dilateV, vertical);
+            dilate(Gpu.color(dilateH), dilateV, vertical);
         }
         RenderTarget target = ScreenPass.scratch(main);
-        try (RenderPass pass = begin("blur", target.getColorTextureView(), blurPipeline)) {
-            pass.bindTexture("InSampler", main.getColorTextureView(), ScreenPass.nearest());
-            pass.bindTexture("MipSampler", mipsView, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR, true));
-            pass.bindTexture("NearSampler", dilateV.getColorTextureView(), ScreenPass.linear());
-            pass.bindTexture("DistanceSampler", distance.getColorTextureView(), ScreenPass.nearest());
+        try (RenderPass pass = begin("blur", Gpu.color(target), blurPipeline)) {
+            pass.bindTexture("InSampler", Gpu.color(main), ScreenPass.nearest());
+            pass.bindTexture("MipSampler", mipsView, GpuSampler.clampMipmapped(FilterMode.LINEAR));
+            pass.bindTexture("NearSampler", Gpu.color(dilateV), ScreenPass.linear());
+            pass.bindTexture("DistanceSampler", Gpu.color(distance), ScreenPass.nearest());
             pass.bindTexture("FocusSampler", focus, ScreenPass.nearest());
             pass.setUniform("DOFSettings", settings);
             pass.draw(3, 1, 0, 0);
@@ -172,10 +171,10 @@ public final class DepthOfFieldEffect {
     private static GpuTextureView autofocus(DofSettings dof) {
         Autofocus state = AUTOFOCUS[PreviewPass.isRendering() ? 1 : 0];
         if (state.current == null) {
-            state.current = new TextureTarget("vector3_dof_focus_a", 1, 1, false, GpuFormat.R32_FLOAT);
-            state.previous = new TextureTarget("vector3_dof_focus_b", 1, 1, false, GpuFormat.R32_FLOAT);
+            state.current = Gpu.target("vector3_dof_focus_a", 1, 1, false, GpuFormat.R32_FLOAT);
+            state.previous = Gpu.target("vector3_dof_focus_b", 1, 1, false, GpuFormat.R32_FLOAT);
         }
-        if (state.lastFrame == frame) return state.current.getColorTextureView();
+        if (state.lastFrame == frame) return Gpu.color(state.current);
         boolean exporting = Ports.clock().exporting();
         if (exporting != state.exporting) state.valid = false;
         long now = System.nanoTime();
@@ -192,17 +191,17 @@ public final class DepthOfFieldEffect {
         state.current = state.previous;
         state.previous = previous;
         write(autofocusSettings, blend, 0, 0, 0, 0, 0, 0, 0);
-        try (RenderPass pass = begin("autofocus", state.current.getColorTextureView(), autofocusPipeline)) {
-            pass.bindTexture("DistanceSampler", distance.getColorTextureView(), ScreenPass.nearest());
-            pass.bindTexture("PrevSampler", previous.getColorTextureView(), ScreenPass.nearest());
+        try (RenderPass pass = begin("autofocus", Gpu.color(state.current), autofocusPipeline)) {
+            pass.bindTexture("DistanceSampler", Gpu.color(distance), ScreenPass.nearest());
+            pass.bindTexture("PrevSampler", Gpu.color(previous), ScreenPass.nearest());
             pass.setUniform("AutofocusSettings", autofocusSettings);
             pass.draw(3, 1, 0, 0);
         }
-        return state.current.getColorTextureView();
+        return Gpu.color(state.current);
     }
 
     private static void dilate(GpuTextureView source, RenderTarget target, GpuBuffer direction) {
-        try (RenderPass pass = begin("dilate", target.getColorTextureView(), dilatePipeline)) {
+        try (RenderPass pass = begin("dilate", Gpu.color(target), dilatePipeline)) {
             pass.bindTexture("InSampler", source, ScreenPass.nearest());
             pass.setUniform("DOFSettings", settings);
             pass.setUniform("DOFDirection", direction);
@@ -211,10 +210,9 @@ public final class DepthOfFieldEffect {
     }
 
     private static RenderPass begin(String name, GpuTextureView target, RenderPipeline pipeline) {
-        RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+        RenderPass pass = Gpu.device().createCommandEncoder().createRenderPass(
                 () -> "vector3_dof_" + name, target, Optional.empty());
         pass.setPipeline(pipeline);
-        RenderSystem.bindDefaultUniforms(pass);
         return pass;
     }
 
@@ -222,7 +220,7 @@ public final class DepthOfFieldEffect {
                               float e, float f, float g, float h) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var data = Std140Builder.onStack(stack, 32).putVec4(a, b, c, d).putVec4(e, f, g, h).get();
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(buffer.slice(), data);
+            Gpu.device().createCommandEncoder().writeToBuffer(buffer.slice(), data);
         }
     }
 
@@ -245,29 +243,25 @@ public final class DepthOfFieldEffect {
         }
         int halfWidth = Math.max(1, main.width >> 1), halfHeight = Math.max(1, main.height >> 1);
         if (distance == null) {
-            distance = new TextureTarget("vector3_dof_distance", main.width, main.height, false, GpuFormat.R32_FLOAT);
-            dilateH = new TextureTarget("vector3_dof_dilate_h", halfWidth, halfHeight, false, GpuFormat.R16_FLOAT);
-            dilateV = new TextureTarget("vector3_dof_dilate_v", halfWidth, halfHeight, false, GpuFormat.R16_FLOAT);
+            distance = Gpu.target("vector3_dof_distance", main.width, main.height, false, GpuFormat.R32_FLOAT);
+            dilateH = Gpu.target("vector3_dof_dilate_h", halfWidth, halfHeight, false, GpuFormat.R16_FLOAT);
+            dilateV = Gpu.target("vector3_dof_dilate_v", halfWidth, halfHeight, false, GpuFormat.R16_FLOAT);
         } else if (distance.width != main.width || distance.height != main.height) {
-            distance.resize(main.width, main.height);
-            dilateH.resize(halfWidth, halfHeight);
-            dilateV.resize(halfWidth, halfHeight);
+            distance.resize(main.width, main.height, false);
+            dilateH.resize(halfWidth, halfHeight, false);
+            dilateV.resize(halfWidth, halfHeight, false);
         }
         if (mips == null || mips.getWidth(0) != main.width || mips.getHeight(0) != main.height) createMips(main);
     }
 
     private static void createMips(RenderTarget main) {
-        for (GpuTextureView level : levels) level.close();
-        if (mipsView != null) mipsView.close();
         if (mips != null) mips.close();
         int count = Math.max(2, Math.min(MAX_LEVELS,
                 32 - Integer.numberOfLeadingZeros(Math.max(1, Math.min(main.width, main.height)))));
-        mips = RenderSystem.getDevice().createTexture(() -> "vector3_dof_mips",
-                GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_RENDER_ATTACHMENT, MIP_FORMAT,
-                main.width, main.height, 1, count);
-        mipsView = RenderSystem.getDevice().createTextureView(mips);
+        mips = Gpu.mipTexture(main.width, main.height, count, MIP_FORMAT);
+        mipsView = mips.view();
         levels = new GpuTextureView[count];
-        for (int i = 0; i < count; i++) levels[i] = RenderSystem.getDevice().createTextureView(mips, i, 1);
+        for (int i = 0; i < count; i++) levels[i] = mips.view(i);
     }
 
     private static RenderPipeline pipeline(String name, GpuFormat format, String... uniforms) {
@@ -276,7 +270,7 @@ public final class DepthOfFieldEffect {
             layout = uniform.endsWith("Sampler") ? layout.withSampler(uniform)
                     : layout.withUniform(uniform, UniformType.UNIFORM_BUFFER);
         // The mip chain keeps its CoC in alpha, and ScreenPass pipelines only write RGB.
-        return RenderPipelines.register(RenderPipeline.builder()
+        return RenderPipeline.register(RenderPipeline.builder()
                 .withLocation(Mod.id("pipeline/" + name))
                 .withVertexShader("core/screenquad")
                 .withFragmentShader(Mod.id("post/" + name))
@@ -287,7 +281,7 @@ public final class DepthOfFieldEffect {
     }
 
     private static GpuBuffer buffer(String name, int size) {
-        return RenderSystem.getDevice().createBuffer(() -> "vector3_dof_" + name,
+        return Gpu.device().createBuffer(() -> "vector3_dof_" + name,
                 GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, size);
     }
 }

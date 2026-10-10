@@ -1,6 +1,5 @@
 package ml.mypals.vectorthree.mc.compat;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import net.fabricmc.loader.api.FabricLoader;
 
 /**
@@ -9,8 +8,6 @@ import net.fabricmc.loader.api.FabricLoader;
  */
 public final class IrisCompat {
     public static final boolean LOADED = FabricLoader.getInstance().isModLoaded("iris");
-
-    public enum Program { ENTITIES_TRANSLUCENT, PARTICLES_TRANSLUCENT, LINES }
 
     private IrisCompat() {}
 
@@ -25,10 +22,6 @@ public final class IrisCompat {
 
     public static boolean isPackInUse() {
         return LOADED && IrisHooks.isPackInUse();
-    }
-
-    public static void assignPipeline(RenderPipeline pipeline, Program program) {
-        if (LOADED) IrisHooks.assignPipeline(pipeline, program);
     }
 
     public static boolean bypass() {

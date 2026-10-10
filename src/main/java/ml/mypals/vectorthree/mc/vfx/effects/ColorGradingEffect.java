@@ -1,16 +1,17 @@
 package ml.mypals.vectorthree.mc.vfx.effects;
 
+import ml.mypals.vectorthree.mc.gpu.Gpu;
 import ml.mypals.vectorthree.core.fade.effects.ColorGradingSettings;
 
-import com.mojang.blaze3d.buffers.Std140Builder;
+import ml.mypals.vectorthree.mc.gpu.Std140Builder;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.pipeline.BindGroupLayout;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.shaders.UniformType;
+import ml.mypals.vectorthree.mc.gpu.GpuFormat;
+import ml.mypals.vectorthree.mc.gpu.GpuBuffer;
+import ml.mypals.vectorthree.mc.gpu.RenderPass;
+import ml.mypals.vectorthree.mc.gpu.BindGroupLayout;
+import ml.mypals.vectorthree.mc.gpu.RenderPipeline;
+import ml.mypals.vectorthree.mc.gpu.UniformType;
 import org.lwjgl.system.MemoryStack;
 
 import java.nio.ByteBuffer;
@@ -37,14 +38,13 @@ public final class ColorGradingEffect {
             putRgb(builder, value.gamma());
             putRgb(builder, value.gain());
             ByteBuffer data = builder.get();
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(parameters.slice(), data);
+            Gpu.device().createCommandEncoder().writeToBuffer(parameters.slice(), data);
         }
         RenderTarget target = ScreenPass.scratch(main);
-        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "vector3_color_grading", target.getColorTextureView(), Optional.empty())) {
+        try (RenderPass pass = Gpu.device().createCommandEncoder().createRenderPass(
+                () -> "vector3_color_grading", Gpu.color(target), Optional.empty())) {
             pass.setPipeline(pipeline);
-            RenderSystem.bindDefaultUniforms(pass);
-            pass.bindTexture("InSampler", main.getColorTextureView(), ScreenPass.linear());
+            pass.bindTexture("InSampler", Gpu.color(main), ScreenPass.linear());
             pass.setUniform("ColorGradingSettings", parameters);
             pass.draw(3, 1, 0, 0);
         }
@@ -63,7 +63,7 @@ public final class ColorGradingEffect {
                 .withSampler("InSampler")
                 .withUniform("ColorGradingSettings", UniformType.UNIFORM_BUFFER).build(),
                 GpuFormat.RGBA8_UNORM, null);
-        parameters = RenderSystem.getDevice().createBuffer(() -> "vector3_color_grading_settings",
+        parameters = Gpu.device().createBuffer(() -> "vector3_color_grading_settings",
                 GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, 128);
     }
 }

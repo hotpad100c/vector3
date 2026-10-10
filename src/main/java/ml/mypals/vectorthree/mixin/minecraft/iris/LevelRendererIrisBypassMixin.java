@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(value = LevelRenderer.class, priority = 2000)
 public class LevelRendererIrisBypassMixin {
-    @Inject(method = "render", at = @At("RETURN"))
+    @Inject(method = "renderLevel", at = @At("RETURN"))
     private void vector3$blitBypassTarget(CallbackInfo ci) {
         IrisBypassTarget.blitToMain();
         TextGlow.composite();

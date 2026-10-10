@@ -131,7 +131,7 @@ public final class CameraPreview {
         Pose saved = Pose.of(player);
         shot = PreviewPass.render(() -> {
             Vector3d at = capture.position;
-            player.snapTo(at.x, at.y, at.z, capture.yaw, capture.pitch);
+            player.moveTo(at.x, at.y, at.z, capture.yaw, capture.pitch);
             player.setOldPosAndRot();
             player.yHeadRot = player.yHeadRotO = capture.yaw;
             if (!Float.isNaN(capture.fov)) visuals.setFov(capture.fov);
@@ -169,7 +169,7 @@ public final class CameraPreview {
                 float aspect = PreviewPass.aspect();
                 float w = Math.min(width, height * aspect), h = w / aspect;
                 ImGui.setCursorPos(ImGui.getCursorPosX() + (width - w) / 2, ImGui.getCursorPosY() + (height - h) / 2);
-                ImGui.image(ReplayUI.imguiRenderer.getTextureId(view), w, h, 0, 1, 1, 0);
+                ImGui.image(view.id(), w, h, 0, 1, 1, 0);
             } else {
                 ImGui.textDisabled(I18n.get("vector3.camera_preview.waiting"));
             }

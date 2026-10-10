@@ -1,29 +1,25 @@
 package ml.mypals.vectorthree.mc.render;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.textures.GpuTextureView;
+import ml.mypals.vectorthree.mc.gpu.Gpu;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL30;
 
-import java.util.Objects;
-
-/** What 26.2's {@link RenderTarget} lacks next to its {@code copyDepthFrom}. */
 public final class RenderTargets {
     private RenderTargets() {}
 
     /** Copies {@code source}'s color into {@code destination}, which must be at least as large. */
     public static void copyColor(RenderTarget source, RenderTarget destination) {
         RenderSystem.assertOnRenderThread();
-        GpuTexture from = Objects.requireNonNull(source.getColorTexture(), "source has no color texture");
-        GpuTexture to = Objects.requireNonNull(destination.getColorTexture(), "destination has no color texture");
-        RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(from, to, 0, 0, 0, 0, 0,
-                destination.width, destination.height);
+        Gpu.device().createCommandEncoder().copyColor(Gpu.color(source), Gpu.color(destination),
+                Math.min(source.width, destination.width), Math.min(source.height, destination.height));
     }
 
     /**
-     * Runs {@code draw} with render-type draws sent to {@code target} instead of their own output target, through
-     * {@link RenderSystem#outputColorTextureOverride} (how 26.2 picks the pass attachments for those draws).
+     * Runs {@code draw} with whatever it draws going to {@code target} instead of the framebuffer bound now.
      * A null {@code target} runs {@code draw} unchanged.
      */
     public static void drawInto(@Nullable RenderTarget target, Runnable draw) {
@@ -31,14 +27,15 @@ public final class RenderTargets {
             draw.run();
             return;
         }
-        GpuTextureView color = RenderSystem.outputColorTextureOverride, depth = RenderSystem.outputDepthTextureOverride;
-        RenderSystem.outputColorTextureOverride = target.getColorTextureView();
-        RenderSystem.outputDepthTextureOverride = target.useDepth ? target.getDepthTextureView() : null;
+        int framebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        int[] viewport = new int[4];
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
+        target.bindWrite(true);
         try {
             draw.run();
         } finally {
-            RenderSystem.outputColorTextureOverride = color;
-            RenderSystem.outputDepthTextureOverride = depth;
+            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
+            GlStateManager._viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
         }
     }
 }

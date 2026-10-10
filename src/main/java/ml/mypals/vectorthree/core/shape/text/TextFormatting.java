@@ -6,9 +6,8 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.TagParser;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
-import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.StringDecomposer;
 
@@ -31,7 +30,7 @@ public final class TextFormatting {
     }
 
     public static FormattedCharSequence formatLine(String text, String font) {
-        FontDescription selectedFont = font(font);
+        ResourceLocation selectedFont = font(font);
         String trimmed = text.trim();
         if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
             try {
@@ -41,7 +40,7 @@ public final class TextFormatting {
             } catch (RuntimeException ignored) {
                 try {
                     return ComponentSerialization.CODEC.parse(NbtOps.INSTANCE,
-                                    TagParser.create(NbtOps.INSTANCE).parseFully(text))
+                                    TagParser.parseTag(text))
                             .result().map(component -> styled(component, selectedFont))
                             .orElseGet(() -> legacy(text, selectedFont));
                 } catch (Exception ignoredSnbt) {
@@ -52,16 +51,16 @@ public final class TextFormatting {
         return legacy(text, selectedFont);
     }
 
-    private static FormattedCharSequence styled(Component component, FontDescription font) {
+    private static FormattedCharSequence styled(Component component, ResourceLocation font) {
         return component.copy().withStyle(style -> style.withFont(font)).getVisualOrderText();
     }
 
-    private static FormattedCharSequence legacy(String text, FontDescription font) {
+    private static FormattedCharSequence legacy(String text, ResourceLocation font) {
         return sink -> StringDecomposer.iterateFormatted(text, Style.EMPTY.withFont(font), sink);
     }
 
-    private static FontDescription font(String value) {
-        Identifier id = Identifier.tryParse(value);
-        return id == null ? FontDescription.DEFAULT : new FontDescription.Resource(id);
+    private static ResourceLocation font(String value) {
+        ResourceLocation id = ResourceLocation.tryParse(value);
+        return id == null ? Style.DEFAULT_FONT : id;
     }
 }

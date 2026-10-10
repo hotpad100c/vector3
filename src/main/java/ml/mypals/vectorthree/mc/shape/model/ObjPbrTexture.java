@@ -16,7 +16,7 @@ public final class ObjPbrTexture extends DynamicTexture {
     private final @Nullable ObjModel.TextureRef specular;
 
     ObjPbrTexture(NativeImage image, @Nullable ObjModel.TextureRef normal, @Nullable ObjModel.TextureRef specular) {
-        super(() -> "Vector3 OBJ texture", image);
+        super(image);
         this.normal = normal;
         this.specular = specular;
     }
@@ -32,7 +32,7 @@ public final class ObjPbrTexture extends DynamicTexture {
     private static @Nullable AbstractTexture load(@Nullable ObjModel.TextureRef ref) {
         if (ref == null) return null;
         try {
-            return new DynamicTexture(() -> "Vector3 OBJ PBR texture", ref.read());
+            return new DynamicTexture(ref.read());
         } catch (Exception exception) {
             Mod.LOGGER.warn("Could not load OBJ PBR texture {}", ref, exception);
             return null;

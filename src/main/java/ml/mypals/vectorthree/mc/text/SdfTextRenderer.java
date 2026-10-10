@@ -4,12 +4,9 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import ml.mypals.ryansrenderingkit.builders.vertexBuilders.VertexBuilder;
 import ml.mypals.ryansrenderingkit.shape.minecraftBuiltIn.TextShape;
-import ml.mypals.ryansrenderingkit.utils.Helpers;
-import ml.mypals.vectorthree.mc.render.IrisBypassTarget;
+import ml.mypals.vectorthree.mc.render.ShapeDraws;
 import ml.mypals.vectorthree.mc.render.TextGlow;
 import ml.mypals.vectorthree.mc.shape.text.FontTextShape;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.util.FormattedCharSequence;
@@ -80,24 +77,17 @@ public final class SdfTextRenderer {
         if (quads.isEmpty()) return bounds;
         font.flush();
 
-        Minecraft minecraft = Minecraft.getInstance();
-        PoseStack poseStack = new PoseStack();
-        poseStack.mulPose(builder.getPositionMatrix());
-        SubmitNodeStorage submits = new SubmitNodeStorage();
         quads.stream().mapToInt(Quad::page).distinct().forEach(page ->
-                submits.submitCustomGeometry(poseStack, SdfTextRenderTypes.get(font.pageTexture(page), shape.seeThrough),
+                ShapeDraws.submitCustomGeometry(builder.getPositionMatrix(), SdfTextRenderTypes.get(font.pageTexture(page), shape.seeThrough),
                         (pose, consumer) -> {
                             for (Quad quad : quads) if (quad.page() == page) emit(pose, consumer, quad);
                         }));
-        IrisBypassTarget.renderFeatures(() -> Helpers.renderFeatures(minecraft, submits));
         if (!glowQuads.isEmpty()) {
-            SubmitNodeStorage glowSubmits = new SubmitNodeStorage();
-            glowQuads.stream().mapToInt(Quad::page).distinct().forEach(page ->
-                    glowSubmits.submitCustomGeometry(poseStack, SdfTextRenderTypes.getGlow(font.pageTexture(page), shape.seeThrough),
+            TextGlow.render(glow.spread(), () -> glowQuads.stream().mapToInt(Quad::page).distinct().forEach(page ->
+                    ShapeDraws.submitCustomGeometry(builder.getPositionMatrix(), SdfTextRenderTypes.getGlow(font.pageTexture(page), shape.seeThrough),
                             (pose, consumer) -> {
                                 for (Quad quad : glowQuads) if (quad.page() == page) emit(pose, consumer, quad);
-                            }));
-            TextGlow.render(glow.spread(), () -> Helpers.renderFeatures(minecraft, glowSubmits));
+                            })));
         }
         return bounds;
     }

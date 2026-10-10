@@ -14,8 +14,6 @@ import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
-import ml.mypals.vectorthree.mixin.flashback.KeybindAccessor;
-import ml.mypals.vectorthree.mixin.flashback.KeybindsAccessor;
 import java.util.Locale;
 
 /** Help window: vector3's shortcuts and Flashback's tips, one tab each. ? opens the shortcuts. */
@@ -97,16 +95,9 @@ public final class HelpWindow {
         ImGui.endChild();
     }
 
-    // Flashback's own keybinds as currently bound; unbound ones aren't in keybindsForKey.
+    // Flashback for 1.21.1 has no configurable keybinds to list.
     private static List<String[]> flashbackRows(String query) {
-        Set<Object> keybinds = Collections.newSetFromMap(new IdentityHashMap<>());
-        KeybindsAccessor.vector3$keybindsForKey().values().forEach(keybinds::addAll);
-        return keybinds.stream()
-                .map(keybind -> (KeybindAccessor) keybind)
-                .map(keybind -> new String[]{keybind.vector3$keys(), I18n.get("flashback.keybinds." + keybind.vector3$description())})
-                .filter(row -> matches(query, row[0], row[1]))
-                .sorted(Comparator.comparing(row -> row[1]))
-                .toList();
+        return List.of();
     }
 
     // Flashback's tip-of-the-day lines, flashback.tip1 upward, in the current language.

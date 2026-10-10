@@ -74,7 +74,7 @@ public final class ShapeEntities {
     public static @Nullable Entity resolve(@Nullable UUID uuid) {
         if (uuid == null) return null;
         Minecraft minecraft = Minecraft.getInstance();
-        Entity entity = minecraft.level == null ? null : minecraft.level.getEntity(uuid);
+        Entity entity = minecraft.level == null ? null : ml.mypals.vectorthree.mc.Levels.entity(minecraft.level, uuid);
         if (entity != null) return entity;
         String shapeId = shapeOf(uuid);
         if (shapeId == null) return null;

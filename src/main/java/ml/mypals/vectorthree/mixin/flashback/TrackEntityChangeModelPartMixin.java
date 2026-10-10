@@ -49,9 +49,9 @@ public class TrackEntityChangeModelPartMixin implements ModelPartHolder {
         Minecraft minecraft = handler.getMinecraft();
         if (minecraft == null || minecraft.level == null) return;
         KeyframeChangeTrackEntity self = (KeyframeChangeTrackEntity) (Object) this;
-        Entity entity = minecraft.level.getEntity(self.target());
+        Entity entity = ml.mypals.vectorthree.mc.Levels.entity(minecraft.level, self.target());
         if (entity == null) return;
-        float partialTick = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        float partialTick = minecraft.getTimer().getGameTimeDeltaPartialTick(false);
         Matrix4f part = EntityParts.transform(entity, vector3$modelPart, partialTick);
         if (part == null) return;
 
@@ -76,7 +76,7 @@ public class TrackEntityChangeModelPartMixin implements ModelPartHolder {
     // 1.0, so the camera shook against a still entity. Same partial tick as the world render.
     @ModifyVariable(method = "apply", at = @At("STORE"), ordinal = 0)
     private float vector3$worldPartialTick(float partialTick) {
-        return Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        return Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
     }
 
     // The anchor Flashback computes from the body part (eyes / middle / feet) becomes the model part's pivot; the

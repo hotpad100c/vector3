@@ -1,41 +1,49 @@
 package ml.mypals.vectorthree.mc.light;
 
-import ml.mypals.vectorthree.mc.render.PreparedDraws;
-import ml.mypals.vectorthree.mc.render.Pipelines;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.QuadInstance;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.buffers.GpuBufferSlice;
-import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.pipeline.ColorTargetState;
-import com.mojang.blaze3d.PrimitiveTopology;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import ml.mypals.vectorthree.core.Mod;
 import ml.mypals.vectorthree.core.light.Light;
+import ml.mypals.vectorthree.mc.gpu.BindGroupLayout;
+import ml.mypals.vectorthree.mc.gpu.ColorTargetState;
+import ml.mypals.vectorthree.mc.gpu.DepthStencilState;
+import ml.mypals.vectorthree.mc.gpu.FilterMode;
+import ml.mypals.vectorthree.mc.gpu.Gpu;
+import ml.mypals.vectorthree.mc.gpu.GpuBuffer;
+import ml.mypals.vectorthree.mc.gpu.GpuFormat;
+import ml.mypals.vectorthree.mc.gpu.GpuSampler;
+import ml.mypals.vectorthree.mc.gpu.IndexType;
+import ml.mypals.vectorthree.mc.gpu.PrimitiveTopology;
+import ml.mypals.vectorthree.mc.gpu.RenderPass;
+import ml.mypals.vectorthree.mc.gpu.RenderPipeline;
+import ml.mypals.vectorthree.mc.render.DrawType;
+import ml.mypals.vectorthree.mc.render.ShapeDraws;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.color.block.BlockColors;
-import net.minecraft.client.color.block.BlockTintSource;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.block.BlockQuadOutput;
-import net.minecraft.client.renderer.block.ModelBlockRenderer;
-import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
-import net.minecraft.client.renderer.rendertype.PreparedRenderType;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
-import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.ItemBlockRenderTypes;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
-import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
-import org.joml.Vector3f;
-import org.joml.Vector4f;
+import org.lwjgl.system.MemoryUtil;
 
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -51,7 +59,7 @@ final class BlockAlbedoCapture {
     private static final int MAX_CELLS = 32768;
     private static final int MAX_LIGHTS = 4;
     private static final Map<Key, Cache> CACHES = new LinkedHashMap<>();
-    private static RenderType solidType, cutoutType;
+    private static RenderPipeline solidPipeline, cutoutPipeline;
     private static ClientLevel world;
     private static int frame;
 
@@ -69,7 +77,7 @@ final class BlockAlbedoCapture {
             world = level;
         }
         frame++;
-        Vec3 eye = minecraft.gameRenderer.mainCamera().position();
+        Vec3 eye = minecraft.gameRenderer.getMainCamera().getPosition();
         List<Light> lights = new ArrayList<>(LightRenderer.activeLights());
         lights.sort(Comparator.comparingDouble(light -> light.position().distanceToSqr(eye)));
         Set<Key> wanted = new HashSet<>();
@@ -94,9 +102,9 @@ final class BlockAlbedoCapture {
         return CACHES.values().stream().anyMatch(Cache::hasGeometry);
     }
 
-    static void draw(RenderPass pass) {
-        Vec3 eye = Minecraft.getInstance().gameRenderer.mainCamera().position();
-        for (Cache cache : CACHES.values()) cache.draw(pass, eye);
+    static void draw(RenderPass pass, Matrix4f view) {
+        Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        for (Cache cache : CACHES.values()) cache.draw(pass, view, eye);
     }
 
     static void invalidate(BlockPos pos) {
@@ -147,20 +155,21 @@ final class BlockAlbedoCapture {
         return new Key(level, x - hx, y - hy, z - hz, x + hx, y + hy, z + hz);
     }
 
-    private static RenderType type(boolean cutout) {
-        if (cutout ? cutoutType != null : solidType != null) return cutout ? cutoutType : solidType;
-        RenderPipeline base = cutout ? RenderPipelines.CUTOUT_BLOCK : RenderPipelines.SOLID_BLOCK;
-        RenderPipeline.Snippet snippet = Pipelines.snippetOf(base);
-        RenderPipeline pipeline = RenderPipelines.register(RenderPipeline.builder(snippet)
+    private static RenderPipeline pipeline(boolean cutout) {
+        if (cutout ? cutoutPipeline != null : solidPipeline != null) return cutout ? cutoutPipeline : solidPipeline;
+        RenderPipeline result = RenderPipeline.register(RenderPipeline.builder()
                 .withLocation(Mod.id(cutout ? "pipeline/block_albedo_cutout" : "pipeline/block_albedo_solid"))
-                .withVertexShader(Mod.id("core/block_albedo"))
-                .withFragmentShader(Mod.id("core/block_albedo"))
+                .withVertexShader("core/block_albedo")
+                .withFragmentShader("core/block_albedo")
+                .withBindGroupLayout(BindGroupLayout.builder().withSampler("Sampler0").build())
+                .withVertexFormat(DefaultVertexFormat.BLOCK)
+                .withPrimitiveTopology(PrimitiveTopology.QUADS)
+                .withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_ALL))
+                .withDepthStencilState(DepthStencilState.DEFAULT)
+                .withCull(true)
                 .build());
-        RenderType result = RenderType.create(cutout ? "vector3_block_albedo_cutout" : "vector3_block_albedo_solid",
-                RenderSetup.builder(pipeline).withTexture("Sampler0", TextureAtlas.LOCATION_BLOCKS)
-                        .useLightmap().createRenderSetup());
-        if (cutout) cutoutType = result;
-        else solidType = result;
+        if (cutout) cutoutPipeline = result;
+        else solidPipeline = result;
         return result;
     }
 
@@ -177,83 +186,71 @@ final class BlockAlbedoCapture {
         boolean hasGeometry() { return !solid.empty() || !cutout.empty(); }
 
         void build() {
-            BufferBuilder solidBuilder = new BufferBuilder(new ByteBufferBuilder(2048),
-                    type(false).primitiveTopology(), type(false).format());
-            BufferBuilder cutoutBuilder = new BufferBuilder(new ByteBufferBuilder(2048),
-                    type(true).primitiveTopology(), type(true).format());
-            BlockColors colors = Minecraft.getInstance().getBlockColors();
-            ModelBlockRenderer renderer = new ModelBlockRenderer(false, true, colors);
-            Output output = new Output(solidBuilder, cutoutBuilder, colors, key.level);
-            BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-            for (int x = key.minX; x <= key.maxX; x++) {
-                for (int z = key.minZ; z <= key.maxZ; z++) {
-                    if (!key.level.hasChunk(x >> 4, z >> 4)) continue;
-                    for (int y = key.minY; y <= key.maxY; y++) {
-                        pos.set(x, y, z);
-                        BlockState state = key.level.getBlockState(pos);
-                        if (state.isAir()) continue;
-                        output.block(state, pos);
-                        var model = Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state);
-                        renderer.tesselateBlock(output, x - key.minX, y - key.minY, z - key.minZ,
-                                key.level, pos, state, model, pos.asLong());
+            ByteBufferBuilder solidBytes = new ByteBufferBuilder(2048), cutoutBytes = new ByteBufferBuilder(2048);
+            BufferBuilder solidBuilder = new BufferBuilder(solidBytes, VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
+            BufferBuilder cutoutBuilder = new BufferBuilder(cutoutBytes, VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
+            try {
+                BlockColors colors = Minecraft.getInstance().getBlockColors();
+                BlockRenderDispatcher dispatcher = Minecraft.getInstance().getBlockRenderer();
+                RandomSource random = RandomSource.create();
+                BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+                BlockPos.MutableBlockPos neighbour = new BlockPos.MutableBlockPos();
+                PoseStack poseStack = new PoseStack();
+                for (int x = key.minX; x <= key.maxX; x++) {
+                    for (int z = key.minZ; z <= key.maxZ; z++) {
+                        if (!key.level.hasChunk(x >> 4, z >> 4)) continue;
+                        for (int y = key.minY; y <= key.maxY; y++) {
+                            pos.set(x, y, z);
+                            BlockState state = key.level.getBlockState(pos);
+                            if (state.isAir() || state.getRenderShape() != RenderShape.MODEL) continue;
+                            RenderType layer = ItemBlockRenderTypes.getChunkRenderType(state);
+                            if (layer == RenderType.translucent()) continue;
+                            BufferBuilder out = layer == RenderType.solid() ? solidBuilder : cutoutBuilder;
+                            BakedModel model = dispatcher.getBlockModel(state);
+                            poseStack.pushPose();
+                            poseStack.translate(x - key.minX, y - key.minY, z - key.minZ);
+                            for (Direction direction : Direction.values()) {
+                                neighbour.setWithOffset(pos, direction);
+                                if (!Block.shouldRenderFace(state, key.level, pos, direction, neighbour)) continue;
+                                random.setSeed(state.getSeed(pos));
+                                emit(out, poseStack.last(), model.getQuads(state, direction, random), colors, state, pos);
+                            }
+                            random.setSeed(state.getSeed(pos));
+                            emit(out, poseStack.last(), model.getQuads(state, null, random), colors, state, pos);
+                            poseStack.popPose();
+                        }
                     }
                 }
+                solid.upload(solidBuilder.build());
+                cutout.upload(cutoutBuilder.build());
+            } finally {
+                solidBytes.close();
+                cutoutBytes.close();
             }
-            solid.upload(solidBuilder.build());
-            cutout.upload(cutoutBuilder.build());
         }
 
-        void draw(RenderPass pass, Vec3 eye) {
+        private void emit(BufferBuilder out, PoseStack.Pose pose, List<BakedQuad> quads, BlockColors colors, BlockState state,
+                          BlockPos pos) {
+            for (BakedQuad quad : quads) {
+                int tint = quad.isTinted() ? colors.getColor(state, key.level, pos, quad.getTintIndex()) : -1;
+                out.putBulkData(pose, quad, (tint >> 16 & 255) / 255f, (tint >> 8 & 255) / 255f, (tint & 255) / 255f, 1f,
+                        0xF000F0, OverlayTexture.NO_OVERLAY);
+            }
+        }
+
+        void draw(RenderPass pass, Matrix4f view, Vec3 eye) {
             if (!hasGeometry()) return;
-            Matrix4f transform = new Matrix4f(RenderSystem.getModelViewMatrixCopy())
-                    .translate((float) (key.minX - eye.x), (float) (key.minY - eye.y), (float) (key.minZ - eye.z));
-            GpuBufferSlice dynamic = RenderSystem.getDynamicUniforms().writeTransform(
-                    transform, new Vector4f(1), new Vector3f(), new Matrix4f());
-            solid.draw(pass, type(false), dynamic);
-            cutout.draw(pass, type(true), dynamic);
+            float dx = (float) (key.minX - eye.x), dy = (float) (key.minY - eye.y), dz = (float) (key.minZ - eye.z);
+            solid.draw(pass, pipeline(false), view, dx, dy, dz);
+            cutout.draw(pass, pipeline(true), view, dx, dy, dz);
         }
 
         void close() { solid.close(); cutout.close(); }
     }
 
-    private static final class Output implements BlockQuadOutput {
-        private final BufferBuilder solid, cutout;
-        private final BlockColors colors;
-        private final ClientLevel level;
-        private BlockState state;
-        private BlockPos pos;
-
-        Output(BufferBuilder solid, BufferBuilder cutout, BlockColors colors, ClientLevel level) {
-            this.solid = solid;
-            this.cutout = cutout;
-            this.colors = colors;
-            this.level = level;
-        }
-
-        void block(BlockState state, BlockPos pos) {
-            this.state = state;
-            this.pos = pos;
-        }
-
-        @Override public void put(float x, float y, float z, BakedQuad quad, QuadInstance instance) {
-            ChunkSectionLayer layer = quad.materialInfo().layer();
-            if (layer == ChunkSectionLayer.TRANSLUCENT) return;
-            int tint = -1;
-            int index = quad.materialInfo().tintIndex();
-            if (index >= 0) {
-                List<BlockTintSource> sources = colors.getTintSources(state);
-                if (index < sources.size() && sources.get(index) != null)
-                    tint = sources.get(index).colorInWorld(state, level, pos);
-            }
-            instance.setColor(0xFF000000 | (tint & 0xFFFFFF));
-            (layer == ChunkSectionLayer.CUTOUT ? cutout : solid).putBlockBakedQuad(x, y, z, quad, instance);
-        }
-    }
-
     private static final class Mesh {
-        GpuBuffer vertices;
+        GpuBuffer vertices, indexBuffer;
         int indices;
-        PrimitiveTopology topology = PrimitiveTopology.TRIANGLES;
 
         boolean empty() { return vertices == null || indices == 0; }
 
@@ -262,23 +259,36 @@ final class BlockAlbedoCapture {
             if (data == null) return;
             try {
                 indices = data.drawState().indexCount();
-                topology = data.drawState().primitiveTopology();
-                vertices = RenderSystem.getDevice().createBuffer(() -> "vector3_block_albedo",
+                vertices = Gpu.device().createBuffer(() -> "vector3_block_albedo",
                         GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST, data.vertexBuffer());
+                ByteBuffer index = ShapeDraws.sequentialIndices(VertexFormat.Mode.QUADS, data.drawState().vertexCount(), indices);
+                try {
+                    indexBuffer = Gpu.device().createBuffer(() -> "vector3_block_albedo_index", GpuBuffer.USAGE_INDEX, index);
+                } finally {
+                    MemoryUtil.memFree(index);
+                }
             } finally {
                 data.close();
             }
         }
 
-        void draw(RenderPass pass, RenderType type, GpuBufferSlice dynamic) {
+        void draw(RenderPass pass, RenderPipeline pipeline, Matrix4f view, float dx, float dy, float dz) {
             if (empty()) return;
-            PreparedRenderType prepared = PreparedDraws.withTransform(type.prepare(), dynamic);
-            PreparedDraws.draw(pass, prepared, vertices, null, null, 0, 0, indices, topology);
+            pass.setPipeline(pipeline);
+            pass.setUniform("ModelViewMat", view);
+            pass.setUniform("ProjMat", RenderSystem.getProjectionMatrix());
+            pass.setUniform("ModelOffset", dx, dy, dz);
+            pass.bindTexture("Sampler0", DrawType.view(TextureAtlas.LOCATION_BLOCKS), GpuSampler.clamp(FilterMode.NEAREST));
+            pass.setVertexBuffer(0, vertices.slice());
+            pass.setIndexBuffer(indexBuffer, IndexType.INT);
+            pass.drawIndexed(indices, 1, 0, 0, 0);
         }
 
         void close() {
             if (vertices != null) vertices.close();
+            if (indexBuffer != null) indexBuffer.close();
             vertices = null;
+            indexBuffer = null;
             indices = 0;
         }
     }

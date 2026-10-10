@@ -1,10 +1,8 @@
 package ml.mypals.vectorthree.mc.compat;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import ml.mypals.vectorthree.mc.shape.model.ObjPbrTexture;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.api.v0.IrisApi;
-import net.irisshaders.iris.api.v0.IrisProgram;
 import net.irisshaders.iris.pbr.loader.PBRTextureLoaderRegistry;
 import net.irisshaders.iris.vertices.ImmediateState;
 
@@ -29,14 +27,6 @@ final class IrisHooks {
 
     static boolean isPackInUse() {
         return Iris.isPackInUseQuick();
-    }
-
-    static void assignPipeline(RenderPipeline pipeline, IrisCompat.Program program) {
-        IrisApi.getInstance().assignPipeline(pipeline, switch (program) {
-            case ENTITIES_TRANSLUCENT -> IrisProgram.ENTITIES_TRANSLUCENT;
-            case PARTICLES_TRANSLUCENT -> IrisProgram.PARTICLES_TRANSLUCENT;
-            case LINES -> IrisProgram.LINES;
-        });
     }
 
     static boolean bypass() { return ImmediateState.bypass; }

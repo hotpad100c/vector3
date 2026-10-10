@@ -55,7 +55,7 @@ public class TrackEntityModelPartMixin implements ModelPartHolder {
     private void vector3$modelPartCombo(Consumer<Consumer<Keyframe>> update, CallbackInfo ci) {
         UUID target = ((TrackEntityKeyframe) (Object) this).target;
         Minecraft minecraft = Minecraft.getInstance();
-        Entity entity = target == null || minecraft.level == null ? null : minecraft.level.getEntity(target);
+        Entity entity = target == null || minecraft.level == null ? null : ml.mypals.vectorthree.mc.Levels.entity(minecraft.level, target);
         String picked = ModelPartCombo.render(I18n.get("vector3.mount.model_part"), entity, vector3$modelPart);
         if (!Objects.equals(picked, vector3$modelPart)) {
             update.accept(keyframe -> ((ModelPartHolder) keyframe).vector3$setModelPart(picked));

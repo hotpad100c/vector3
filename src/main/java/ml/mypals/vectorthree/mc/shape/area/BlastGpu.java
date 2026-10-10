@@ -1,12 +1,14 @@
 package ml.mypals.vectorthree.mc.shape.area;
 
+import ml.mypals.vectorthree.mc.gpu.Gpu;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.buffers.GpuBuffer;
+import ml.mypals.vectorthree.mc.gpu.GpuBuffer;
 import ml.mypals.vectorthree.core.shape.blast.BlastMotion;
-import net.minecraft.client.renderer.rendertype.RenderType;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.system.MemoryUtil;
@@ -33,11 +35,10 @@ final class BlastGpu implements AutoCloseable {
         this.extended = extended;
         int count = order.length;
         for (int layer = 0; layer < LAYERS; layer++) {
-            RenderType type = layer == 0 ? AreaRenderType.getSolid() : layer == 1 ? AreaRenderType.getCutout() : AreaRenderType.get();
             int[] firstQuad = new int[count];
             int quads = 0;
             try (ByteBufferBuilder bytes = new ByteBufferBuilder(1 << 16)) {
-                BufferBuilder builder = new BufferBuilder(bytes, type.primitiveTopology(), type.format());
+                BufferBuilder builder = new BufferBuilder(bytes, VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
                 for (int position = 0; position < count; position++) {
                     BlastBaker.Piece piece = pieces.get(order[position]);
                     BlastBaker.Layer data = piece.layer(layer);
@@ -57,7 +58,7 @@ final class BlastGpu implements AutoCloseable {
                 try (MeshData mesh = builder.build()) {
                     if (mesh != null) {
                         String label = "vector3_blast/vertex_" + layer;
-                        vertices[layer] = RenderSystem.getDevice().createBuffer(() -> label, GpuBuffer.USAGE_VERTEX, mesh.vertexBuffer());
+                        vertices[layer] = Gpu.device().createBuffer(() -> label, GpuBuffer.USAGE_VERTEX, mesh.vertexBuffer());
                     }
                 }
             }
@@ -88,7 +89,7 @@ final class BlastGpu implements AutoCloseable {
                     if (written > 0) {
                         indexBytes.flip();
                         String label = "vector3_blast/index_" + level + "_" + layer;
-                        indices[level][layer] = RenderSystem.getDevice().createBuffer(() -> label, GpuBuffer.USAGE_INDEX, indexBytes);
+                        indices[level][layer] = Gpu.device().createBuffer(() -> label, GpuBuffer.USAGE_INDEX, indexBytes);
                     }
                 } finally {
                     MemoryUtil.memFree(indexBytes);
@@ -105,7 +106,7 @@ final class BlastGpu implements AutoCloseable {
                 for (int v = 0; v < vertices; v++) bytes.putInt(block);
             }
             bytes.flip();
-            return RenderSystem.getDevice().createBuffer(() -> "vector3_blast/block_of_" + layer,
+            return Gpu.device().createBuffer(() -> "vector3_blast/block_of_" + layer,
                     GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER, bytes);
         } finally {
             MemoryUtil.memFree(bytes);

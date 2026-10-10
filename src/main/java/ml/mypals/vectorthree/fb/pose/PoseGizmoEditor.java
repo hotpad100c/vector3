@@ -40,7 +40,7 @@ import java.util.function.Consumer;
  * entity each frame.
  */
 public final class PoseGizmoEditor {
-    private enum Axis { X, Y, Z }
+    private enum Axis { X, Y, Z}
 
     private record Ring(Axis axis, boolean move, ObjModelShape shape, Color color) {}
 
@@ -163,8 +163,8 @@ public final class PoseGizmoEditor {
         Vec3 direction = ReplayUI.getMouseLookVector();
         if (direction == null && dragging != null) direction = ShapeGizmoEditor.unboundedMouseLookVector();
         if (direction == null) return;
-        Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
-        RayModelIntersection.Ray ray = new RayModelIntersection.Ray(camera.position(), direction);
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        RayModelIntersection.Ray ray = new RayModelIntersection.Ray(camera.getPosition(), direction);
 
         if (dragging == null) {
             setHovered(ShapeGizmoEditor.mouseInViewport() ? pick(ray) : null);
@@ -204,7 +204,7 @@ public final class PoseGizmoEditor {
     private void addRing(Axis axis, boolean move, Color color) {
         ObjModelShape shape = new ObjModelShape(Shape.RenderingType.BATCH, transformer -> {},
                 move ? ShapeGizmoEditor.MOVE_MODEL : ShapeGizmoEditor.ROTATE_MODEL, Vec3.ZERO, color, true);
-        ShapeManagers.addShape(Mod.id("pose_gizmo/" + session + "/" + (move ? "arrow/" : "ring/") + axis), shape);
+        ShapeManagers.addShape(Mod.id("pose_gizmo/" + session + "/" + (move ? "arrow/" : "ring/") + axis.name().toLowerCase(java.util.Locale.ROOT)), shape);
         rings.add(new Ring(axis, move, shape, color));
     }
 

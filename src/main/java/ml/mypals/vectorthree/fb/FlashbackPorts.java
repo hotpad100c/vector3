@@ -20,7 +20,7 @@ import ml.mypals.vectorthree.core.shape.ShapeState;
 import ml.mypals.vectorthree.fb.shape.ShapeKeyframe;
 import ml.mypals.vectorthree.fb.shape.ShapeKeyframeType;
 import ml.mypals.vectorthree.fb.shape.ShapeReparent;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import ml.mypals.vectorthree.core.port.ViewPolicy;
 import ml.mypals.vectorthree.fb.camera.CameraPreview;
 import ml.mypals.vectorthree.fb.camera.shake.CameraShake;
@@ -127,7 +127,7 @@ public final class FlashbackPorts {
 
         public boolean screenSpace() { return Editors.GIZMO_EDITOR.isScreenSpace(); }
 
-        public boolean ownsScreenOverlay(Identifier id) { return Editors.GIZMO_EDITOR.ownsScreenOverlay(id); }
+        public boolean ownsScreenOverlay(ResourceLocation id) { return Editors.GIZMO_EDITOR.ownsScreenOverlay(id); }
 
         public @Nullable ShapeState stateAt(String shapeId, double tick) {
             return readScene(scene -> ShapeReparent.stateAt(scene, shapeId, (float) tick));

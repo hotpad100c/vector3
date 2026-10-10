@@ -20,7 +20,7 @@ import ml.mypals.vectorthree.fb.shape.GizmoMode;
 import ml.mypals.vectorthree.fb.shape.ShapeGizmoEditor;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
 import org.joml.Quaternionf;
@@ -158,8 +158,8 @@ public final class OrbitGizmoEditor {
         Vec3 direction = ReplayUI.getMouseLookVector();
         if (direction == null && dragging != null) direction = ShapeGizmoEditor.unboundedMouseLookVector();
         if (direction == null) return;
-        Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
-        RayModelIntersection.Ray ray = new RayModelIntersection.Ray(camera.position(), direction);
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        RayModelIntersection.Ray ray = new RayModelIntersection.Ray(camera.getPosition(), direction);
 
         if (dragging == null) {
             setHovered(ShapeGizmoEditor.mouseInViewport() ? pick(ray) : null);
@@ -212,7 +212,7 @@ public final class OrbitGizmoEditor {
         addHandle(kind, ShapeGizmoEditor.MOVE_MODEL, color);
     }
 
-    private void addHandle(Kind kind, net.minecraft.resources.Identifier model, Color color) {
+    private void addHandle(Kind kind, net.minecraft.resources.ResourceLocation model, Color color) {
         ObjModelShape shape = new ObjModelShape(Shape.RenderingType.BATCH, transformer -> {},
                 model, Vec3.ZERO, color, true);
         ShapeManagers.addShape(Mod.id("orbit_gizmo/" + session + "/handle/" + handles.size()), shape);
@@ -340,7 +340,7 @@ public final class OrbitGizmoEditor {
         switch (handle.kind()) {
             case CENTER_FREE -> {
                 dragOrigin = center;
-                dragAxis = new Vec3(camera.forwardVector());
+                dragAxis = new Vec3(camera.getLookVector());
                 dragPlaneStart = ShapeGizmoEditor.intersectPlane(ray, dragOrigin, dragAxis);
             }
             case CENTER_X, CENTER_Y, CENTER_Z -> {

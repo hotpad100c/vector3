@@ -19,12 +19,15 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.ByteArrayTag;
+import net.minecraft.nbt.IntArrayTag;
+import net.minecraft.nbt.LongArrayTag;
+import net.minecraft.nbt.NumericTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -209,7 +212,7 @@ final class References {
     private record EntityRef(Entity entity) implements Value.Obj {
         @Override
         public Value member(String name) {
-            float partial = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
+            float partial = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
             return switch (name) {
                 case "x" -> Value.of(entity.getPosition(partial).x);
                 case "y" -> Value.of(entity.getPosition(partial).y);
@@ -273,9 +276,7 @@ final class References {
         if (saved != null && saved.age() == entity.tickCount && saved.position().equals(entity.position())) return saved.tag();
         CompoundTag tag;
         try {
-            TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, entity.registryAccess());
-            entity.saveWithoutId(output);
-            tag = output.buildResult();
+            tag = entity.saveWithoutId(new CompoundTag());
         } catch (RuntimeException error) {
             throw new ExprError("the entity's data can't be read: " + error.getMessage());
         }
@@ -284,28 +285,20 @@ final class References {
     }
 
     private static Value nbt(Tag tag, String path) {
-        Optional<CompoundTag> compound = tag.asCompound();
-        if (compound.isPresent()) return new NbtRef(compound.get(), path);
-        Optional<ListTag> list = tag.asList();
-        if (list.isPresent()) {
-            ListTag items = list.get();
+        if (tag instanceof CompoundTag compound) return new NbtRef(compound, path);
+        if (tag instanceof ListTag items) {
             double[] numbers = new double[items.size()];
             for (int i = 0; i < items.size(); i++) {
-                Optional<Number> number = items.get(i).asNumber();
-                if (number.isEmpty()) return new NbtList(items, path);
-                numbers[i] = number.get().doubleValue();
+                if (!(items.get(i) instanceof NumericTag number)) return new NbtList(items, path);
+                numbers[i] = number.getAsDouble();
             }
             return new Value.Vec(numbers);
         }
-        Optional<int[]> ints = tag.asIntArray();
-        if (ints.isPresent()) return vector(ints.get().length, i -> ints.get()[i]);
-        Optional<long[]> longs = tag.asLongArray();
-        if (longs.isPresent()) return vector(longs.get().length, i -> longs.get()[i]);
-        Optional<byte[]> bytes = tag.asByteArray();
-        if (bytes.isPresent()) return vector(bytes.get().length, i -> bytes.get()[i]);
-        Optional<Number> number = tag.asNumber();
-        if (number.isPresent()) return Value.of(number.get().doubleValue());
-        return Value.text(tag.asString().orElse(tag.toString()));
+        if (tag instanceof IntArrayTag ints) return vector(ints.size(), i -> ints.getAsIntArray()[i]);
+        if (tag instanceof LongArrayTag longs) return vector(longs.size(), i -> longs.getAsLongArray()[i]);
+        if (tag instanceof ByteArrayTag bytes) return vector(bytes.size(), i -> bytes.getAsByteArray()[i]);
+        if (tag instanceof NumericTag number) return Value.of(number.getAsDouble());
+        return Value.text(tag instanceof StringTag text ? text.getAsString() : tag.toString());
     }
 
     private static Value vector(int length, java.util.function.IntToDoubleFunction value) {
@@ -319,14 +312,14 @@ final class References {
         public Value member(String name) {
             Tag child = tag.get(name);
             if (child == null) {
-                throw new ExprError(path + " has no " + name + " (it has: " + list(tag.keySet()) + ")");
+                throw new ExprError(path + " has no " + name + " (it has: " + list(tag.getAllKeys()) + ")");
             }
             return nbt(child, path + "." + name);
         }
 
         @Override
         public java.util.List<String> members() {
-            return java.util.List.copyOf(tag.keySet());
+            return java.util.List.copyOf(tag.getAllKeys());
         }
 
         @Override
@@ -368,16 +361,16 @@ final class References {
 
         @Override
         public Value member(String name) {
-            Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
-            Vec3 position = camera.position();
+            Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+            Vec3 position = camera.getPosition();
             return switch (name) {
                 case "x" -> Value.of(position.x);
                 case "y" -> Value.of(position.y);
                 case "z" -> Value.of(position.z);
                 case "position" -> vec(position);
-                case "yaw" -> Value.of(camera.yRot());
-                case "pitch" -> Value.of(camera.xRot());
-                case "fov" -> Value.of(camera.getFov());
+                case "yaw" -> Value.of(camera.getYRot());
+                case "pitch" -> Value.of(camera.getXRot());
+                case "fov" -> Value.of(ml.mypals.vectorthree.mc.camera.Cameras.fov(camera));
                 default -> throw new ExprError("the camera has no ." + name + " (it has: x, y, z, position, yaw, pitch, fov)");
             };
         }

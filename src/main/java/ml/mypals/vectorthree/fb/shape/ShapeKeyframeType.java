@@ -146,9 +146,9 @@ public final class ShapeKeyframeType extends CustomKeyframeType<ShapeState> {
     }
 
     private static ShapeState newState(String shapeType) {
-        Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
-        Vec3 cameraPosition = camera.position();
-        Vector3fc forward = camera.forwardVector();
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        Vec3 cameraPosition = camera.getPosition();
+        Vector3fc forward = camera.getLookVector();
         double x = cameraPosition.x + forward.x();
         double y = cameraPosition.y + forward.y();
         double z = cameraPosition.z + forward.z();

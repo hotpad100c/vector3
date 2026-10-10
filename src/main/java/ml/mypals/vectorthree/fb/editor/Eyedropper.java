@@ -17,7 +17,7 @@ import ml.mypals.vectorthree.core.shape.ShapeState;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.language.I18n;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec2;
@@ -38,7 +38,7 @@ public final class Eyedropper {
     private static final String OVERLAY = "##vector3_eyedropper";
     private static final int OVERLAY_FLAGS = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground
             | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoNav;
-    private static final Identifier BOX_ID = Mod.id("eyedropper_highlight");
+    private static final ResourceLocation BOX_ID = Mod.id("eyedropper_highlight");
     private static final Color BOX_COLOR = new Color(255, 210, 40, 255);
     private static final double BOX_INSET = 0.02;
 
@@ -100,7 +100,7 @@ public final class Eyedropper {
         if (mouse == null || mouse.x < 0 || mouse.x > 1 || mouse.y < 0 || mouse.y > 1) return null;
         Vec3 direction = ShapeGizmoEditor.unboundedMouseLookVector();
         if (direction == null) return null;
-        Vec3 eye = Minecraft.getInstance().gameRenderer.mainCamera().position();
+        Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         if (kind == Kind.SHAPE) return ShapeTrackRegistry.pickShape(new RayModelIntersection.Ray(eye, direction));
         ViewportPick.Hit hit = ViewportPick.pick(eye, direction);
         return hit == null ? null : hit.entity();
@@ -126,7 +126,7 @@ public final class Eyedropper {
     }
 
     private static AABB entityBounds(Entity entity) {
-        float partialTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
         return entity.getBoundingBox().move(entity.getPosition(partialTick).subtract(entity.position())).inflate(BOX_INSET);
     }
 

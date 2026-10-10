@@ -1,7 +1,8 @@
 package ml.mypals.vectorthree.mc.render;
 
+import ml.mypals.vectorthree.mc.gpu.Gpu;
 
-import com.mojang.blaze3d.ProjectionType;
+import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -11,9 +12,7 @@ import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
 import ml.mypals.vectorthree.core.port.Ports;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.Projection;
-import net.minecraft.client.renderer.ProjectionMatrixBuffer;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
@@ -33,8 +32,7 @@ public final class ScreenLayer {
 
     private static final ShapeHider WORLD_PASS = new ShapeHider();
     private static final ShapeHider SCREEN_PASS = new ShapeHider();
-    private static final Projection PROJECTION = new Projection();
-    private static ProjectionMatrixBuffer projectionBuffer;
+    private static final Matrix4f PROJECTION = new Matrix4f();
     private static boolean rendering;
     private static final Matrix4f basePose = new Matrix4f();
     private static final Matrix4f origin = new Matrix4f();
@@ -46,11 +44,11 @@ public final class ScreenLayer {
     }
 
     public static float width() {
-        RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         return HEIGHT * Math.max(1, main.width) / Math.max(1, main.height);
     }
 
-    public static boolean isScreenShape(Identifier id) {
+    public static boolean isScreenShape(ResourceLocation id) {
         return ShapeTrackRegistry.onScreenLayer(id) || Ports.shapeEditing().ownsScreenOverlay(id);
     }
 
@@ -67,39 +65,38 @@ public final class ScreenLayer {
     public static void render() {
         if (!ShapeTrackRegistry.hasScreenShapes() && !Ports.shapeEditing().screenSpace()) return;
         Minecraft minecraft = Minecraft.getInstance();
-        Camera camera = minecraft.gameRenderer.mainCamera();
-        RenderTarget main = minecraft.gameRenderer.mainRenderTarget();
+        Camera camera = minecraft.gameRenderer.getMainCamera();
+        RenderTarget main = minecraft.getMainRenderTarget();
         if (!camera.isInitialized() || main.width <= 0 || main.height <= 0) return;
 
-        if (main.useDepth) {
-            assert main.getDepthTexture() != null;
-            RenderSystem.getDevice().createCommandEncoder().clearDepthTexture(main.getDepthTexture(), 0.0);
-        }
+        if (main.useDepth) Gpu.device().createCommandEncoder().clearDepthTexture(Gpu.depth(main), 1.0);
         float width = width();
-        PROJECTION.setupOrtho(Z_NEAR, Z_FAR, width, HEIGHT, false);
-        if (projectionBuffer == null) projectionBuffer = new ProjectionMatrixBuffer("vector3_screen_layer");
-        RenderSystem.backupProjectionMatrix();
-        RenderSystem.setProjectionMatrix(projectionBuffer.getBuffer(PROJECTION), ProjectionType.ORTHOGRAPHIC);
+        PROJECTION.setOrtho(0, width, 0, HEIGHT, Z_NEAR, Z_FAR);
+        Matrix4f previousProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
+        VertexSorting previousSorting = RenderSystem.getVertexSorting();
+        RenderSystem.setProjectionMatrix(PROJECTION, VertexSorting.ORTHOGRAPHIC_Z);
         Matrix4fStack modelView = RenderSystem.getModelViewStack();
         modelView.pushMatrix();
         modelView.identity();
+        RenderSystem.applyModelViewMatrix();
         rendering = true;
         SCREEN_PASS.hide(id -> !isScreenShape(id));
         try {
             // RRK subtracts the camera position from every shape; adding it back leaves the UI coordinates.
-            Vec3 eye = camera.position();
+            Vec3 eye = camera.getPosition();
             PoseStack pose = new PoseStack();
             pose.translate(width / 2, HEIGHT / 2, -Z_CENTER);
             origin.set(pose.last().pose());
             pose.translate(eye.x, eye.y, eye.z);
             basePose.set(pose.last().pose());
-            MainRender.render(pose, camera, minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false));
+            MainRender.render(pose, camera, minecraft.getTimer().getGameTimeDeltaPartialTick(false));
             TextGlow.composite();
         } finally {
             SCREEN_PASS.restore();
             rendering = false;
             modelView.popMatrix();
-            RenderSystem.restoreProjectionMatrix();
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.setProjectionMatrix(previousProjection, previousSorting);
         }
     }
 

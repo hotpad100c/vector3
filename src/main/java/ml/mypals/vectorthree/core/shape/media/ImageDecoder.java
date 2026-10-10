@@ -56,7 +56,7 @@ public final class ImageDecoder {
         int[] row = new int[width];
         for (int y = 0; y < height; y++) {
             image.getRGB(0, y, width, 1, row, 0, width);
-            for (int x = 0; x < width; x++) result.setPixel(x, y, row[x]);
+            for (int x = 0; x < width; x++) result.setPixelRGBA(x, y, (row[x] & 0xFF00FF00) | ((row[x] >> 16) & 0xFF) | ((row[x] & 0xFF) << 16));
         }
         return result;
     }

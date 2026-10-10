@@ -1,16 +1,17 @@
 package ml.mypals.vectorthree.mc.vfx.effects;
 
+import ml.mypals.vectorthree.mc.gpu.Gpu;
 import ml.mypals.vectorthree.core.fade.effects.FlareSettings;
 
-import com.mojang.blaze3d.buffers.Std140Builder;
+import ml.mypals.vectorthree.mc.gpu.Std140Builder;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.pipeline.BindGroupLayout;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.shaders.UniformType;
+import ml.mypals.vectorthree.mc.gpu.GpuFormat;
+import ml.mypals.vectorthree.mc.gpu.GpuBuffer;
+import ml.mypals.vectorthree.mc.gpu.RenderPass;
+import ml.mypals.vectorthree.mc.gpu.BindGroupLayout;
+import ml.mypals.vectorthree.mc.gpu.RenderPipeline;
+import ml.mypals.vectorthree.mc.gpu.UniformType;
 import org.lwjgl.system.MemoryStack;
 
 import java.util.Optional;
@@ -29,7 +30,7 @@ public final class FlareEffect {
                     .withSampler("InSampler")
                     .withSampler("DistanceSampler")
                     .withUniform("FlareSettings", UniformType.UNIFORM_BUFFER).build(), GpuFormat.RGBA8_UNORM, null);
-            settings = RenderSystem.getDevice().createBuffer(() -> "vector3_flare_settings",
+            settings = Gpu.device().createBuffer(() -> "vector3_flare_settings",
                     GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, 48);
         }
         try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -38,14 +39,13 @@ public final class FlareEffect {
                     .putVec4(value.chromatic(), 1f / main.width, 1f / main.height,
                             (float) main.width / main.height)
                     .putVec4(light.x(), light.y(), light.fade(), light.kind() == SunScreen.Kind.MOON ? 1 : 0).get();
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(settings.slice(), data);
+            Gpu.device().createCommandEncoder().writeToBuffer(settings.slice(), data);
         }
         RenderTarget target = ScreenPass.scratch(main);
-        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "vector3_flare", target.getColorTextureView(), Optional.empty())) {
+        try (RenderPass pass = Gpu.device().createCommandEncoder().createRenderPass(
+                () -> "vector3_flare", Gpu.color(target), Optional.empty())) {
             pass.setPipeline(pipeline);
-            RenderSystem.bindDefaultUniforms(pass);
-            pass.bindTexture("InSampler", main.getColorTextureView(), ScreenPass.linear());
+            pass.bindTexture("InSampler", Gpu.color(main), ScreenPass.linear());
             pass.bindTexture("DistanceSampler", DepthOfFieldEffect.distanceView(), ScreenPass.nearest());
             pass.setUniform("FlareSettings", settings);
             pass.draw(3, 1, 0, 0);

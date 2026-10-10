@@ -9,13 +9,11 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import ml.mypals.ryansrenderingkit.builders.vertexBuilders.VertexBuilder;
 import ml.mypals.ryansrenderingkit.shape.Shape;
 import ml.mypals.ryansrenderingkit.shape.basics.tags.EmptyMesh;
-import ml.mypals.ryansrenderingkit.utils.Helpers;
-import ml.mypals.vectorthree.mc.render.IrisBypassTarget;
+import ml.mypals.vectorthree.mc.render.ShapeDraws;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 
 import java.awt.Color;
@@ -26,7 +24,7 @@ import java.util.List;
 import java.util.Map;
 
 public final class ImageShape extends Shape implements EmptyMesh {
-    private record Texture(Identifier id, float aspect) {}
+    private record Texture(ResourceLocation id, float aspect) {}
 
     private static final Map<Path, Texture> TEXTURES = new HashMap<>();
     private final Texture texture;
@@ -48,9 +46,9 @@ public final class ImageShape extends Shape implements EmptyMesh {
             if (cached != null) return cached;
             try {
                 NativeImage image = ImageDecoder.decode(path);
-                Identifier id = Mod.idFor("local_image", path.toString());
+                ResourceLocation id = Mod.idFor("local_image", path.toString());
                 Minecraft.getInstance().getTextureManager().register(id,
-                        new DynamicTexture(() -> "Vector3 image " + imagePath, image));
+                        new DynamicTexture(image));
                 Texture loaded = new Texture(id, (float) image.getWidth() / Math.max(1, image.getHeight()));
                 TEXTURES.put(path, loaded);
                 return loaded;
@@ -82,15 +80,10 @@ public final class ImageShape extends Shape implements EmptyMesh {
     @Override
     protected void drawInternal(VertexBuilder builder) {
         if (texture == null) return;
-        Minecraft minecraft = Minecraft.getInstance();
-        SubmitNodeStorage submits = new SubmitNodeStorage();
-        PoseStack poseStack = new PoseStack();
-        poseStack.mulPose(builder.getPositionMatrix());
         int argb = baseColor.getRGB();
         float halfWidth = texture.aspect() * 0.5f;
-        submits.submitCustomGeometry(poseStack, ShapeTrackRegistry.imageType(texture.id(), seeThrough),
+        ShapeDraws.submitCustomGeometry(builder.getPositionMatrix(), ShapeTrackRegistry.imageType(texture.id(), seeThrough),
                 (pose, consumer) -> quad(pose, consumer, halfWidth, argb));
-        IrisBypassTarget.renderFeatures(() -> Helpers.renderFeatures(minecraft, submits));
     }
 
     private static void quad(PoseStack.Pose pose, VertexConsumer consumer, float halfWidth, int argb) {

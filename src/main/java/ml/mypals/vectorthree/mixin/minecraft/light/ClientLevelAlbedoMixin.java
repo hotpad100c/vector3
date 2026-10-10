@@ -27,13 +27,13 @@ public class ClientLevelAlbedoMixin {
 
     @Inject(method = "onChunkLoaded", at = @At("RETURN"))
     private void vector3$chunkAlbedoLoaded(ChunkPos pos, CallbackInfo ci) {
-        AlbedoCapture.chunkChanged(pos.x(), pos.z());
-        VoxelWorld.columnChanged(pos.x(), pos.z());
+        AlbedoCapture.chunkChanged(pos.x, pos.z);
+        VoxelWorld.columnChanged(pos.x, pos.z);
     }
 
     @Inject(method = "unload", at = @At("RETURN"))
     private void vector3$chunkAlbedoUnloaded(LevelChunk chunk, CallbackInfo ci) {
-        AlbedoCapture.chunkChanged(chunk.getPos().x(), chunk.getPos().z());
-        VoxelWorld.columnChanged(chunk.getPos().x(), chunk.getPos().z());
+        AlbedoCapture.chunkChanged(chunk.getPos().x, chunk.getPos().z);
+        VoxelWorld.columnChanged(chunk.getPos().x, chunk.getPos().z);
     }
 }

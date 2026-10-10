@@ -68,7 +68,7 @@ public final class FontTextShape extends TextShape {
         maxX = bounds[2];
         maxY = bounds[3];
         lastPose = new Matrix4f(builder.getPositionMatrix());
-        lastCamera = Minecraft.getInstance().gameRenderer.mainCamera().position();
+        lastCamera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
     }
 
     // The same text again into TextGlow's buffer, outlined only when the outline glows and without its shadow.

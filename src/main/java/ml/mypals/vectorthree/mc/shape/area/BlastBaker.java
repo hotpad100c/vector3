@@ -1,29 +1,31 @@
 package ml.mypals.vectorthree.mc.shape.area;
 
-import com.mojang.blaze3d.vertex.QuadInstance;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.block.BlockAndTintGetter;
-import net.minecraft.client.renderer.block.BlockQuadOutput;
-import net.minecraft.client.renderer.block.FluidRenderer;
+import net.minecraft.client.renderer.ItemBlockRenderTypes;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
-import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
-import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.ColorResolver;
-import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
-import org.jspecify.annotations.NonNull;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -63,13 +65,13 @@ final class BlastBaker {
 
     record Result(List<Piece> pieces, boolean truncated) {}
 
+    private final BlockRenderDispatcher dispatcher;
     private final ModelBlockRenderer modelRenderer;
-    private final FluidRenderer fluidRenderer;
+    private final RandomSource random = RandomSource.create();
 
     BlastBaker() {
-        Minecraft minecraft = Minecraft.getInstance();
-        this.modelRenderer = new ModelBlockRenderer(true, true, minecraft.getBlockColors());
-        this.fluidRenderer = new FluidRenderer(minecraft.getModelManager().getFluidStateModelSet());
+        this.dispatcher = Minecraft.getInstance().getBlockRenderer();
+        this.modelRenderer = dispatcher.getModelRenderer();
     }
 
     Result bake(ClientLevel level, BlockPos min, BlockPos max) {
@@ -93,13 +95,17 @@ final class BlastBaker {
                         BlockPos at = pos.immutable();
                         view.current = at;
                         Output output = new Output(at);
-                        if (!state.isAir()) {
-                            var model = Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state);
-                            modelRenderer.tesselateBlock(output, 0, 0, 0, view, at, state, model, at.asLong());
+                        if (!state.isAir() && state.getRenderShape() == RenderShape.MODEL) {
+                            BakedModel model = dispatcher.getBlockModel(state);
+                            random.setSeed(state.getSeed(at));
+                            modelRenderer.tesselateBlock(view, model, state, at, new PoseStack(),
+                                    output.blocks[Output.index(ItemBlockRenderTypes.getChunkRenderType(state))], true, random,
+                                    state.getSeed(at), OverlayTexture.NO_OVERLAY);
                             output.finish();
                         }
                         if (!fluid.isEmpty()) {
-                            fluidRenderer.tesselate(view, at, output, state, fluid);
+                            dispatcher.renderLiquid(at, view,
+                                    output.fluids[Output.index(ItemBlockRenderTypes.getRenderLayer(fluid))], state, fluid);
                             output.finish();
                         }
                         BlockEntity blockEntity = region.getBlockEntity(at);
@@ -111,11 +117,11 @@ final class BlastBaker {
                 }
             }
         });
-        findOccluders(pieces);
+        findOccluders(pieces, region);
         return new Result(pieces, truncated[0]);
     }
 
-    private static void findOccluders(List<Piece> pieces) {
+    private static void findOccluders(List<Piece> pieces, AreaBakeView region) {
         it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap index = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
         index.defaultReturnValue(-1);
         for (int i = 0; i < pieces.size(); i++) index.put(pieces.get(i).pos().asLong(), i);
@@ -126,7 +132,7 @@ final class BlastBaker {
                     Direction face = boundaryFace(data, quad);
                     int neighbor = face == null ? -1 : index.get(piece.pos().relative(face).asLong());
                     boolean hidden = neighbor >= 0
-                            && !net.minecraft.world.level.block.Block.shouldRenderFace(piece.state(), pieces.get(neighbor).state(), face);
+                            && !Block.shouldRenderFace(piece.state(), region, piece.pos(), face, piece.pos().relative(face));
                     data.occluders.add(hidden ? neighbor : -1);
                 }
             }
@@ -150,30 +156,20 @@ final class BlastBaker {
         return null;
     }
 
-    private static final class Output implements BlockQuadOutput, FluidRenderer.Output {
+    private static final class Output {
         final Layer solid = new Layer(), cutout = new Layer(), translucent = new Layer();
-        private final Recorder[] blocks;
-        private final Recorder[] fluids;
+        final Recorder[] blocks;
+        final Recorder[] fluids;
 
-        // FluidRenderer writes section-local positions; its recorders make them block-local.
+        // The fluid renderer writes section-local positions; its recorders make them block-local.
         Output(BlockPos pos) {
             blocks = new Recorder[]{new Recorder(solid, 0, 0, 0), new Recorder(cutout, 0, 0, 0), new Recorder(translucent, 0, 0, 0)};
             float dx = -(pos.getX() & 15), dy = -(pos.getY() & 15), dz = -(pos.getZ() & 15);
             fluids = new Recorder[]{new Recorder(solid, dx, dy, dz), new Recorder(cutout, dx, dy, dz), new Recorder(translucent, dx, dy, dz)};
         }
 
-        private static int index(ChunkSectionLayer layer) {
-            return layer == ChunkSectionLayer.TRANSLUCENT ? 2 : layer == ChunkSectionLayer.CUTOUT ? 1 : 0;
-        }
-
-        @Override
-        public void put(float x, float y, float z, BakedQuad quad, QuadInstance instance) {
-            blocks[index(quad.materialInfo().layer())].putBlockBakedQuad(x, y, z, quad, instance);
-        }
-
-        @Override
-        public VertexConsumer getBuilder(ChunkSectionLayer layer) {
-            return fluids[index(layer)];
+        static int index(RenderType layer) {
+            return layer == RenderType.translucent() ? 2 : layer == RenderType.solid() ? 0 : 1;
         }
 
         void finish() {
@@ -228,12 +224,6 @@ final class BlastBaker {
         }
 
         @Override
-        public VertexConsumer setColor(int argb) {
-            color = argb;
-            return this;
-        }
-
-        @Override
         public VertexConsumer setUv(float u, float v) {
             this.u = u;
             this.v = v;
@@ -255,7 +245,6 @@ final class BlastBaker {
         }
 
         @Override public VertexConsumer setUv1(int u, int v) { return this; }
-        @Override public VertexConsumer setLineWidth(float width) { return this; }
 
         void finish() {
             flush();
@@ -272,23 +261,23 @@ final class BlastBaker {
         }
 
         @Override
-        public @NonNull BlockState getBlockState(@NonNull BlockPos pos) {
+        public BlockState getBlockState(BlockPos pos) {
             return pos.equals(current) ? region.getBlockState(pos) : Blocks.AIR.defaultBlockState();
         }
 
         @Override
-        public @NonNull FluidState getFluidState(@NonNull BlockPos pos) {
+        public FluidState getFluidState(BlockPos pos) {
             return pos.equals(current) ? region.getFluidState(pos) : Fluids.EMPTY.defaultFluidState();
         }
 
         @Override
-        public BlockEntity getBlockEntity(@NonNull BlockPos pos) {
+        public BlockEntity getBlockEntity(BlockPos pos) {
             return null;
         }
 
         // A face against a neighbor inside the region is hidden until the blocks separate, then it is in the open.
         @Override
-        public int getBrightness(@NonNull LightLayer layer, @NonNull BlockPos pos) {
+        public int getBrightness(LightLayer layer, BlockPos pos) {
             if (pos.equals(current) || region.getBlockState(pos).isAir()) return region.getBrightness(layer, pos);
             if (layer == LightLayer.SKY) return 15;
             int best = 0;
@@ -300,19 +289,19 @@ final class BlastBaker {
         }
 
         @Override
-        public int getRawBrightness(@NonNull BlockPos pos, int skyDarken) {
+        public int getRawBrightness(BlockPos pos, int skyDarken) {
             return Math.max(getBrightness(LightLayer.SKY, pos) - skyDarken, getBrightness(LightLayer.BLOCK, pos));
         }
 
         @Override
-        public boolean canSeeSky(@NonNull BlockPos pos) {
+        public boolean canSeeSky(BlockPos pos) {
             return getBrightness(LightLayer.SKY, pos) >= 15;
         }
 
-        @Override public @NonNull LevelLightEngine getLightEngine() { return region.getLightEngine(); }
+        @Override public LevelLightEngine getLightEngine() { return region.getLightEngine(); }
         @Override public int getHeight() { return region.getHeight(); }
-        @Override public int getMinY() { return region.getMinY(); }
-        @Override public @NonNull CardinalLighting cardinalLighting() { return region.cardinalLighting(); }
-        @Override public int getBlockTint(@NonNull BlockPos pos, @NonNull ColorResolver resolver) { return region.getBlockTint(pos, resolver); }
+        @Override public int getMinBuildHeight() { return region.getMinBuildHeight(); }
+        @Override public float getShade(Direction direction, boolean shade) { return region.getShade(direction, shade); }
+        @Override public int getBlockTint(BlockPos pos, ColorResolver resolver) { return region.getBlockTint(pos, resolver); }
     }
 }

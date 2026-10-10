@@ -121,8 +121,8 @@ public final class LightGizmoEditor {
         Vec3 look = ReplayUI.getMouseLookVector();
         if (look == null && dragging != null) look = ShapeGizmoEditor.unboundedMouseLookVector();
         if (look == null) return;
-        Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
-        RayModelIntersection.Ray ray = new RayModelIntersection.Ray(camera.position(), look);
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        RayModelIntersection.Ray ray = new RayModelIntersection.Ray(camera.getPosition(), look);
         if (dragging == null) {
             setHovered(ShapeGizmoEditor.mouseInViewport() ? pick(ray) : null);
             if (ShapeGizmoEditor.mouseInViewport() && ImGui.isMouseClicked(2)) {
@@ -146,7 +146,7 @@ public final class LightGizmoEditor {
                 dragStart = light;
                 dragOrigin = handlePosition(light, hovered.kind());
                 if (hovered.kind() == Kind.FREE) {
-                    dragAxis = new Vec3(camera.forwardVector());
+                    dragAxis = new Vec3(camera.getLookVector());
                     dragPlaneStart = ShapeGizmoEditor.intersectPlane(ray, dragOrigin, dragAxis);
                 } else {
                     dragAxis = axis(light, hovered.kind());
@@ -210,7 +210,7 @@ public final class LightGizmoEditor {
         addHandle(kind, ShapeGizmoEditor.MOVE_MODEL, color);
     }
 
-    private void addHandle(Kind kind, net.minecraft.resources.Identifier model, Color color) {
+    private void addHandle(Kind kind, net.minecraft.resources.ResourceLocation model, Color color) {
         ObjModelShape shape = new ObjModelShape(Shape.RenderingType.BATCH, transformer -> {},
                 model, Vec3.ZERO, color, true);
         add("handle/" + kind.name().toLowerCase(java.util.Locale.ROOT), shape);

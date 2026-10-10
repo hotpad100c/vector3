@@ -51,7 +51,7 @@ public final class EditorCameraController {
 
         suppressMovementKeys();
 
-        Camera mcCamera = Minecraft.getInstance().gameRenderer.mainCamera();
+        Camera mcCamera = Minecraft.getInstance().gameRenderer.getMainCamera();
         boolean inViewport = mouseInViewport();
         boolean mouseDownNow = EditorInput.isMouseDown(0);
 
@@ -65,7 +65,7 @@ public final class EditorCameraController {
             double dx = EditorInput.grabbedDeltaX();
             double dy = EditorInput.grabbedDeltaY();
             if (dragging == Drag.ORBIT) camera.orbit(dx, dy);
-            else camera.pan(dx, dy, viewportHeight(), mcCamera.getFov());
+            else camera.pan(dx, dy, viewportHeight(), ml.mypals.vectorthree.mc.camera.Cameras.fov(mcCamera));
             applyCamera(mcCamera);
             mouseWasDown = true;
             return;
@@ -112,7 +112,7 @@ public final class EditorCameraController {
     private void focus(Camera mcCamera) {
         Vec3 direction = mouseLookVector();
         if (direction == null) return;
-        Vec3 eye = mcCamera.position();
+        Vec3 eye = mcCamera.getPosition();
 
         String shapeId = ShapeTrackRegistry.pickShape(new RayModelIntersection.Ray(eye, direction));
         if (shapeId != null) {
@@ -124,7 +124,7 @@ public final class EditorCameraController {
             }
         }
 
-        Entity entity = mcCamera.entity();
+        Entity entity = mcCamera.getEntity();
         Level level = Minecraft.getInstance().level;
         if (entity == null || level == null) return;
         BlockHitResult hit = level.clip(new ClipContext(eye, eye.add(direction.scale(RETARGET_RANGE)),
@@ -141,30 +141,30 @@ public final class EditorCameraController {
     }
 
     private boolean syncCamera(Camera mcCamera) {
-        Entity entity = mcCamera.entity();
+        Entity entity = mcCamera.getEntity();
         if (entity == null) return false;
-        Vec3 eye = mcCamera.position();
+        Vec3 eye = mcCamera.getPosition();
         Vec3 focus = camera.isPrimed() ? camera.focus() : defaultFocus(mcCamera, eye);
         camera.reset(eye, focus);
         return true;
     }
 
     private Vec3 defaultFocus(Camera mcCamera, Vec3 eye) {
-        Vec3 direction = new Vec3(mcCamera.forwardVector());
+        Vec3 direction = new Vec3(mcCamera.getLookVector());
         Level level = Minecraft.getInstance().level;
         if (level != null) {
             BlockHitResult hit = level.clip(new ClipContext(eye, eye.add(direction.scale(RETARGET_RANGE)),
-                    ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, mcCamera.entity()));
+                    ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, mcCamera.getEntity()));
             if (hit.getType() == HitResult.Type.BLOCK) return Vec3.atCenterOf(hit.getBlockPos());
         }
         return eye.add(direction.scale(DEFAULT_FOCUS_DISTANCE));
     }
 
     private void applyCamera(Camera mcCamera) {
-        Entity entity = mcCamera.entity();
+        Entity entity = mcCamera.getEntity();
         if (entity == null || !camera.isPrimed()) return;
         Vec3 eye = camera.eyePosition();
-        entity.snapTo(eye.x, eye.y - entity.getEyeHeight(), eye.z, camera.yaw(), camera.pitch());
+        entity.moveTo(eye.x, eye.y - entity.getEyeHeight(), eye.z, camera.yaw(), camera.pitch());
         entity.setYHeadRot(camera.yaw());
     }
 

@@ -1,15 +1,16 @@
 package ml.mypals.vectorthree.mc.vfx.effects;
 
-import com.mojang.blaze3d.buffers.Std140Builder;
+import ml.mypals.vectorthree.mc.gpu.Gpu;
+import ml.mypals.vectorthree.mc.gpu.Std140Builder;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.pipeline.BindGroupLayout;
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.shaders.UniformType;
+import ml.mypals.vectorthree.mc.gpu.GpuFormat;
+import ml.mypals.vectorthree.mc.gpu.GpuBuffer;
+import ml.mypals.vectorthree.mc.gpu.RenderPass;
+import ml.mypals.vectorthree.mc.gpu.BindGroupLayout;
+import ml.mypals.vectorthree.mc.gpu.BlendFunction;
+import ml.mypals.vectorthree.mc.gpu.RenderPipeline;
+import ml.mypals.vectorthree.mc.gpu.UniformType;
 import ml.mypals.vectorthree.core.fade.ScreenVFX;
 import org.lwjgl.system.MemoryStack;
 
@@ -27,18 +28,17 @@ public final class FadeEffect {
             pipeline = ScreenPass.pipeline("fade", BindGroupLayout.builder()
                     .withUniform("FadeColor", UniformType.UNIFORM_BUFFER).build(),
                     GpuFormat.RGBA8_UNORM, BlendFunction.TRANSLUCENT);
-            colour = RenderSystem.getDevice().createBuffer(() -> "vector3_fade_colour",
+            colour = Gpu.device().createBuffer(() -> "vector3_fade_colour",
                     GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, 16);
         }
         try (MemoryStack stack = MemoryStack.stackPush()) {
             var data = Std140Builder.onStack(stack, 16).putVec4(value.red(), value.green(),
                     value.blue(), Math.clamp(value.opacity(), 0, 1)).get();
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(colour.slice(), data);
+            Gpu.device().createCommandEncoder().writeToBuffer(colour.slice(), data);
         }
-        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "vector3_fade", main.getColorTextureView(), Optional.empty())) {
+        try (RenderPass pass = Gpu.device().createCommandEncoder().createRenderPass(
+                () -> "vector3_fade", Gpu.color(main), Optional.empty())) {
             pass.setPipeline(pipeline);
-            RenderSystem.bindDefaultUniforms(pass);
             pass.setUniform("FadeColor", colour);
             pass.draw(3, 1, 0, 0);
         }

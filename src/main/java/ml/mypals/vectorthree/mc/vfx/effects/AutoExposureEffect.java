@@ -1,18 +1,18 @@
 package ml.mypals.vectorthree.mc.vfx.effects;
 
+import ml.mypals.vectorthree.mc.gpu.Gpu;
 import ml.mypals.vectorthree.core.fade.effects.ExposureSettings;
 
 import ml.mypals.vectorthree.mc.camera.PreviewPass;
-import com.mojang.blaze3d.buffers.Std140Builder;
+import ml.mypals.vectorthree.mc.gpu.Std140Builder;
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.pipeline.BindGroupLayout;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.shaders.UniformType;
+import ml.mypals.vectorthree.mc.gpu.GpuFormat;
+import ml.mypals.vectorthree.mc.gpu.GpuBuffer;
+import ml.mypals.vectorthree.mc.gpu.RenderPass;
+import ml.mypals.vectorthree.mc.gpu.BindGroupLayout;
+import ml.mypals.vectorthree.mc.gpu.RenderPipeline;
+import ml.mypals.vectorthree.mc.gpu.UniformType;
 import ml.mypals.vectorthree.core.port.Ports;
 import org.lwjgl.system.MemoryStack;
 
@@ -42,8 +42,8 @@ public final class AutoExposureEffect {
         History history = HISTORY[PreviewPass.isRendering() ? 1 : 0];
         if (history.exposureA == null) {
             String suffix = PreviewPass.isRendering() ? "preview" : "main";
-            history.exposureA = new TextureTarget("vector3_exposure_a_" + suffix, 1, 1, false, GpuFormat.R32_FLOAT);
-            history.exposureB = new TextureTarget("vector3_exposure_b_" + suffix, 1, 1, false, GpuFormat.R32_FLOAT);
+            history.exposureA = Gpu.target("vector3_exposure_a_" + suffix, 1, 1, false, GpuFormat.R32_FLOAT);
+            history.exposureB = Gpu.target("vector3_exposure_b_" + suffix, 1, 1, false, GpuFormat.R32_FLOAT);
         }
         boolean nowExporting = Ports.clock().exporting();
         if (nowExporting != history.exporting) history.valid = false;
@@ -58,36 +58,35 @@ public final class AutoExposureEffect {
             var data = Std140Builder.onStack(stack, 32)
                     .putVec4(blend, value.minEv(), value.maxEv(), value.compensation())
                     .putVec4(value.target(), history.valid ? 1 : 0, 0, 0).get();
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(settings.slice(), data);
+            Gpu.device().createCommandEncoder().writeToBuffer(settings.slice(), data);
         }
         try (RenderPass pass = begin("meter", luminance, meterPipeline)) {
-            pass.bindTexture("InSampler", main.getColorTextureView(), ScreenPass.linear());
+            pass.bindTexture("InSampler", Gpu.color(main), ScreenPass.linear());
             pass.draw(3, 1, 0, 0);
         }
         RenderTarget previous = history.exposureA;
         history.exposureA = history.exposureB;
         history.exposureB = previous;
         try (RenderPass pass = begin("adapt", history.exposureA, adaptPipeline)) {
-            pass.bindTexture("LumSampler", luminance.getColorTextureView(), ScreenPass.nearest());
-            pass.bindTexture("PrevSampler", history.exposureB.getColorTextureView(), ScreenPass.nearest());
+            pass.bindTexture("LumSampler", Gpu.color(luminance), ScreenPass.nearest());
+            pass.bindTexture("PrevSampler", Gpu.color(history.exposureB), ScreenPass.nearest());
             pass.setUniform("ExposureSettings", settings);
             pass.draw(3, 1, 0, 0);
         }
         history.valid = true;
         RenderTarget target = ScreenPass.scratch(main);
         try (RenderPass pass = begin("apply", target, applyPipeline)) {
-            pass.bindTexture("InSampler", main.getColorTextureView(), ScreenPass.linear());
-            pass.bindTexture("ExposureSampler", history.exposureA.getColorTextureView(), ScreenPass.nearest());
+            pass.bindTexture("InSampler", Gpu.color(main), ScreenPass.linear());
+            pass.bindTexture("ExposureSampler", Gpu.color(history.exposureA), ScreenPass.nearest());
             pass.draw(3, 1, 0, 0);
         }
         ScreenPass.copy(target, main);
     }
 
     private static RenderPass begin(String name, RenderTarget target, RenderPipeline pipeline) {
-        RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "vector3_exposure_" + name, target.getColorTextureView(), Optional.empty());
+        RenderPass pass = Gpu.device().createCommandEncoder().createRenderPass(
+                () -> "vector3_exposure_" + name, Gpu.color(target), Optional.empty());
         pass.setPipeline(pipeline);
-        RenderSystem.bindDefaultUniforms(pass);
         return pass;
     }
 
@@ -102,8 +101,8 @@ public final class AutoExposureEffect {
         applyPipeline = ScreenPass.pipeline("exposure_apply", BindGroupLayout.builder()
                 .withSampler("InSampler")
                 .withSampler("ExposureSampler").build(), GpuFormat.RGBA8_UNORM, null);
-        settings = RenderSystem.getDevice().createBuffer(() -> "vector3_auto_exposure",
+        settings = Gpu.device().createBuffer(() -> "vector3_auto_exposure",
                 GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, 32);
-        luminance = new TextureTarget("vector3_exposure_luminance", 1, 1, false, GpuFormat.R32_FLOAT);
+        luminance = Gpu.target("vector3_exposure_luminance", 1, 1, false, GpuFormat.R32_FLOAT);
     }
 }

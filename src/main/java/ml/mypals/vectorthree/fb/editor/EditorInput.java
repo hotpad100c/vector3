@@ -14,7 +14,7 @@ public final class EditorInput {
     private EditorInput() {}
 
     private static long window() {
-        return Minecraft.getInstance().getWindow().handle();
+        return Minecraft.getInstance().getWindow().getWindow();
     }
 
     private static boolean either(int left, int right) {
@@ -41,7 +41,7 @@ public final class EditorInput {
 
     /** {@code key} is a GLFW key code ({@link InputConstants}' KEY_ constants on 26.2). */
     public static boolean isKeyDown(int key) {
-        return InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), key);
+        return InputConstants.isKeyDown(window(), key);
     }
 
     public static boolean isGrabbed() {

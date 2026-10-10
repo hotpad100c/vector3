@@ -1,9 +1,9 @@
 package ml.mypals.vectorthree.mc.camera;
 
+import ml.mypals.vectorthree.mc.gpu.Gpu;
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.blaze3d.textures.GpuTextureView;
-import com.mojang.blaze3d.GpuFormat;
+import ml.mypals.vectorthree.mc.gpu.GpuTextureView;
+import ml.mypals.vectorthree.mc.gpu.GpuFormat;
 import ml.mypals.vectorthree.mc.render.RenderTargets;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
@@ -33,42 +33,38 @@ public final class PreviewPass {
 
     public static boolean mainTargetReady() {
         if (renderer == null) return false;
-        RenderTarget main = renderer.mainRenderTarget();
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         return main.width > 0 && main.height > 0;
     }
 
     /** {@code applyCamera} moves the camera before the pass, {@code restoreCamera} puts everything back after it. */
     public static Shot render(Runnable applyCamera, Runnable restoreCamera) {
         GameRenderer renderer = PreviewPass.renderer;
-        DeltaTracker deltaTracker = Minecraft.getInstance().getDeltaTracker();
-        RenderTarget main = renderer.mainRenderTarget();
+        DeltaTracker deltaTracker = Minecraft.getInstance().getTimer();
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         rendering = true;
         EditorOverlays.hide();
         try {
             applyCamera.run();
-            renderer.update(deltaTracker);
-            renderer.extract(deltaTracker, true);
             renderer.render(deltaTracker, true);
-            Camera camera = renderer.mainCamera();
-            Shot shot = new Shot(camera.position(), new Vec3(camera.forwardVector()), new Vec3(camera.upVector()),
-                    camera.getFov(), (float) main.width / main.height);
+            Camera camera = renderer.getMainCamera();
+            Shot shot = new Shot(camera.getPosition(), new Vec3(camera.getLookVector()), new Vec3(camera.getUpVector()),
+                    ml.mypals.vectorthree.mc.camera.Cameras.fov(camera), (float) main.width / main.height);
             if (image == null || image.width != main.width || image.height != main.height) {
                 release();
-                image = new TextureTarget("vector3_camera_preview", main.width, main.height, false, GpuFormat.RGBA8_UNORM);
+                image = Gpu.target("vector3_camera_preview", main.width, main.height, false, GpuFormat.RGBA8_UNORM);
             }
             RenderTargets.copyColor(main, image);
             return shot;
         } finally {
             EditorOverlays.restore();
             restoreCamera.run();
-            renderer.update(deltaTracker);
-            renderer.extract(deltaTracker, true);
             rendering = false;
         }
     }
 
     public static @Nullable GpuTextureView textureView() {
-        return image == null ? null : image.getColorTextureView();
+        return image == null ? null : Gpu.color(image);
     }
 
     public static float aspect() {

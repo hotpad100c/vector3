@@ -1,23 +1,22 @@
 package ml.mypals.vectorthree.mc.render;
 
+import ml.mypals.vectorthree.mc.gpu.Gpu;
 import ml.mypals.vectorthree.core.Mod;
-import com.mojang.blaze3d.buffers.Std140Builder;
+import ml.mypals.vectorthree.mc.gpu.Std140Builder;
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.GpuFormat;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.pipeline.BindGroupLayout;
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.ColorTargetState;
-import com.mojang.blaze3d.PrimitiveTopology;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.shaders.UniformType;
-import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.GpuSampler;
+import ml.mypals.vectorthree.mc.gpu.GpuFormat;
+import ml.mypals.vectorthree.mc.gpu.GpuBuffer;
+import ml.mypals.vectorthree.mc.gpu.RenderPass;
+import ml.mypals.vectorthree.mc.gpu.BindGroupLayout;
+import ml.mypals.vectorthree.mc.gpu.BlendFunction;
+import ml.mypals.vectorthree.mc.gpu.ColorTargetState;
+import ml.mypals.vectorthree.mc.gpu.PrimitiveTopology;
+import ml.mypals.vectorthree.mc.gpu.RenderPipeline;
+import ml.mypals.vectorthree.mc.gpu.UniformType;
+import ml.mypals.vectorthree.mc.gpu.FilterMode;
+import ml.mypals.vectorthree.mc.gpu.GpuSampler;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
 import org.joml.Vector4f;
 import org.lwjgl.system.MemoryStack;
 
@@ -87,7 +86,10 @@ public final class TextGlow {
         IrisBypassTarget.beginIrisBypass();
         routeDepth++;
         try {
-            draw.run();
+            RenderTargets.drawInto(prepareForDraw(), () -> {
+                draw.run();
+                Minecraft.getInstance().renderBuffers().bufferSource().endBatch();
+            });
         } finally {
             routeDepth--;
             IrisBypassTarget.endIrisBypass();
@@ -99,8 +101,8 @@ public final class TextGlow {
         Layer layer = routing;
         ensureTargets(layer);
         if (!layer.prepared) {
-            RenderSystem.getDevice().createCommandEncoder().clearColorTexture(layer.glow.getColorTexture(), new Vector4f(0, 0, 0, 0));
-            layer.glow.copyDepthFrom(Minecraft.getInstance().gameRenderer.mainRenderTarget());
+            Gpu.device().createCommandEncoder().clearColorTexture(Gpu.color(layer.glow), new Vector4f(0, 0, 0, 0));
+            layer.glow.copyDepthFrom(Minecraft.getInstance().getMainRenderTarget());
             layer.prepared = true;
         }
         layer.used = true;
@@ -127,7 +129,7 @@ public final class TextGlow {
 
     private static void composite(Layer layer) {
         ensurePipelines();
-        RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         float radius = layer.spread * PIXELS_PER_SPREAD * main.height / 1080f;
         float depth = Math.clamp((float) (Math.log(Math.max(radius, 1)) / Math.log(2)), 1, LEVELS);
         int whole = (int) depth;
@@ -146,34 +148,32 @@ public final class TextGlow {
             wider = layer.up[level];
         }
 
-        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "vector3_text_glow_composite", main.getColorTextureView(), Optional.empty())) {
+        try (RenderPass pass = Gpu.device().createCommandEncoder().createRenderPass(
+                () -> "vector3_text_glow_composite", Gpu.color(main), Optional.empty())) {
             pass.setPipeline(compositePipeline);
-            RenderSystem.bindDefaultUniforms(pass);
-            pass.bindTexture("InSampler", wider.getColorTextureView(), linear());
+            pass.bindTexture("InSampler", Gpu.color(wider), linear());
             pass.draw(3, 1, 0, 0);
         }
     }
 
     private static GpuSampler linear() {
-        return RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+        return GpuSampler.clamp(FilterMode.LINEAR);
     }
 
     private static void writeStep(GpuBuffer buffer, float x, float y, float z) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             ByteBuffer data = Std140Builder.onStack(stack, 16).putVec4(x, y, z, 0).get();
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(buffer.slice(), data);
+            Gpu.device().createCommandEncoder().writeToBuffer(buffer.slice(), data);
         }
     }
 
     private static void down(Layer layer, RenderTarget source, RenderTarget target, int level) {
         GpuBuffer step = layer.steps[level];
         writeStep(step, 1f / source.width, 1f / source.height, 0);
-        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "vector3_text_glow_down", target.getColorTextureView(), Optional.empty())) {
+        try (RenderPass pass = Gpu.device().createCommandEncoder().createRenderPass(
+                () -> "vector3_text_glow_down", Gpu.color(target), Optional.empty())) {
             pass.setPipeline(downPipeline);
-            RenderSystem.bindDefaultUniforms(pass);
-            pass.bindTexture("InSampler", source.getColorTextureView(), linear());
+            pass.bindTexture("InSampler", Gpu.color(source), linear());
             pass.setUniform("GlowStep", step);
             pass.draw(3, 1, 0, 0);
         }
@@ -182,19 +182,18 @@ public final class TextGlow {
     private static void up(Layer layer, RenderTarget wider, RenderTarget current, RenderTarget target, int level, float weight) {
         GpuBuffer step = layer.steps[LEVELS + level];
         writeStep(step, 1f / wider.width, 1f / wider.height, weight);
-        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "vector3_text_glow_up", target.getColorTextureView(), Optional.empty())) {
+        try (RenderPass pass = Gpu.device().createCommandEncoder().createRenderPass(
+                () -> "vector3_text_glow_up", Gpu.color(target), Optional.empty())) {
             pass.setPipeline(upPipeline);
-            RenderSystem.bindDefaultUniforms(pass);
-            pass.bindTexture("PrevSampler", wider.getColorTextureView(), linear());
-            pass.bindTexture("CurrentSampler", current.getColorTextureView(), linear());
+            pass.bindTexture("PrevSampler", Gpu.color(wider), linear());
+            pass.bindTexture("CurrentSampler", Gpu.color(current), linear());
             pass.setUniform("GlowStep", step);
             pass.draw(3, 1, 0, 0);
         }
     }
 
     private static RenderPipeline screenPass(String name, BindGroupLayout layout, ColorTargetState target) {
-        return RenderPipelines.register(RenderPipeline.builder()
+        return RenderPipeline.register(RenderPipeline.builder()
                 .withLocation(Mod.id("pipeline/text_glow_" + name))
                 .withVertexShader("core/screenquad")
                 .withFragmentShader(Mod.id("post/glow_" + name))
@@ -224,25 +223,25 @@ public final class TextGlow {
     }
 
     private static void ensureTargets(Layer layer) {
-        RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         int width = Math.max(1, main.width), height = Math.max(1, main.height);
         if (layer.glow == null) {
-            layer.glow = new TextureTarget("vector3_text_glow", width, height, true, FORMAT);
+            layer.glow = Gpu.target("vector3_text_glow", width, height, true, FORMAT);
             for (int level = 0; level < LEVELS; level++) {
                 int w = scaled(width, level), h = scaled(height, level);
-                layer.down[level] = new TextureTarget("vector3_text_glow_down_" + level, w, h, false, FORMAT);
-                layer.up[level] = new TextureTarget("vector3_text_glow_up_" + level, w, h, false, FORMAT);
+                layer.down[level] = Gpu.target("vector3_text_glow_down_" + level, w, h, false, FORMAT);
+                layer.up[level] = Gpu.target("vector3_text_glow_up_" + level, w, h, false, FORMAT);
             }
             for (int i = 0; i < layer.steps.length; i++) {
                 int index = i;
-                layer.steps[i] = RenderSystem.getDevice().createBuffer(() -> "vector3_text_glow_step_" + index,
+                layer.steps[i] = Gpu.device().createBuffer(() -> "vector3_text_glow_step_" + index,
                         GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, 16);
             }
         } else if (layer.glow.width != width || layer.glow.height != height) {
-            layer.glow.resize(width, height);
+            layer.glow.resize(width, height, false);
             for (int level = 0; level < LEVELS; level++) {
-                layer.down[level].resize(scaled(width, level), scaled(height, level));
-                layer.up[level].resize(scaled(width, level), scaled(height, level));
+                layer.down[level].resize(scaled(width, level), scaled(height, level), false);
+                layer.up[level].resize(scaled(width, level), scaled(height, level), false);
             }
         }
     }

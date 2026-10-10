@@ -110,7 +110,7 @@ final class VideoFrameSource {
         int[] pixels = latestFrame.get();
         if (pixels == null) return false;
         if (target.getWidth() == width && target.getHeight() == height) {
-            MemoryUtil.memIntBuffer(target.getPointer(), width * height).put(0, pixels);
+            MemoryUtil.memIntBuffer(((ml.mypals.vectorthree.mixin.minecraft.NativeImageAccessor) (Object) target).vector3$pixels(), width * height).put(0, pixels);
             consumedVersion = version;
             return true;
         }
@@ -118,7 +118,7 @@ final class VideoFrameSource {
         int copyHeight = Math.min(height, target.getHeight());
         for (int y = 0; y < copyHeight; y++) {
             int row = y * width;
-            for (int x = 0; x < copyWidth; x++) target.setPixelABGR(x, y, pixels[row + x]);
+            for (int x = 0; x < copyWidth; x++) target.setPixelRGBA(x, y, pixels[row + x]);
         }
         consumedVersion = version;
         return true;

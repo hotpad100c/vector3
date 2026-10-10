@@ -4,7 +4,7 @@ import ml.mypals.vectorthree.core.Mod;
 import com.mojang.blaze3d.platform.NativeImage;
 import ml.mypals.vectorthree.core.shape.media.ImageDecoder;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -30,7 +30,7 @@ final class ObjModel {
     static final String ROOT = "root";
 
     /** A texture either on disk or in a resource pack. */
-    record TextureRef(@Nullable Path file, @Nullable Identifier resource) {
+    record TextureRef(@Nullable Path file, @Nullable ResourceLocation resource) {
         NativeImage read() throws IOException {
             if (file != null) return ImageDecoder.decode(file);
             if (resource != null) {
@@ -55,7 +55,7 @@ final class ObjModel {
             if (file != null) {
                 ref = new TextureRef(file.resolveSibling(withSuffix(file.getFileName().toString(), suffix)), null);
             } else if (resource != null) {
-                Identifier id = Identifier.tryBuild(resource.getNamespace(), withSuffix(resource.getPath(), suffix));
+                ResourceLocation id = ResourceLocation.tryBuild(resource.getNamespace(), withSuffix(resource.getPath(), suffix));
                 ref = id == null ? null : new TextureRef(null, id);
             } else {
                 ref = null;
@@ -108,7 +108,7 @@ final class ObjModel {
     final List<Range> ranges = new ArrayList<>();
     final List<Part> parts = new ArrayList<>();
 
-    private record Location(@Nullable Path file, @Nullable Identifier resource) {
+    private record Location(@Nullable Path file, @Nullable ResourceLocation resource) {
         static Location of(String source) {
             try {
                 Path path = Path.of(source);
@@ -117,7 +117,7 @@ final class ObjModel {
             } catch (RuntimeException ignored) {
                 // Not a file path, e.g. "namespace:models/x.obj" on Windows.
             }
-            Identifier id = Identifier.tryParse(source);
+            ResourceLocation id = ResourceLocation.tryParse(source);
             return id == null ? new Location(null, null) : new Location(null, id);
         }
 
@@ -127,7 +127,7 @@ final class ObjModel {
             if (resource == null) return this;
             String path = resource.getPath();
             int slash = path.lastIndexOf('/');
-            Identifier id = Identifier.tryBuild(resource.getNamespace(), (slash < 0 ? "" : path.substring(0, slash + 1)) + clean);
+            ResourceLocation id = ResourceLocation.tryBuild(resource.getNamespace(), (slash < 0 ? "" : path.substring(0, slash + 1)) + clean);
             return new Location(null, id);
         }
 

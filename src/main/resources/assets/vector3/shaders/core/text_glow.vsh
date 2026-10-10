@@ -1,7 +1,6 @@
 #version 330
 
-#moj_import <minecraft:dynamictransforms.glsl>
-#moj_import <minecraft:projection.glsl>
+#moj_import <vector3:transforms.glsl>
 
 // Vanilla glyph vertices; the packed light is repurposed: UV2.x = glow strength in eighths.
 in vec3 Position;

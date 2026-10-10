@@ -1,27 +1,33 @@
 package ml.mypals.vectorthree.mc.shape.area;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import com.mojang.blaze3d.PrimitiveTopology;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import ml.mypals.vectorthree.mc.gpu.Gpu;
+import ml.mypals.vectorthree.mc.gpu.GpuBuffer;
+import ml.mypals.vectorthree.mc.gpu.IndexType;
+import ml.mypals.vectorthree.mc.gpu.RenderPass;
+import ml.mypals.vectorthree.mc.render.ShapeDraws;
+import org.lwjgl.system.MemoryUtil;
 
+import java.nio.ByteBuffer;
 
+/** Block quads on the GPU, drawn with sequential quad indices. */
 final class AreaGpuMesh {
     private static final int VERTEX_USAGE = GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST;
 
     private GpuBuffer vertexBuffer;
+    private GpuBuffer indexBuffer;
     private int indexCount;
-    private PrimitiveTopology topology = PrimitiveTopology.TRIANGLES;
+    private int indexCapacity;
 
     void upload(MeshData mesh) {
         close();
         if (mesh == null) return;
         try {
             MeshData.DrawState drawState = mesh.drawState();
-            this.indexCount = drawState.indexCount();
-            this.topology = drawState.primitiveTopology();
-            this.vertexBuffer = RenderSystem.getDevice()
-                    .createBuffer(() -> "vector3_area/vertex", VERTEX_USAGE, mesh.vertexBuffer());
+            indexCount = drawState.indexCount();
+            vertexBuffer = Gpu.device().createBuffer(() -> "vector3_area/vertex", VERTEX_USAGE, mesh.vertexBuffer());
+            ensureIndices();
         } finally {
             mesh.close();
         }
@@ -35,19 +41,30 @@ final class AreaGpuMesh {
             return;
         }
         try {
-            MeshData.DrawState drawState = mesh.drawState();
-            java.nio.ByteBuffer bytes = mesh.vertexBuffer();
+            ByteBuffer bytes = mesh.vertexBuffer();
             int size = bytes.remaining();
             if (vertexBuffer == null || vertexBuffer.size() < size) {
-                close();
-                vertexBuffer = RenderSystem.getDevice().createBuffer(() -> "vector3_area/vertex", VERTEX_USAGE,
+                if (vertexBuffer != null) vertexBuffer.close();
+                vertexBuffer = Gpu.device().createBuffer(() -> "vector3_area/vertex", VERTEX_USAGE,
                         Math.max(size + size / 2, 1 << 16));
             }
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(vertexBuffer.slice(0, size), bytes);
-            indexCount = drawState.indexCount();
-            topology = drawState.primitiveTopology();
+            Gpu.device().createCommandEncoder().writeToBuffer(vertexBuffer.slice(0, size), bytes);
+            indexCount = mesh.drawState().indexCount();
+            ensureIndices();
         } finally {
             mesh.close();
+        }
+    }
+
+    private void ensureIndices() {
+        if (indexCount == 0 || indexBuffer != null && indexCapacity >= indexCount) return;
+        if (indexBuffer != null) indexBuffer.close();
+        ByteBuffer data = ShapeDraws.sequentialIndices(VertexFormat.Mode.QUADS, indexCount / 6 * 4, indexCount);
+        try {
+            indexBuffer = Gpu.device().createBuffer(() -> "vector3_area/index", GpuBuffer.USAGE_INDEX, data);
+            indexCapacity = indexCount;
+        } finally {
+            MemoryUtil.memFree(data);
         }
     }
 
@@ -57,13 +74,24 @@ final class AreaGpuMesh {
 
     GpuBuffer vertexBuffer() { return vertexBuffer; }
     int indexCount() { return indexCount; }
-    PrimitiveTopology topology() { return topology; }
+
+    void draw(RenderPass pass) {
+        if (isEmpty()) return;
+        pass.setVertexBuffer(0, vertexBuffer.slice());
+        pass.setIndexBuffer(indexBuffer, IndexType.INT);
+        pass.drawIndexed(indexCount, 1, 0, 0, 0);
+    }
 
     void close() {
         if (vertexBuffer != null) {
             vertexBuffer.close();
             vertexBuffer = null;
         }
+        if (indexBuffer != null) {
+            indexBuffer.close();
+            indexBuffer = null;
+        }
         indexCount = 0;
+        indexCapacity = 0;
     }
 }

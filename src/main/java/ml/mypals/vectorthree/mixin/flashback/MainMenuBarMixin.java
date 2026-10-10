@@ -39,7 +39,11 @@ public class MainMenuBarMixin {
         for (WindowType type : WindowType.values()) {
             String id = type.name().toLowerCase(Locale.ROOT);
             boolean open = Flashback.getConfig().internal.openedWindows.contains(id);
-            if (ImGui.menuItem(I18n.get("flashback." + id), "", open)) type.toggle();
+            if (ImGui.menuItem(I18n.get("flashback." + id), "", open)) {
+                var opened = Flashback.getConfig().internal.openedWindows;
+                if (!opened.remove(id)) opened.add(id);
+                Flashback.getConfig().delayedSaveToDefaultFolder();
+            }
         }
         ImGui.separator();
         PropertiesWindow.renderMenuItem();

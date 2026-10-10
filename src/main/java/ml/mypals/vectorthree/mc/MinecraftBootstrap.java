@@ -2,6 +2,7 @@ package ml.mypals.vectorthree.mc;
 
 import ml.mypals.vectorthree.mc.compat.GeckoLibCompat;
 import ml.mypals.vectorthree.mc.compat.IrisCompat;
+import ml.mypals.vectorthree.mc.render.VectorShaders;
 import ml.mypals.vectorthree.mc.vfx.ScreenVFXRenderer;
 import ml.mypals.vectorthree.mc.pose.EntityPoses;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
@@ -15,6 +16,7 @@ public final class MinecraftBootstrap {
     public static void init() {
         FontOptions.ensureFontFolder();
         ShapeTrackRegistry.registerDefaults();
+        VectorShaders.register();
         IrisCompat.registerObjPbr();
         GeckoLibCompat.register();
     }
