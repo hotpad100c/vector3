@@ -46,6 +46,8 @@ dependencies {
 	implementation "maven.modrinth:AANobbMI:xJZxADzI"
 	//Iris
 	implementation "maven.modrinth:YL57xq9U:gxZWWnKH"
+	//GeckoLib (optional at runtime)
+	compileOnly "maven.modrinth:8BmcQJ2H:7gaQHok7"
 
 	testImplementation platform("org.junit:junit-bom:5.13.4")
 	testImplementation "org.junit.jupiter:junit-jupiter"

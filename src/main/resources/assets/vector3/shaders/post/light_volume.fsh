@@ -11,12 +11,36 @@ layout(std140) uniform LightSettings {
     vec4 AreaCone;
     vec4 AreaRight;
     vec4 AreaUp;
+    vec4 WorldX;
+    vec4 WorldY;
+    vec4 WorldZ;
+    vec4 VoxelOrigin;
+    ivec4 VoxelMin;
+    ivec4 VoxelWrap;
+    ivec4 VoxelDims;
 };
+#moj_import <vector3:light_voxel.glsl>
+uniform sampler2D VisibilitySampler;
 in vec2 texCoord;
 out vec4 fragColor;
 
+const int ANCHORS = 12;
+
+// An integer hash: sin() based hashes lose precision at pixel coordinates and show up as repeating patterns.
+uint pcg(uint v) {
+    uint state = v * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
 float hashNoise(vec3 cell) {
-    return fract(sin(dot(cell, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+    uvec3 q = uvec3(ivec3(floor(cell)));
+    return float(pcg(q.x ^ pcg(q.y ^ pcg(q.z)))) * (1.0 / 4294967295.0);
+}
+
+// Interleaved gradient noise: neighbouring pixels differ evenly, so the blur afterwards removes it well.
+float pixelNoise(vec2 offset) {
+    return fract(52.9829189 * fract(dot(gl_FragCoord.xy + offset, vec2(0.06711056, 0.00583715))));
 }
 
 float fogNoise(vec3 position) {
@@ -52,8 +76,38 @@ bool areaInterval(vec3 ray, vec3 center, float radius, out float start, out floa
     return end > start;
 }
 
-float screenOcclusion(vec3 point, vec3 emitter) {
-    float phase = hashNoise(vec3(gl_FragCoord.xy, point.z));
+// How much of the light reaches a point, from the light's visibility map; the four nearest directions are blended.
+float mapVisibility(vec3 point, vec3 lightWindow) {
+    vec3 offset = voxelFromView(point) - lightWindow;
+    float reach = length(offset);
+    if (reach < 1e-3) return 1.0;
+    vec2 texel = octEncode(offset / reach) * float(MAP_SIZE) - 0.5;
+    ivec2 base = ivec2(floor(texel));
+    vec2 fraction = texel - vec2(base);
+    float total = 0.0;
+    for (int y = 0; y < 2; y++) {
+        for (int x = 0; x < 2; x++) {
+            vec4 entry = texelFetch(VisibilitySampler, clamp(base + ivec2(x, y), ivec2(0), ivec2(MAP_SIZE - 1)), 0);
+            float visible = reach < entry.x ? (reach < entry.y ? 1.0 : entry.z) : 0.0;
+            total += visible * (x == 0 ? 1.0 - fraction.x : fraction.x) * (y == 0 ? 1.0 - fraction.y : fraction.y);
+        }
+    }
+    return total;
+}
+
+float screenOcclusion(vec3 point, vec3 emitter, float phase) {
+    if (VoxelOrigin.w > 0.5) {
+        vec3 from = voxelFromView(point);
+        vec3 to = voxelFromView(emitter);
+        if (voxelInside(from) && voxelInside(to)) {
+            vec3 path = to - from;
+            float span = length(path);
+            bool unknown;
+            float transmit = voxelTransmit(from, path / max(span, 1e-4), max(span - 0.5, 0.0), 96, unknown);
+            if (voxelEntityBlocked(from, to)) transmit = 0.0;
+            if (transmit < 0.01 || !unknown) return 1.0 - transmit;
+        }
+    }
     vec2 uvJitter = (vec2(phase, fract(phase * 1.618)) - 0.5) * Projection.zw * 1.5;
     float coverage = 0.0;
     for (int i = 0; i < 8; i++) {
@@ -110,26 +164,58 @@ void main() {
     int steps = min(64, (LightDirectionType.w > 0.5 ? 48 : 24)
             + int(clamp(Effects.w / 8.0, 0.0, 16.0)));
     float stepLength = (end - start) / float(steps);
+    bool uniformPieces = LightDirectionType.w > 0.5 && LightDirectionType.w < 1.5;
+    // Point and spot light fall off with the distance to the light, so the ray is cut into pieces of equal angle
+    // as seen from the light: they are short where the ray passes close to it and long far away.
+    float lineDistance = max(length(ray * dot(ray, center) - center), 0.05);
+    float angleStart = atan((start - dot(ray, center)) / lineDistance);
+    float angleEnd = atan((end - dot(ray, center)) / lineDistance);
     float scattering = 0.0;
-    float jitter = hashNoise(vec3(gl_FragCoord.xy, 0.0));
-    float occlusionAnchors[8];
-    for (int anchor = 0; anchor < 8; anchor++) {
+    float jitter = pixelNoise(vec2(0.0));
+    // Shadow rays are cast at a few depths along the view ray. Each pixel puts them at slightly different depths
+    // and aims them at a different point of the light, so the silhouettes of the occluders at the different
+    // depths do not line up into visible layers but average out into one smooth shadow.
+    vec3 pixelBase = vec3(pixelNoise(vec2(0.0)), pixelNoise(vec2(37.0, 11.0)), pixelNoise(vec2(5.0, 71.0)));
+    bool useMap = VoxelMin.w > 0 && Effects.y > 0.001;
+    vec3 lightWindow = voxelFromView(center);
+    float occlusionAnchors[ANCHORS];
+    float softness = LightDirectionType.w > 1.5 ? clamp(radius * 0.02, 0.025, 0.18)
+            : clamp(radius * 0.04, 0.06, 0.4);
+    for (int anchor = 0; anchor < ANCHORS; anchor++) {
         occlusionAnchors[anchor] = 0.0;
-        if (Effects.y <= 0.001) continue;
-        vec3 samplePoint = ray * mix(start, end, (float(anchor) + 0.5) / 8.0);
+        if (Effects.y <= 0.001 || useMap) continue;
+        float seed = float(anchor);
+        // Neighbouring pixels get evenly spread values, shifted along a golden-ratio sequence for each ray, so the
+        // blur that follows averages them into a smooth shadow instead of leaving random grain.
+        vec3 noise = fract(pixelBase + seed * vec3(0.7548776662, 0.5698402910, 0.6180339887));
+        vec3 samplePoint = ray * mix(start, end, (seed + 0.15 + 0.7 * noise.x) / float(ANCHORS));
         vec3 emitter = center;
         if (LightDirectionType.w > 0.5 && LightDirectionType.w < 1.5) {
-            vec3 displacement = samplePoint - center;
-            emitter += AreaRight.xyz * clamp(dot(displacement, AreaRight.xyz),
-                    -AreaCone.x * 0.5, AreaCone.x * 0.5);
-            emitter += AreaUp.xyz * clamp(dot(displacement, AreaUp.xyz),
-                    -AreaCone.y * 0.5, AreaCone.y * 0.5);
+            emitter += AreaRight.xyz * (AreaCone.x * 0.45 * (noise.y * 2.0 - 1.0))
+                    + AreaUp.xyz * (AreaCone.y * 0.45 * (noise.z * 2.0 - 1.0));
+        } else {
+            vec3 axis = samplePoint - center;
+            axis = dot(axis, axis) > 1e-8 ? normalize(axis) : vec3(0.0, 0.0, 1.0);
+            vec3 first = normalize(cross(axis, abs(axis.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+            vec3 second = cross(axis, first);
+            float angle = 6.2831853 * noise.z;
+            emitter += (first * cos(angle) + second * sin(angle)) * (softness * sqrt(noise.y));
         }
-        occlusionAnchors[anchor] = screenOcclusion(samplePoint, emitter);
+        occlusionAnchors[anchor] = screenOcclusion(samplePoint, emitter, noise.y);
     }
     for (int i = 0; i < 64; i++) {
         if (i >= steps) break;
-        vec3 point = ray * (start + (float(i) + jitter) * stepLength);
+        float along = (float(i) + jitter) / float(steps);
+        float distanceAlong = start + along * (end - start);
+        float piece = stepLength;
+        if (!uniformPieces) {
+            float angle = mix(angleStart, angleEnd, along);
+            float offset = lineDistance * tan(angle);
+            distanceAlong = dot(ray, center) + offset;
+            float secant = 1.0 + tan(angle) * tan(angle);
+            piece = lineDistance * secant * (angleEnd - angleStart) / float(steps);
+        }
+        vec3 point = ray * distanceAlong;
         vec3 emitter = center;
         float shape = 1.0;
         float radial;
@@ -175,16 +261,17 @@ void main() {
         vec3 local = vec3(dot(displacement, AreaRight.xyz),
                 dot(displacement, AreaUp.xyz), dot(displacement, LightDirectionType.xyz));
         float variation = 0.85 + 0.3 * fogNoise(local * 2.0);
-        float anchorPosition = clamp((float(i) + jitter) / float(steps) * 8.0 - 0.5, 0.0, 7.0);
-        int anchor = min(int(floor(anchorPosition)), 6);
-        float occlusion = mix(occlusionAnchors[anchor], occlusionAnchors[anchor + 1],
-                anchorPosition - float(anchor));
+        float fraction = clamp((distanceAlong - start) / max(end - start, 1e-4), 0.0, 1.0);
+        float anchorPosition = clamp(fraction * float(ANCHORS) - 0.5, 0.0, float(ANCHORS - 1));
+        int anchor = min(int(floor(anchorPosition)), ANCHORS - 2);
+        float occlusion = useMap ? 1.0 - mapVisibility(point, lightWindow)
+                : mix(occlusionAnchors[anchor], occlusionAnchors[anchor + 1], anchorPosition - float(anchor));
         float visibility = 1.0 - Effects.y * occlusion;
-        scattering += radial * radial * shape * variation * visibility;
+        scattering += radial * radial * shape * variation * visibility * piece;
     }
     float lengthScale = LightDirectionType.w > 0.5 && LightDirectionType.w < 1.5
             ? max(AreaRight.w, 0.1) : max(radius, 0.1);
-    scattering *= stepLength / lengthScale;
+    scattering /= lengthScale;
     fragColor = vec4(LightColorIntensity.rgb * LightColorIntensity.a * Effects.x
             * scattering * 0.55 * (1.0 + Effects.z * 0.3), 1.0);
 }
