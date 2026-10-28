@@ -28,6 +28,7 @@
 		"java": ">=25",
 		"fabric-api": "*",
 		"flashback": "*",
-		"ryansrenderingkit": "*"
+		"ryansrenderingkit": "*",
+		"emergency_exit": "*"
 	}
 }

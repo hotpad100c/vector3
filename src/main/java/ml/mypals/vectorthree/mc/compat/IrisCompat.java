@@ -74,8 +74,4 @@ public final class IrisCompat {
     public static boolean skipExtension() {
         return LOADED && IrisHooks.skipExtension();
     }
-
-    public static void setSkipExtension(boolean skip) {
-        if (LOADED) IrisHooks.setSkipExtension(skip);
-    }
 }

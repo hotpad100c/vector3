@@ -40,7 +40,7 @@ import ml.mypals.vectorthree.mc.shape.model.TexturedObjShape;
 import ml.mypals.vectorthree.core.shape.point.ShapePoint;
 import ml.mypals.vectorthree.mc.shape.text.FontTextShape;
 import ml.mypals.vectorthree.core.shape.text.TextSettings;
-import ml.mypals.vectorthree.mc.render.IrisBypassTarget;
+import ml.mypals.vectorthree.mc.render.ShapeExit;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
@@ -410,7 +410,7 @@ public final class ShapeTrackRegistry {
             textShape.colors.clear();
             textShape.colors.add(color);
         }
-        if (usesBypassOption(state.shapeType())) shape.customData.put(IrisBypassTarget.SHAPE_FLAG, state.bypassShaders());
+        if (usesBypassOption(state.shapeType())) shape.customData.put(ShapeExit.SHAPE_FLAG, state.bypassShaders());
         shape.customData.put(ScreenLayer.SHAPE_FLAG, state.screen());
         if (state.visible() && !WireframeSettings.orDefault(state.wireframe()).hideFaces() && !editorOnlyHidden(state)) shape.enable();
         else shape.disable();

@@ -21,7 +21,7 @@ import java.util.Map;
 
 /**
  * Render types for SDF text. The PARTICLE vertex format is used because Iris never widens it (it only
- * extends BLOCK/ENTITY/glyph formats), so the layout stays fixed when drawn through IrisBypassTarget.
+ * extends BLOCK/ENTITY/glyph formats), so the layout stays fixed when drawn through an EXIT portal.
  * Sampled with linear filtering, which the distance field needs to reconstruct smooth edges.
  */
 final class SdfTextRenderTypes {

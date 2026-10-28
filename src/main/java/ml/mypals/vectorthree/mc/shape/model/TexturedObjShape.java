@@ -29,7 +29,7 @@ import ml.mypals.vectorthree.mc.camera.PreviewPass;
 import ml.mypals.vectorthree.mc.compat.IrisCompat;
 import ml.mypals.vectorthree.mc.pose.EntityPoses;
 import ml.mypals.vectorthree.mc.shape.entity.ShapeEntities;
-import ml.mypals.vectorthree.mc.render.IrisBypassTarget;
+import ml.mypals.vectorthree.mc.render.ShapeExit;
 import ml.mypals.vectorthree.mc.render.ScreenLayer;
 import ml.mypals.vectorthree.core.shape.ShapeState;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
@@ -463,9 +463,8 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
     @Override protected void generateRawGeometry(boolean regenerate) {}
 
     // With a shader pack and bypassShaders set, Iris would still swap our pipeline for its entity program,
-    // which needs normals and light data this mesh lacks (it renders black). Like ImageShape, it then draws with
-    // Iris bypassed into IrisBypassTarget, from RRK's END_MAIN draw where no render pass is open; the target is
-    // blended onto the main target when the level finishes.
+    // which needs normals and light data this mesh lacks (it renders black). Like ImageShape, it then draws in
+    // an EXIT portal, from RRK's END_MAIN draw where no render pass is open.
     @Override
     protected void drawInternal(VertexBuilder builder) {
         if (ScreenLayer.isRendering()) {
@@ -473,22 +472,15 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
             return;
         }
         if (frameDraws.isEmpty() || inMainPass()) return;
-        IrisBypassTarget.beginIrisBypass();
-        boolean skip = IrisCompat.skipExtension();
-        IrisCompat.setSkipExtension(true);
-        try {
-            var target = IrisBypassTarget.prepareForDraw("Obj");
-            assert target.getColorTextureView() != null;
+        ShapeExit.portal(() -> {
+            var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
             try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "vector3_obj",
                     target.getColorTextureView(), Optional.empty(), target.getDepthTextureView(), OptionalDouble.empty())) {
                 RenderSystem.bindDefaultUniforms(pass);
                 draw(pass, false);
                 draw(pass, true);
             }
-        } finally {
-            IrisCompat.setSkipExtension(skip);
-            IrisBypassTarget.endIrisBypass();
-        }
+        });
     }
 
     public static void beginFrame() {
@@ -507,8 +499,8 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
             // at night, where obj_lit would keep its fixed direction lit. No pack means irisExtendsNow() is false
             // and IrisCompat.assignPipeline is a no-op, so the entity render type reaches the vanilla entity shader
             // unchanged; nothing else has to adapt for this path.
-            frameEntity = (IrisBypassTarget.isActive()
-                    && !Boolean.TRUE.equals(customData.get(IrisBypassTarget.SHAPE_FLAG)))
+            frameEntity = (ShapeExit.isActive()
+                    && !Boolean.TRUE.equals(customData.get(ShapeExit.SHAPE_FLAG)))
                     || (!IrisCompat.isPackInUse() && lighting);
             if (frameEntity) {
                 // One light value covers the whole mesh, so a shape whose position's light changed is rebuilt; the
@@ -747,23 +739,11 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
         for (TexturedObjShape shape : PREPARED) {
             if (shape.inMainPass()) shape.draw(pass, false);
         }
-        markShadedDepth();
     }
 
     public static void drawPreparedTranslucent(RenderPass pass) {
         for (TexturedObjShape shape : PREPARED) {
             if (shape.inMainPass()) shape.draw(pass, true);
-        }
-        markShadedDepth();
-    }
-
-    // Shaded models wrote the main depth; shapes drawn later into the bypass target must see it.
-    private static void markShadedDepth() {
-        for (TexturedObjShape shape : PREPARED) {
-            if (shape.frameEntity && !shape.frameDraws.isEmpty()) {
-                IrisBypassTarget.markMainDepthChanged();
-                return;
-            }
         }
     }
 
@@ -780,9 +760,9 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
     }
 
     // Without a pack, or through Iris's entity program, the mesh is drawn inside the main pass; otherwise from
-    // drawInternal into the bypass target.
+    // drawInternal into the EXIT channel.
     private boolean inMainPass() {
-        return frameEntity || !IrisBypassTarget.isActive();
+        return frameEntity || !ShapeExit.isActive();
     }
 
     private void draw(RenderPass pass, boolean translucent) {

@@ -8,7 +8,6 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import java.util.List;
 import java.util.Set;
 
-// Sodium and Iris are optional: their mixins only apply when the mod is installed.
 public final class Vector3MixinPlugin implements IMixinConfigPlugin {
     private static final String PACKAGE = "ml.mypals.vectorthree.mixin.";
 

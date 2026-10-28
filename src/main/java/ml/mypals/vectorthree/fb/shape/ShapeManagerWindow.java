@@ -14,7 +14,6 @@ import imgui.moulberry90.flag.ImGuiCond;
 import imgui.moulberry90.flag.ImGuiTreeNodeFlags;
 import imgui.moulberry90.type.ImBoolean;
 import imgui.moulberry90.type.ImString;
-import ml.mypals.vectorthree.mc.render.IrisBypassTarget;
 import ml.mypals.vectorthree.core.shape.ShapeState;
 import ml.mypals.vectorthree.core.shape.ShapeTimelineSelection;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
@@ -30,7 +29,6 @@ import java.util.Set;
 public final class ShapeManagerWindow {
     private static final ImString search = new ImString("", 128);
     private static final ImBoolean editorMode = new ImBoolean(Preferences.get("editor_mode", false));
-    private static final ImBoolean debugBypassOnly = new ImBoolean(false);
     private static final ImBoolean instantPreview = new ImBoolean(Preferences.get("instant_preview", false));
     private static final ImBoolean autoKey = new ImBoolean(Preferences.get("auto_key", false));
     private static final String DRAG_PAYLOAD = "vector3_shape";
@@ -89,10 +87,6 @@ public final class ShapeManagerWindow {
 
         ImGui.separatorText(I18n.get("vector3.preferences.playback"));
         renderPlaybackLoop();
-
-        ImGui.separatorText(I18n.get("vector3.preferences.rendering"));
-        if (ImGui.checkbox(I18n.get("vector3.shape_manager.debug_bypass_only"), debugBypassOnly))
-            IrisBypassTarget.debugShowOnly = debugBypassOnly.get();
         ImGui.unindent();
     }
 

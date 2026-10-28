@@ -8,7 +8,7 @@ import ml.mypals.ryansrenderingkit.builders.vertexBuilders.VertexBuilder;
 import ml.mypals.ryansrenderingkit.shape.Shape;
 import ml.mypals.ryansrenderingkit.shape.basics.tags.EmptyMesh;
 import ml.mypals.ryansrenderingkit.utils.Helpers;
-import ml.mypals.vectorthree.mc.render.IrisBypassTarget;
+import ml.mypals.vectorthree.mc.render.ShapeExit;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeStorage;
@@ -101,7 +101,7 @@ public final class VideoShape extends Shape implements EmptyMesh {
         float halfWidth = aspect * 0.5f;
         submits.submitCustomGeometry(poseStack, ShapeTrackRegistry.imageType(textureId, seeThrough),
                 (pose, consumer) -> quad(pose, consumer, halfWidth, argb));
-        IrisBypassTarget.renderFeatures(() -> Helpers.renderFeatures(minecraft, submits));
+        ShapeExit.portal(() -> Helpers.renderFeatures(minecraft, submits));
         if (!exporting && source.isLoading()) drawProgress(builder, false);
     }
 
@@ -124,7 +124,7 @@ public final class VideoShape extends Shape implements EmptyMesh {
             if (failed) box(consumer, pose, -halfWidth - grow, y - half - grow, -half - grow, halfWidth + grow, y + half + grow, half + grow, FAILED);
             else if (to > from) box(consumer, pose, from, y - half - grow, -half - grow, to, y + half + grow, half + grow, FILL);
         });
-        IrisBypassTarget.renderFeatures(() -> Helpers.renderFeatures(Minecraft.getInstance(), submits));
+        ShapeExit.portal(() -> Helpers.renderFeatures(Minecraft.getInstance(), submits));
     }
 
     private static Identifier white() {

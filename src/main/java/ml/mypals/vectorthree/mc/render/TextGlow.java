@@ -84,13 +84,11 @@ public final class TextGlow {
         int key = Math.max(1, Math.round(spread * 4));
         Layer previous = routing;
         routing = LAYERS.computeIfAbsent(key, k -> new Layer(k / 4f));
-        IrisBypassTarget.beginIrisBypass();
         routeDepth++;
         try {
-            draw.run();
+            ShapeExit.portal(draw);
         } finally {
             routeDepth--;
-            IrisBypassTarget.endIrisBypass();
             routing = previous;
         }
     }

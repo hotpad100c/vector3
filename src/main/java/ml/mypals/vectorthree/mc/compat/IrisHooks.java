@@ -64,5 +64,4 @@ final class IrisHooks {
     static boolean isRenderingLevel() { return ImmediateState.isRenderingLevel; }
     static void setRenderingLevel(boolean renderingLevel) { ImmediateState.isRenderingLevel = renderingLevel; }
     static boolean skipExtension() { return ImmediateState.skipExtension.get(); }
-    static void setSkipExtension(boolean skip) { ImmediateState.skipExtension.set(skip); }
 }

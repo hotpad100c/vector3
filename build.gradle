@@ -16,6 +16,12 @@ repositories {
 	// See https://docs.gradle.org/current/userguide/declaring_repositories.html
 	// for more information about repositories.
 	exclusiveContent {
+		forRepositories(mavenLocal(), maven { url = "https://jitpack.io" })
+		filter {
+			includeGroup "com.github.Shader-Escape.emergency-exit"
+		}
+	}
+	exclusiveContent {
 		forRepository {
 			maven {
 				name = "Modrinth"
@@ -46,6 +52,8 @@ dependencies {
 	implementation "maven.modrinth:AANobbMI:v4PSXean"
 	//Iris
 	implementation "maven.modrinth:YL57xq9U:bAdKrpw8"
+	implementation("com.github.Shader-Escape.emergency-exit:emergency_exit-fabric:${project.exit_version}") { transitive = false }
+	include("com.github.Shader-Escape.emergency-exit:emergency_exit-fabric:${project.exit_version}")
 	//GeckoLib (optional at runtime)
 	compileOnly "maven.modrinth:8BmcQJ2H:kSxHvs99"
 

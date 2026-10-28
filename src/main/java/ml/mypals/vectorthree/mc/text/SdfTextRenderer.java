@@ -5,7 +5,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import ml.mypals.ryansrenderingkit.builders.vertexBuilders.VertexBuilder;
 import ml.mypals.ryansrenderingkit.shape.minecraftBuiltIn.TextShape;
 import ml.mypals.ryansrenderingkit.utils.Helpers;
-import ml.mypals.vectorthree.mc.render.IrisBypassTarget;
+import ml.mypals.vectorthree.mc.render.ShapeExit;
 import ml.mypals.vectorthree.mc.render.TextGlow;
 import ml.mypals.vectorthree.mc.shape.text.FontTextShape;
 import net.minecraft.client.Minecraft;
@@ -89,7 +89,7 @@ public final class SdfTextRenderer {
                         (pose, consumer) -> {
                             for (Quad quad : quads) if (quad.page() == page) emit(pose, consumer, quad);
                         }));
-        IrisBypassTarget.renderFeatures(() -> Helpers.renderFeatures(minecraft, submits));
+        ShapeExit.portal(() -> Helpers.renderFeatures(minecraft, submits));
         if (!glowQuads.isEmpty()) {
             SubmitNodeStorage glowSubmits = new SubmitNodeStorage();
             glowQuads.stream().mapToInt(Quad::page).distinct().forEach(page ->

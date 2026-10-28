@@ -10,7 +10,7 @@ import ml.mypals.ryansrenderingkit.builders.vertexBuilders.VertexBuilder;
 import ml.mypals.ryansrenderingkit.shape.Shape;
 import ml.mypals.ryansrenderingkit.shape.basics.tags.EmptyMesh;
 import ml.mypals.ryansrenderingkit.utils.Helpers;
-import ml.mypals.vectorthree.mc.render.IrisBypassTarget;
+import ml.mypals.vectorthree.mc.render.ShapeExit;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeStorage;
@@ -90,7 +90,7 @@ public final class ImageShape extends Shape implements EmptyMesh {
         float halfWidth = texture.aspect() * 0.5f;
         submits.submitCustomGeometry(poseStack, ShapeTrackRegistry.imageType(texture.id(), seeThrough),
                 (pose, consumer) -> quad(pose, consumer, halfWidth, argb));
-        IrisBypassTarget.renderFeatures(() -> Helpers.renderFeatures(minecraft, submits));
+        ShapeExit.portal(() -> Helpers.renderFeatures(minecraft, submits));
     }
 
     private static void quad(PoseStack.Pose pose, VertexConsumer consumer, float halfWidth, int argb) {

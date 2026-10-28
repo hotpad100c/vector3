@@ -130,7 +130,7 @@
 		"minecraft.iris.BuiltInShapeIrisBypassMixin",
 		"minecraft.iris.BuilderManagerIrisBypassMixin",
 		"minecraft.iris.HelpersIrisBypassMixin",
-		"minecraft.iris.LevelRendererIrisBypassMixin",
+		"minecraft.LevelRendererTextGlowMixin",
 		"minecraft.iris.pack.VanillaChunkFadeMixin",
 		"minecraft.iris.skyOverride.HorizonRendererMixin",
 		"minecraft.iris.skyOverride.IrisRenderingPipelineMixin",

@@ -130,9 +130,12 @@ public final class LightRenderer {
         for (Light requested : current) {
             Light light = shown(requested);
             if (light == null || light.intensity() <= 0 || light.radius() <= 0) continue;
-            // Point and spot lights' haze looks its shadows up in a map baked from the voxel copy.
+            // The haze of every light type looks its shadows up in a map baked from the voxel copy.
             boolean visibilityMap = voxelReady && light.volume() > 0 && light.shadow() > 0
-                    && light.type() != Light.Type.AREA && VoxelWorld.contains(light.position());
+                    && VoxelWorld.contains(light.position());
+            // A light that only shines forward keeps its map on the hemisphere in front of it.
+            boolean hemisphere = light.type() == Light.Type.AREA
+                    || light.type() == Light.Type.SPOT && light.outerAngle() <= 80;
             Vector3f offset = new Vector3f((float) (light.position().x - camera.position().x),
                     (float) (light.position().y - camera.position().y),
                     (float) (light.position().z - camera.position().z));
@@ -187,7 +190,7 @@ public final class LightRenderer {
                         .putIVec4(VoxelWorld.minX(), VoxelWorld.minY(), VoxelWorld.minZ(), visibilityMap ? 1 : 0)
                         .putIVec4(Math.floorMod(VoxelWorld.minX(), VoxelLayout.GX),
                                 Math.floorMod(VoxelWorld.minY(), VoxelLayout.GY),
-                                Math.floorMod(VoxelWorld.minZ(), VoxelLayout.GZ), 0)
+                                Math.floorMod(VoxelWorld.minZ(), VoxelLayout.GZ), hemisphere ? 1 : 0)
                         .putIVec4(VoxelLayout.GX, VoxelLayout.GY, VoxelLayout.GZ, VoxelWorld.boxCount()).get();
                 RenderSystem.getDevice().createCommandEncoder().writeToBuffer(settings.slice(), data);
             }
