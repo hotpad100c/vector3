@@ -45,7 +45,7 @@ public abstract class ReplayServerProjectTimeMixin {
 
     @Inject(method = "getTotalReplayTicks", at = @At("HEAD"), cancellable = true)
     private void vector3$projectTotal(CallbackInfoReturnable<Integer> cir) {
-        if (ProjectClock.active()) cir.setReturnValue(ProjectClock.map().end());
+        if (ProjectClock.active()) cir.setReturnValue(ProjectClock.end());
     }
 
     // The fraction between two server ticks is the archive clock's own time-based one; only its base is replaced.

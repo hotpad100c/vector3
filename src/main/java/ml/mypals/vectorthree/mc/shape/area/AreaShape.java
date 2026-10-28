@@ -64,6 +64,7 @@ public class AreaShape extends Shape implements EmptyMesh {
     private AABB sourceBounds;
     private AreaOptions options = AreaOptions.DEFAULT;
     private boolean projectionShown;
+    private boolean suppressSource = true;
     private float projectionAlpha = 1.0f;
     private AreaProjection.Projection projection;
     // On the UI layer only the baked copy is drawn, flat on the screen; the source region stays in the world.
@@ -91,6 +92,11 @@ public class AreaShape extends Shape implements EmptyMesh {
         options = AreaOptions.orDefault(state.areaOptions());
         screen = state.screen();
         projectionShown = state.visible() && ((state.color() >>> 24) & 0xFF) > 0;
+        if (suppressSource != state.visible()) {
+            suppressSource = state.visible();
+            if (!suppressSource) AreaSuppression.clear(shapeId);
+            else if (sourceBounds != null) rebakeRegion();
+        }
         projectionAlpha = ((state.color() >>> 24) & 0xFF) / 255.0f;
         publishProjection();
     }
@@ -166,7 +172,7 @@ public class AreaShape extends Shape implements EmptyMesh {
         drawFailed = false;
         blockEntityDrawFailed = false;
         bakeContent(level, bakedMin, bakedMax);
-        AreaSuppression.set(shapeId, bakedMin, bakedMax);
+        if (suppressSource) AreaSuppression.set(shapeId, bakedMin, bakedMax);
     }
 
     protected void bakeContent(ClientLevel level, BlockPos min, BlockPos max) {

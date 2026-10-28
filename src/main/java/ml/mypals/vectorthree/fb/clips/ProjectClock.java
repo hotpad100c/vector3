@@ -1,6 +1,9 @@
 package ml.mypals.vectorthree.fb.clips;
 
+import com.moulberry.flashback.Flashback;
 import com.moulberry.flashback.keyframe.Keyframe;
+import com.moulberry.flashback.playback.ReplayServer;
+import com.moulberry.flashback.record.FlashbackMeta;
 import com.moulberry.flashback.state.EditorScene;
 import com.moulberry.flashback.state.KeyframeTrack;
 import ml.mypals.vectorthree.core.clips.ClipRef;
@@ -17,6 +20,7 @@ import java.util.Map;
  */
 public final class ProjectClock {
     private static volatile TimeMap map = TimeMap.EMPTY;
+    private static volatile int end;
     private static volatile int tick;
     private static volatile int lastTick;
     private static volatile Object server;
@@ -25,6 +29,7 @@ public final class ProjectClock {
 
     public static void reset() {
         map = TimeMap.EMPTY;
+        end = 0;
         tick = 0;
         lastTick = 0;
         playing = false;
@@ -37,6 +42,10 @@ public final class ProjectClock {
 
     public static TimeMap map() {
         return map;
+    }
+
+    public static int end() {
+        return end;
     }
 
     public static int tick() {
@@ -82,6 +91,15 @@ public final class ProjectClock {
                 if (ref.composed()) segments.add(new TimeMap.Segment(entry.getKey(), ref.length(), ref.visibleStart()));
             }
             next = TimeMap.of(segments);
+        }
+        ReplayServer server = Flashback.getReplayServer();
+        if (scene != null && server != null) {
+            FlashbackMeta meta = server.getMetadata();
+            int length = ProjectLength.of(scene, EmptyProject.isEmptyProject(meta));
+            if (next.isEmpty() && length > meta.totalTicks) next = TimeMap.of(List.of(new TimeMap.Segment(0, meta.totalTicks, 0)));
+            end = Math.max(next.end(), next.isEmpty() ? 0 : length);
+        } else {
+            end = next.end();
         }
         map = next;
     }

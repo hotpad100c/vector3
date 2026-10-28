@@ -29,11 +29,12 @@ import java.util.function.Consumer;
 @Mixin(EditorScene.class)
 public class EditorSceneMixin implements PrefabGroupHolder.Scene, ClipProject.ClearableHistory,
         HistoryWindow.SceneHistory, PlaybackRange.Holder,
-        Globals.Holder {
+        Globals.Holder, ml.mypals.vectorthree.fb.clips.ProjectLength.Holder {
     @Final
     @Shadow public List<KeyframeTrack> keyframeTracks;
     @Unique private PrefabGroupStore vector3$prefabGroups;
     @Unique private boolean vector3$loopPlayback;
+    @Unique private int vector3$projectLength;
     // Saved with the scene by Flashback's reflective Gson.
     @Unique private GlobalVariable[] vector3$globals;
 
@@ -48,6 +49,8 @@ public class EditorSceneMixin implements PrefabGroupHolder.Scene, ClipProject.Cl
 
     @Override public EditorSceneHistory vector3$history() { return history; }
     @Override public boolean vector3$loopPlayback() { return vector3$loopPlayback; }
+    @Override public int vector3$projectLength() { return vector3$projectLength; }
+    @Override public void vector3$setProjectLength(int ticks) { vector3$projectLength = ticks; }
     @Override public void vector3$setLoopPlayback(boolean enabled) { vector3$loopPlayback = enabled; }
 
     @Override

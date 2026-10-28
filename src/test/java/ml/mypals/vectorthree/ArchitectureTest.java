@@ -80,6 +80,10 @@ class ArchitectureTest {
     }
 
     private static void check(String file, Zone zone, String imported, List<String> violations) {
+        if (imported.startsWith(BASE + "mcp.") && !file.startsWith("mcp/")) {
+            violations.add(file + " -> mcp (" + imported + "), mcp must stay detachable");
+            return;
+        }
         if (imported.startsWith(BASE)) {
             String layer = layerOf(imported.substring(BASE.length()));
             if (!zone.mayUse.contains(layer)) violations.add(file + " -> " + layer + " (" + imported + ")");

@@ -39,7 +39,7 @@ public class EditorSceneHistoryMixin implements ClipProject.ResettableHistory, m
      */
     @Inject(method = "push", at = @At("RETURN"))
     private void vector3$mergeDrag(EditorScene scene, EditorSceneHistoryEntry entry, CallbackInfo ci) {
-        boolean ui = com.moulberry.flashback.editor.ui.ReplayUI.isActive();
+        boolean ui = com.moulberry.flashback.editor.ui.ReplayUI.isActive() && !ml.mypals.vectorthree.fb.editor.ScriptedEdit.active();
         int active = ui ? imgui.moulberry90.internal.ImGui.getActiveID() : 0;
         double pressTime = ui ? imgui.moulberry90.ImGui.getIO().getMouseClickedTime(0) : 0;
         boolean held = active != 0 && imgui.moulberry90.ImGui.isMouseDown(0);

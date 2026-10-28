@@ -70,6 +70,10 @@ public final class PreviewPass {
         return image == null ? null : image.getColorTextureView();
     }
 
+    public static @Nullable RenderTarget target() {
+        return image;
+    }
+
     public static float aspect() {
         return image == null ? 1 : (float) image.width / Math.max(1, image.height);
     }

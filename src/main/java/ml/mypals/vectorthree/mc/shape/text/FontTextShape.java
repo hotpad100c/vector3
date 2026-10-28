@@ -41,8 +41,13 @@ public final class FontTextShape extends TextShape {
     public FontTextShape(TextSettings settings, Color color, boolean seeThrough) {
         super(Shape.RenderingType.BATCH, transformer -> {}, Vec3.ZERO,
                 Arrays.asList(settings.value().split("\\R", -1)), List.of(color),
-                BillBoardMode.valueOf(settings.billboard()), seeThrough, settings.shadow(), settings.outline());
+                billboard(settings.billboard()), seeThrough, settings.shadow(), settings.outline());
         font = settings.fontOrDefault();
+    }
+
+    public static BillBoardMode billboard(String id) {
+        for (BillBoardMode mode : BillBoardMode.values()) if (mode.name().equalsIgnoreCase(id)) return mode;
+        return BillBoardMode.ALL;
     }
 
     /** A font setting naming a .ttf/.otf/.ttc file, or a definition backed by one, uses vector3's SDF

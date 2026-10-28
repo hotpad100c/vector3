@@ -380,7 +380,7 @@ public final class ShapeTrackRegistry {
             textShape.shadow = settings.shadow();
             textShape.outline = settings.outline();
             textShape.setBillboardMode(state.screen() ? TextShape.BillBoardMode.FIXED
-                    : TextShape.BillBoardMode.valueOf(settings.billboard()));
+                    : FontTextShape.billboard(settings.billboard()));
             if (textShape instanceof FontTextShape fontShape) {
                 fontShape.font = settings.fontOrDefault();
                 fontShape.outlineColor = state.outlineColor();

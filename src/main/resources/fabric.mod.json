@@ -16,7 +16,8 @@
 	"environment": "client",
 	"entrypoints": {
 		"client": [
-			"ml.mypals.vectorthree.Vector3"
+			"ml.mypals.vectorthree.Vector3",
+			"ml.mypals.vectorthree.mcp.McpMod"
 		]
 	},
 	"mixins": [

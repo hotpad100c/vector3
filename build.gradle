@@ -81,6 +81,11 @@ processResources {
 	filesMatching("fabric.mod.json") {
 		expand "version": version
 	}
+
+	from(rootDir) {
+		include "features.en.md", "expressions.md"
+		into "assets/vector3/mcp"
+	}
 }
 
 tasks.withType(JavaCompile).configureEach {
