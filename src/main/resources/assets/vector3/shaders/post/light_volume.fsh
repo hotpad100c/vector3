@@ -82,7 +82,15 @@ float mapVisibility(vec3 point, vec3 lightWindow) {
     vec3 offset = voxelFromView(point) - lightWindow;
     float reach = length(offset);
     if (reach < 1e-3) return 1.0;
-    vec2 texel = octEncode(offset / reach) * float(MAP_SIZE) - 0.5;
+    vec2 coordinate;
+    if (VoxelWrap.w > 0) {
+        vec3 local = vec3(dot(offset, voxelDirection(AreaRight.xyz)), dot(offset, voxelDirection(AreaUp.xyz)),
+                dot(offset, voxelDirection(LightDirectionType.xyz)));
+        coordinate = hemiOctEncode(normalize(vec3(local.xy, max(local.z, 1e-3))));
+    } else {
+        coordinate = octEncode(offset / reach);
+    }
+    vec2 texel = coordinate * float(MAP_SIZE) - 0.5;
     ivec2 base = ivec2(floor(texel));
     vec2 fraction = texel - vec2(base);
     float total = 0.0;

@@ -120,6 +120,21 @@ vec2 octEncode(vec3 n) {
     return n.xy * 0.5 + 0.5;
 }
 
+vec3 voxelDirection(vec3 view) {
+    return vec3(dot(WorldX.xyz, view), dot(WorldY.xyz, view), dot(WorldZ.xyz, view));
+}
+
+vec3 hemiOctDecode(vec2 e) {
+    e = e * 2.0 - 1.0;
+    vec2 t = vec2(e.x + e.y, e.x - e.y) * 0.5;
+    return normalize(vec3(t, 1.0 - abs(t.x) - abs(t.y)));
+}
+
+vec2 hemiOctEncode(vec3 v) {
+    vec2 p = v.xy / (abs(v.x) + abs(v.y) + v.z);
+    return vec2(p.x + p.y, p.x - p.y) * 0.5 + 0.5;
+}
+
 // Distance along the ray to the first opaque block, or `range` when there is none. The first half block is
 // skipped so a light set into a block is not shut in by it.
 float voxelDistance(vec3 origin, vec3 direction, float range, out float glassStart, out float glassTransmit) {
