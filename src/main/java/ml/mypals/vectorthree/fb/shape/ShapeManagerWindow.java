@@ -159,7 +159,6 @@ public final class ShapeManagerWindow {
         ImGui.popID();
     }
 
-    // The empty space under the tree: dropping a shape here makes it a root again.
     private static void renderUnparentZone() {
         boolean dragging = ImGui.getDragDropPayload(DRAG_PAYLOAD) != null;
         if (dragging) ImGui.textDisabled(I18n.get("vector3.shape_manager.drop_to_unparent"));

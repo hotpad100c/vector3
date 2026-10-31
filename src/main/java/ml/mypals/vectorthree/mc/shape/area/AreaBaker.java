@@ -46,9 +46,6 @@ final class AreaBaker {
         BufferBuilder cutoutBuilder = newBuilder(AreaRenderType.getCutout());
         BufferBuilder translucentBuilder = newBuilder(AreaRenderType.get());
         Output output = new Output(solidBuilder, cutoutBuilder, translucentBuilder);
-        // Every quad routes to the same single target regardless of layer — the outline is one
-        // unified silhouette of the whole bake, not split by material. Vertex color is ignored (see
-        // OutlineCapture) since the outline is always filled with the shape's own outlineColor.
         OutlineCapture outlineCapture = new OutlineCapture();
         Output outlineOutput = new Output(outlineCapture, outlineCapture, outlineCapture);
         List<BlockEntity> blockEntities = new ArrayList<>();
@@ -95,19 +92,6 @@ final class AreaBaker {
         return new BufferBuilder(new ByteBufferBuilder(2048), renderType.primitiveTopology(), renderType.format());
     }
 
-    /**
-     * Bridges ModelBlockRenderer/FluidRenderer's per-block output callbacks into up to three
-     * VertexConsumer targets, routing each quad by its own {@code ChunkSectionLayer} (blocks: from the
-     * BakedQuad's own material info; fluids: from the layer FluidRenderer itself asks for via
-     * getBuilder). Works against any VertexConsumer — a GPU-bound BufferBuilder for solid/cutout/
-     * translucent, or an OutlineCapture for the CPU-side outline.
-     * <p>
-     * FluidRenderer.tesselate writes vertex positions as {@code (pos.getX() & 15, ...)} — section-local
-     * 0..15, not the absolute x/y/z we pass ModelBlockRenderer.tesselateBlock/putBlockBakedQuad — since
-     * real chunk rendering re-adds the section origin via a per-section transform at draw time, which we
-     * don't have. getBuilder() wraps the chosen target to add that origin back itself, so fluid vertices
-     * land in the same absolute-world space as block vertices.
-     */
     private static final class Output implements BlockQuadOutput, FluidRenderer.Output {
         private final VertexConsumer solidTarget;
         private final VertexConsumer cutoutTarget;
@@ -140,7 +124,6 @@ final class AreaBaker {
         }
     }
 
-    /** Adds a constant offset to every vertex position written through it; everything else passes through. */
     private record SectionOffsetVertexConsumer(VertexConsumer delegate, float dx, float dy, float dz)
             implements VertexConsumer {
         @Override
@@ -198,14 +181,6 @@ final class AreaBaker {
         }
     }
 
-    /**
-     * Records position+uv (only what OutlineVertex needs — the outline is always filled with a flat
-     * outlineColor at submit time, not the baked per-vertex AO color) instead of writing into a GPU
-     * buffer, since the outline has to be replayed through SubmitNodeStorage.submitCustomGeometry's
-     * immediate-mode callback each frame. addVertex starts a new vertex; its attributes arrive via the
-     * following setXxx calls, so each vertex is only committed once the next one starts (or finish()
-     * runs) — the same "pending vertex" pattern BufferBuilder itself uses internally.
-     */
     private static final class OutlineCapture implements VertexConsumer {
         private final List<OutlineVertex> vertices = new ArrayList<>();
         private boolean hasPending;

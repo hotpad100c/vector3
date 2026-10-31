@@ -8,6 +8,7 @@ import com.moulberry.flashback.keyframe.Keyframe;
 import com.moulberry.flashback.keyframe.KeyframeRegistry;
 import com.moulberry.flashback.keyframe.KeyframeType;
 import com.moulberry.flashback.combo_options.TrackingBodyPart;
+import com.moulberry.flashback.keyframe.impl.AudioKeyframe;
 import com.moulberry.flashback.keyframe.impl.BlockOverrideKeyframe;
 import com.moulberry.flashback.keyframe.impl.CameraOrbitKeyframe;
 import com.moulberry.flashback.keyframe.impl.CameraShakeKeyframe;
@@ -17,12 +18,14 @@ import com.moulberry.flashback.keyframe.impl.TickrateKeyframe;
 import com.moulberry.flashback.keyframe.impl.TimeOfDayKeyframe;
 import com.moulberry.flashback.keyframe.impl.TimelapseKeyframe;
 import com.moulberry.flashback.keyframe.impl.TrackEntityKeyframe;
+import ml.mypals.vectorthree.fb.custom.CustomKeyframeType;
 import ml.mypals.vectorthree.mcp.tool.ToolException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
 
@@ -61,7 +64,7 @@ public final class KeyframeJson {
     public static JsonObject defaults(KeyframeType<?> type) {
         Keyframe keyframe;
         try {
-            keyframe = type.createDirect();
+            keyframe = type instanceof CustomKeyframeType<?> custom ? custom.defaultKeyframe() : type.createDirect();
         } catch (RuntimeException exception) {
             throw new ToolException("Keyframe type " + type.id() + " has no default keyframe: " + exception.getMessage());
         }
@@ -78,6 +81,7 @@ public final class KeyframeJson {
             case "TIME_OF_DAY" -> new TimeOfDayKeyframe(6000);
             case "FREEZE" -> new FreezeKeyframe(true, 0);
             case "BLOCK_OVERRIDE" -> new BlockOverrideKeyframe();
+            case "AUDIO" -> new AudioKeyframe(Path.of("C:/music/example.ogg"));
             case "CAMERA_SHAKE" -> new CameraShakeKeyframe(1, 0.5f, 1, 0.5f, false);
             case "CAMERA_ORBIT" -> {
                 Vec3 eye = Minecraft.getInstance().gameRenderer.mainCamera().position();

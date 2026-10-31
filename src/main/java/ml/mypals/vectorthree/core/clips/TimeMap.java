@@ -4,11 +4,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/**
- * Maps project ticks (the timeline) to replay ticks (the open archive). Each segment plays {@code length} replay ticks
- * starting at {@code physical} from project tick {@code start}. Between and around segments the project has gaps,
- * where the replay holds the last frame it showed (before the first segment, that segment's first frame).
- */
 public final class TimeMap {
     public static final TimeMap EMPTY = new TimeMap(List.of());
 
@@ -24,7 +19,6 @@ public final class TimeMap {
         this.segments = segments;
     }
 
-    /** Segments in any order; empty ones are dropped and a segment overlapped by the next one is cut short. */
     public static TimeMap of(List<Segment> raw) {
         List<Segment> sorted = new ArrayList<>(raw.stream().filter(segment -> segment.length() > 0).toList());
         sorted.sort(Comparator.comparingInt(Segment::start));
@@ -41,7 +35,6 @@ public final class TimeMap {
         return segments.isEmpty();
     }
 
-    /** The tick after the last segment ends. */
     public int end() {
         return segments.isEmpty() ? 0 : segments.getLast().end();
     }
@@ -65,7 +58,6 @@ public final class TimeMap {
         return index < 0 || project >= segments.get(index).end();
     }
 
-    /** The replay tick shown at project tick {@code project}. */
     public int physical(int project) {
         if (segments.isEmpty()) return project;
         int index = indexAtOrBefore(project);

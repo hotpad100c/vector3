@@ -30,12 +30,6 @@ import java.util.TreeMap;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
-/**
- * Applies a track's expressions to what it evaluates to. Nothing here knows any keyframe type: the evaluated value is
- * rebuilt into a keyframe, and its own editor is replayed with the expressions' results (see MultiEditSession), in a
- * private ImGui context. Types whose value can't be rebuilt get the results replayed into copies of the keyframes
- * around the tick instead, which then interpolate to them.
- */
 public final class ExpressionRuntime {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Set<KeyframeTrack> ACTIVE = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -54,7 +48,6 @@ public final class ExpressionRuntime {
 
     private ExpressionRuntime() {}
 
-    /** True while an editor runs for an expression, so it must not re-apply keyframes or touch the world. */
     public static boolean evaluating() {
         return evaluating > 0;
     }
@@ -67,9 +60,11 @@ public final class ExpressionRuntime {
         ACTIVE.add(track);
         try {
             KeyframeChange change = original.get();
-            // A driven track holds its first keyframe before it, so the expressions still run there.
-            if (change == null && !track.keyframesByTick.isEmpty() && tick < track.keyframesByTick.firstKey()) {
-                change = track.keyframesByTick.firstEntry().getValue().createChange();
+            // A driven track holds its first keyframe before it and its last after it (where Flashback gives no change),
+            // so the expressions still run there.
+            if (change == null && !track.keyframesByTick.isEmpty()) {
+                if (tick < track.keyframesByTick.firstKey()) change = track.keyframesByTick.firstEntry().getValue().createChange();
+                else if (tick > track.keyframesByTick.lastKey()) change = track.keyframesByTick.lastEntry().getValue().createChange();
             }
             if (change == null) return null;
             // Past the last keyframe Flashback evaluates the track at that keyframe's tick; time goes on regardless.
@@ -94,7 +89,6 @@ public final class ExpressionRuntime {
         return ACTIVE.contains(track);
     }
 
-    /** What the track evaluates to at {@code tick} with its expressions left out. */
     static @Nullable KeyframeChange withoutExpressions(KeyframeTrack track, float tick) {
         if (!ACTIVE.add(track)) return track.createKeyframeChange(tick, null);
         try {
@@ -166,7 +160,6 @@ public final class ExpressionRuntime {
         return result != null ? result : change;
     }
 
-    /** Runs an editor pass for an expression in the private ImGui context. */
     static boolean runEditor(Runnable pass) {
         return HeadlessImGui.run(() -> {
             evaluating++;
@@ -208,7 +201,6 @@ public final class ExpressionRuntime {
                 new ExpressionBindings.Status(error.getMessage(), error.position(), null, false, lets, null));
     }
 
-    /** The compiled program, cached; throws its parse error. */
     static Program program(String source, boolean template) {
         Compiled compiled = compile(source, template);
         if (compiled.error() != null) throw compiled.error();

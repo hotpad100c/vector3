@@ -157,7 +157,6 @@ public abstract class AudioKeyframeTrimMixin implements AudioTrim, AudioLevel, A
         ImGui.textDisabled(I18n.get("vector3.audio.beat_count", vector3$beats.length));
     }
 
-    // Pitch plays the file faster, so it spans fewer timeline ticks.
     @Inject(method = "getCustomWidthInTicks", at = @At("RETURN"), cancellable = true)
     private void vector3$trimmedWidth(CallbackInfoReturnable<Float> cir) {
         float full = cir.getReturnValueF();

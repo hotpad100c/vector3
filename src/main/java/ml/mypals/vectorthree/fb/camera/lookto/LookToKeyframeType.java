@@ -18,7 +18,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.TreeMap;
 
-/** Forces the camera to look at a target between a keyframe and the next, until one ends the scope. */
 public final class LookToKeyframeType extends CustomKeyframeType<LookTo> {
     public static final LookToKeyframeType INSTANCE = new LookToKeyframeType();
 

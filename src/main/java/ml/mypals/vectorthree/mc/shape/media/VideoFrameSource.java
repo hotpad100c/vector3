@@ -55,7 +55,6 @@ final class VideoFrameSource {
 
     boolean isReady() { return ready; }
     boolean failed() { return failed; }
-    /** True while opening, or while a seek has been waiting for its frame for a noticeable time. */
     boolean isLoading() {
         if (failed) return false;
         if (!ready || frameVersion.get() == 0) return true;
@@ -76,12 +75,10 @@ final class VideoFrameSource {
         }
     }
 
-    /** Blocks until the file has opened (or failed to); false if it is not usable in time. */
     boolean awaitOpen(long timeoutMillis) {
         return await(timeoutMillis, () -> ready || failed) && ready;
     }
 
-    /** Blocks until the frame for the last requested time has been published; false on timeout. */
     boolean awaitServed(long timeoutMillis) {
         return await(timeoutMillis, () -> servedId >= requestId);
     }
@@ -103,7 +100,6 @@ final class VideoFrameSource {
         return true;
     }
 
-    /** Copies the newest decoded frame into {@code target} if one has arrived since the last call. */
     boolean pollFrame(NativeImage target) {
         long version = frameVersion.get();
         if (version == consumedVersion) return false;
@@ -181,7 +177,6 @@ final class VideoFrameSource {
                 seconds = requestedSeconds;
                 id = requestId;
                 if (seconds == lastRequested) {
-                    // The shown frame was asked for again after another time: nothing to decode.
                     if (servedId != id) {
                         servedId = id;
                         requestLock.notifyAll();

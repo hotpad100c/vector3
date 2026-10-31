@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.TreeMap;
 
-/** What a track does after its last keyframe: hold (Flashback's default), loop, or ping-pong back and forth. */
 public enum TrackRepeat {
     NONE, LOOP, PING_PONG;
 
@@ -29,7 +28,6 @@ public enum TrackRepeat {
         return "vector3.repeat." + name().toLowerCase(java.util.Locale.ROOT);
     }
 
-    /** The tick inside the keyframes' span that {@code tick} plays, past the last keyframe. */
     public float remap(TreeMap<Integer, Keyframe> keyframes, float tick) {
         if (this == NONE || keyframes.size() < 2) return tick;
         int first = keyframes.firstKey(), last = keyframes.lastKey();

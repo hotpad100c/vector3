@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 
-/** Switches RRK shapes off for one render pass and back on afterwards. */
 public final class ShapeHider {
     private final List<Shape> hidden = new ArrayList<>();
 

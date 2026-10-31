@@ -10,14 +10,9 @@ import net.minecraft.client.Minecraft;
 
 import java.util.List;
 
-/**
- * Flashback's timeline window as the rest of vector3 sees it. Everything that reads or writes TimelineWindow's private
- * state goes through here, so a change in Flashback's timeline touches this class and {@link TimelineWindowAccessor} only.
- */
 public final class Timeline {
     private Timeline() {}
 
-    /** Only non-null while the timeline is rendering. */
     public static EditorScene scene() { return TimelineWindowAccessor.vector3$scene(); }
 
     public static EditorState state() { return TimelineWindowAccessor.vector3$state(); }
@@ -37,7 +32,6 @@ public final class Timeline {
         setEditingTick(tick);
     }
 
-    /** The timeline's screen rectangle and mouse position. */
     public static float x() { return TimelineWindowAccessor.vector3$x(); }
 
     public static float y() { return TimelineWindowAccessor.vector3$y(); }
@@ -64,10 +58,8 @@ public final class Timeline {
 
     public static int grabbedTrack() { return TimelineWindowAccessor.vector3$grabbedTrack(); }
 
-    /** Call before mutating the scene inside the timeline. */
     public static void upgradeToSceneWrite() { TimelineWindowAccessor.vector3$upgradeToSceneWrite(); }
 
-    /** A timeline-relative x to a replay tick, and back. */
     public static int tickAt(float timelineX) { return TimelineWindowAccessor.vector3$tickAt(timelineX); }
 
     public static int xOf(int tick) { return TimelineWindowAccessor.vector3$xOf(tick); }
@@ -83,7 +75,6 @@ public final class Timeline {
         setEditing(-1, -1);
     }
 
-    /** After changing keyframes: mark the replay dirty and re-apply them. */
     public static void keyframesChanged() {
         state().markDirty();
         ((MinecraftExt) Minecraft.getInstance()).flashback$applyKeyframes();

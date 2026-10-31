@@ -45,11 +45,11 @@ public final class TrackTools {
                 Schema.object().string("type", "Keyframe type id", true),
                 args -> ClientThread.call(() -> {
                     KeyframeType<?> type = KeyframeJson.type(args.string("type"));
-                    ToolResult result = ToolResult.json(KeyframeJson.defaults(type));
-                    if (type.id().equals("CAMERA")) {
-                        result.addText("CAMERA position is the camera entity's feet; the lens is 1.62 blocks higher. "
-                                + "Write \"eye\": [x, y, z] instead of \"position\" to place the lens directly. yaw/pitch/roll are degrees.");
-                    }
+                    JsonObject example = KeyframeJson.defaults(type);
+                    KeyframeNotes.addDefaultExtras(type.id(), example);
+                    ToolResult result = ToolResult.json(example);
+                    String notes = KeyframeNotes.notes(type.id());
+                    if (notes != null) result.addText(notes);
                     return result;
                 }));
         tools.add("list_tracks", "Lists the timeline tracks of the open replay with their index, type, name and keyframe ticks.",
@@ -149,7 +149,11 @@ public final class TrackTools {
         KeyframeType<?> type = KeyframeJson.type(args.string("type"));
         JsonObject patches = args.has("keyframes") ? args.object("keyframes") : new JsonObject();
         int index = addTrack(type, args.string("name", null), args.has("color") ? args.integer("color") : null, patches,
-                () -> KeyframeJson.defaults(type), "add " + type.id() + " track");
+                () -> {
+                    JsonObject base = KeyframeJson.defaults(type);
+                    KeyframeNotes.addDefaultExtras(type.id(), base);
+                    return base;
+                }, "add " + type.id() + " track");
         return ToolResult.json(Editor.read(scene -> summary(scene.keyframeTracks.get(index), index)));
     }
 

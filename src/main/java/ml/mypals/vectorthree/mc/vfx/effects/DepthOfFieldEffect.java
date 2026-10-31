@@ -55,7 +55,6 @@ public final class DepthOfFieldEffect {
             bobMatrix = new Matrix4f();
     private static int frame;
 
-    /** Smoothed centre distance, one per view so the camera preview does not disturb the main view. */
     private static final class Autofocus {
         RenderTarget current, previous;
         long lastNanos;
@@ -109,10 +108,8 @@ public final class DepthOfFieldEffect {
     public static float projectionY() { return projectionY; }
     public static Matrix4fc projectionMatrix() { return projectionMatrix; }
     public static Matrix4fc inverseProjectionMatrix() { return inverseProjectionMatrix; }
-    /** The plain perspective projection, without view bobbing; the captured distances are in its view space. */
     public static Matrix4fc perspectiveMatrix() { return perspectiveMatrix; }
     public static Matrix4fc inversePerspectiveMatrix() { return inversePerspectiveMatrix; }
-    /** Maps camera-aligned view space to the bobbed view space the frame was rendered in. */
     public static Matrix4fc bobMatrix() { return bobMatrix; }
     public static float perspectiveX() { return perspectiveMatrix.m00(); }
     public static float perspectiveY() { return perspectiveMatrix.m11(); }
@@ -168,7 +165,6 @@ public final class DepthOfFieldEffect {
         ScreenPass.copy(target, main);
     }
 
-    /** Eases the focus towards the centre distance, in log space, with the given half-life. */
     private static GpuTextureView autofocus(DofSettings dof) {
         Autofocus state = AUTOFOCUS[PreviewPass.isRendering() ? 1 : 0];
         if (state.current == null) {

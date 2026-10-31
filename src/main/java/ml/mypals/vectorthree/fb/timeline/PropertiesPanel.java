@@ -90,7 +90,6 @@ public final class PropertiesPanel {
             ExpressionUi.begin(null, () -> {}, () -> {});
             MultiPropertiesPage.render(Timeline.selected(), Timeline.editingTrack(), Timeline.editingTick(), multiHost());
         } else {
-            // On a track keyed per channel, the editor is narrowed so every channel's row has room for its buttons.
             KeyframeTrack channelTrack = Timeline.editingTrack() >= 0 && Timeline.editingTrack() < Timeline.scene().keyframeTracks.size()
                     ? Timeline.scene().keyframeTracks.get(Timeline.editingTrack()) : null;
             boolean channelButtons = channelTrack != null && Channels.enabled(channelTrack)
@@ -130,7 +129,6 @@ public final class PropertiesPanel {
         }
     }
 
-    // "Custom" joins the interpolation types: choosing it gives the selected keyframes a speed curve.
     public static boolean customInterpolation(String label, int[] selected, String[] names, ComboCall original) {
         Keyframe editing = editingKeyframe();
         boolean custom = editing != null && SpeedCurves.of(editing) != null;
@@ -213,7 +211,6 @@ public final class PropertiesPanel {
 
     private static final java.util.Map<Keyframe, SpeedCurve> CURVE_ORIGINALS = new java.util.IdentityHashMap<>();
 
-    /** The selected keyframes that already have a speed curve. */
     private static List<CurveTarget> curveTargets() {
         List<CurveTarget> targets = new ArrayList<>();
         EditorScene scene = Timeline.scene();
@@ -231,7 +228,6 @@ public final class PropertiesPanel {
         return targets;
     }
 
-    // One curve editor for the whole selection: it shows the editing keyframe's curve and writes every edit to all of them.
     private static void renderMultiCurvePage() {
         List<CurveTarget> targets = curveTargets();
         if (targets.isEmpty()) return;

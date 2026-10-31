@@ -13,10 +13,6 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 
-/**
- * A keyframe of a {@link CustomKeyframeType}. The value is immutable and replaced on edit. Types may
- * subclass this (see {@link CustomKeyframeType#newKeyframe}) so the rest of the code can match on it.
- */
 public class CustomKeyframe<T> extends Keyframe {
     private final CustomKeyframeType<T> type;
     public T value;

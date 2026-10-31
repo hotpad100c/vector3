@@ -1,6 +1,5 @@
 package ml.mypals.vectorthree.core.clips;
 
-/** Volume and pitch, on Flashback's AudioKeyframe and on the change it plays through. */
 public interface AudioLevel {
     float vector3$volume();
 

@@ -33,7 +33,6 @@ public final class TrackMove {
 
     private TrackMove() {}
 
-    // An invalid plan still carries its targets, so the drop preview can show where it would land.
     public static @Nullable Plan plan(EditorScene scene, List<SelectedKeyframes> selection, int rowDelta,
             @Nullable IntUnaryOperator retime) {
         if (rowDelta == 0 || selection.isEmpty()) return null;
@@ -48,7 +47,6 @@ public final class TrackMove {
             int source = selected.trackIndex(), target = source + rowDelta;
             if (source < 0 || source >= count) return null;
             KeyframeType<?> type = scene.keyframeTracks.get(source).keyframeType;
-            // There is one Clips track, and a clip only means something on it.
             if (target < 0 || type == ClipKeyframeType.INSTANCE) {
                 valid = false;
             } else if (target < count) {
@@ -130,17 +128,12 @@ public final class TrackMove {
         throw new IllegalStateException("No source for track " + target);
     }
 
-    /** Every source row onto itself: an Alt-drag that stays on its tracks. */
     public static Plan inPlace(EditorScene scene, List<SelectedKeyframes> selection) {
         Map<Integer, Integer> targets = new LinkedHashMap<>();
         for (SelectedKeyframes selected : selection) targets.put(selected.trackIndex(), selected.trackIndex());
         return new Plan(targets, scene.keyframeTracks.size(), true);
     }
 
-    /**
-     * Like {@link #entry} but the originals stay: copies land where the drag would have put them, tagged with
-     * {@code group} (null leaves them ungrouped). Returns null when every copy would sit on its own original.
-     */
     public static @Nullable EditorSceneHistoryEntry copyEntry(EditorScene scene, List<SelectedKeyframes> selection, Plan plan,
             IntUnaryOperator retime, @Nullable String group, List<SelectedKeyframes> copiedSelection) {
         List<EditorSceneHistoryAction> redo = new ArrayList<>(), undo = new ArrayList<>(), undoCovered = new ArrayList<>();
@@ -180,7 +173,6 @@ public final class TrackMove {
         return new EditorSceneHistoryEntry(undo, fullRedo, I18n.get("vector3.history.copy_keyframes", redo.size()));
     }
 
-    /** A copy of one whole track inserted at its own index, so the original can be dragged away from it. */
     public static EditorSceneHistoryEntry copyTrack(EditorScene scene, int index) {
         KeyframeTrack track = scene.keyframeTracks.get(index);
         List<EditorSceneHistoryAction> redo = new ArrayList<>();

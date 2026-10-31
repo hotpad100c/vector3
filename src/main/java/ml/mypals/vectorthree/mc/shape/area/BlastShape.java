@@ -47,16 +47,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * An area whose blocks fly apart to a scatter cloud, or gather from it, along a trajectory. The geometry is uploaded
- * once (BlastGpu); each frame picks a way to move it:
- * <ul>
- *   <li>CLUMPS: one draw per clump with its own transform, faces inside clumps left out (few clumps; works with
- *       shader packs, which only see vanilla pipelines);</li>
- *   <li>SKINNED: one draw, every block moved in core/blast_skin (many clumps, no shader pack);</li>
- *   <li>CPU: the vertices moved on the CPU into reused buffers (many clumps under a shader pack).</li>
- * </ul>
- */
 public final class BlastShape extends AreaShape {
     private static final Color PATH_COLOR = new Color(255, 170, 60, 220);
     private static final Color SWEEP_COLOR = new Color(255, 80, 80, 220);
@@ -80,13 +70,11 @@ public final class BlastShape extends AreaShape {
     private Object builtKey;
     private enum Mode { CLUMPS, SKINNED, CPU }
     private static final int MAX_CLUMP_DRAWS = 1024;
-    // Set once core/blast_skin failed to build; the CPU path takes over from then on.
     private static boolean skinUnavailable;
     private Mode mode;
     private BlastGpu gpu;
     private Object gpuKey;
     private int[] order;
-    // Runs of consecutive blocks (in clump order) that move together: start position, end position, level.
     private int[] groupStart, groupEnd, groupLevel;
     private int groupCount;
     private GpuBuffer transformBuffer;
@@ -119,19 +107,16 @@ public final class BlastShape extends AreaShape {
         path = points;
     }
 
-    /** Points 0 and 1 are the source corners (world); the rest are local: path start, origin, then the path. */
     public static final int PATH_START = 2, ORIGIN = 3, SWEEP_END = 4, SCATTER = 5, FIRST_PATH_POINT = 6;
 
     private static final Color CORNER_COLOR = new Color(60, 140, 255, 240);
     private static final Color ORIGIN_COLOR = new Color(60, 230, 170, 240);
     private static final Color SCATTER_COLOR = new Color(220, 90, 255, 240);
 
-    /** What point {@code index} is for under the current options (a lang key), or null when nothing uses it. */
     public static @org.jetbrains.annotations.Nullable String pointRole(ShapeState state, int index) {
         BlastSettings s = BlastSettings.orDefault(state.blast());
         boolean path = s.trajectory() == BlastSettings.Trajectory.PATH;
         if (index < PATH_START) return "vector3.blast.point.corner";
-        // On the UI layer the local points live in screen space, while the geometry gizmo works in the world.
         if (state.screen()) return null;
         return switch (index) {
             case PATH_START -> path ? "vector3.blast.path_start" : null;
@@ -162,7 +147,6 @@ public final class BlastShape extends AreaShape {
                 : net.minecraft.client.resources.language.I18n.get(role);
     }
 
-    // Which points the geometry gizmo shows; it rebuilds when this changes.
     public static String pointLayout(ShapeState state) {
         StringBuilder layout = new StringBuilder();
         int count = state.points() == null ? 0 : state.points().size();
@@ -250,7 +234,6 @@ public final class BlastShape extends AreaShape {
         if (mode == Mode.SKINNED) uploadTransforms();
     }
 
-    // Consecutive blocks in clump order that sit in the same clump at their current level.
     private void groupClumps() {
         int count = order.length;
         if (groupStart == null || groupStart.length < count) {
@@ -293,7 +276,6 @@ public final class BlastShape extends AreaShape {
         }
     }
 
-    // Faces a neighbor in the same clump would hide are left out here too.
     private void buildCpuMeshes() {
         if (buffers == null) buffers = new ByteBufferBuilder[]{new ByteBufferBuilder(1 << 16), new ByteBufferBuilder(1 << 12), new ByteBufferBuilder(1 << 12)};
         BufferBuilder solid = builder(buffers[0], AreaRenderType.getSolid());
@@ -349,7 +331,6 @@ public final class BlastShape extends AreaShape {
         }
     }
 
-    // Each block entity rides its block: same transform, same alpha.
     @Override
     protected void submitBlockEntities(SubmitNodeCollector collector, CameraRenderState camera, Matrix4f model) {
         if (pack == null) return;
@@ -461,7 +442,6 @@ public final class BlastShape extends AreaShape {
         }
     }
 
-    // PreparedRenderType#drawFromBuffer, plus the two texel buffers core/blast_skin reads.
     private void drawSkinned(RenderPass pass, int layer) {
         GpuBuffer vertices = gpu.vertices[layer], indices = gpu.indices[0][layer];
         int count = gpu.starts[0][layer][order.length];
@@ -487,7 +467,6 @@ public final class BlastShape extends AreaShape {
         pass.drawIndexed(count, 1, 0, 0, 0);
     }
 
-    // Only while this shape is selected in the editor.
     @Override
     protected void editorFrame() {
         if (settings == null || motion == null) return;
@@ -495,7 +474,6 @@ public final class BlastShape extends AreaShape {
         updateSweepPreview(BlastMotion.progress(settings));
     }
 
-    // Editor-only: the custom path through its points to the scatter center.
     private void updatePathPreview() {
         if (settings.trajectory() != BlastSettings.Trajectory.PATH || !editorOverlays()) {
             removePathPreview();
@@ -520,7 +498,6 @@ public final class BlastShape extends AreaShape {
                 && shapeId.equals(Ports.shapeEditing().selectedShapeId());
     }
 
-    // Editor-only: the sweep volume where it is now, and its line.
     private void updateSweepPreview(float progress) {
         if (settings.order() != BlastSettings.Order.SWEEP || !editorOverlays()) {
             removeSweepPreview();

@@ -29,18 +29,15 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 
-/** Moves the coordinate fields of a prefab's keyframes between prefab space and the world. */
 public final class PrefabCoordinates {
     private PrefabCoordinates() {}
 
-    /** Places a prefab: every shape gets a fresh id, so the same prefab can be placed twice. */
     public static Prefab toWorld(Prefab prefab, PrefabTransform transform) {
         Map<String, String> ids = new HashMap<>();
         for (String id : shapeIds(prefab)) ids.put(id, "vector3:timeline/" + UUID.randomUUID());
         return map(prefab, transform, 0, eyeHeight(), ids);
     }
 
-    /** Expresses world keyframes relative to {@code origin}. */
     public static Prefab toPrefab(Prefab world, PrefabTransform origin) {
         return map(world, origin.inverse(), eyeHeight(), 0, Map.of());
     }
@@ -57,7 +54,6 @@ public final class PrefabCoordinates {
         return new Prefab(prefab.name(), tracks);
     }
 
-    // A mapped keyframe keys the same channels as the original.
     private static Keyframe withMask(Keyframe original, Keyframe mapped) {
         if (mapped != original) ml.mypals.vectorthree.fb.channel.ChannelMasks.set(mapped, ml.mypals.vectorthree.fb.channel.ChannelMasks.of(original));
         return mapped;
@@ -87,7 +83,6 @@ public final class PrefabCoordinates {
         return keyframe.copy();
     }
 
-    /** Position targets move with the prefab and shape targets follow the placed copies; entities stay. */
     private static Target mapTarget(Target target, PrefabTransform t, Map<String, String> ids) {
         if (target.kind() == Target.Kind.POSITION) {
             Vector3d position = t.point(new Vector3d(target.x(), target.y(), target.z()));
@@ -97,7 +92,6 @@ public final class PrefabCoordinates {
         return target;
     }
 
-    // Exact: the orbit plane's normal and the camera's offset are rotated, then split back into tilt and yaw/pitch.
     private static Keyframe mapOrbit(CameraOrbitKeyframe orbit, PrefabTransform t) {
         OrbitTilt tilt = (OrbitTilt) orbit;
         Vector3d normal = t.direction(OrbitMath.tilt(tilt.vector3$tiltX(), tilt.vector3$tiltZ()).transform(new Vector3d(0, 1, 0)));

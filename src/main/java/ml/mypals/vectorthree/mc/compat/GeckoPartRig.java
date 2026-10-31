@@ -21,12 +21,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * A GeckoLib model's bones. A pose's values are the ones GeckoLib's animations write into a bone's snapshot for a draw
- * (rotation in degrees where the snapshot has radians, offset in model units), on top of what the model gives the bone;
- * so a bone at rest is all zeros. The snapshots exist only while a draw sets its bones up: {@link #bind} them around
- * {@link #apply}, {@link #read} and {@link #frames}.
- */
 final class GeckoPartRig implements PartRig {
     private final PartTree tree;
     private final Map<String, GeoBone> bones = new LinkedHashMap<>();
@@ -137,7 +131,6 @@ final class GeckoPartRig implements PartRig {
         if (self && target != null) place(pose, target, false);
     }
 
-    /** What GeckoLib's RenderUtil does to the pose stack for a bone: move, to the pivot, turn, scale, and back from it. */
     private void place(Matrix4f pose, GeoBone bone, boolean awayFromPivot) {
         BoneSnapshot s = snapshot(bone);
         if (s != null) pose.translate(-s.getTranslateX() / 16f, s.getTranslateY() / 16f, s.getTranslateZ() / 16f);

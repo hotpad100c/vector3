@@ -1,6 +1,5 @@
 package ml.mypals.vectorthree.core.camera.orbit;
 
-/** Orbit-plane tilt added to Flashback's CameraOrbitKeyframe and its KeyframeChange by mixin. */
 public interface OrbitTilt {
     float vector3$tiltX();
 

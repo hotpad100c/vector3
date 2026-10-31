@@ -37,7 +37,6 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Captures base texture and tint without lightmap, fog or shader-pack lighting. */
 public final class AlbedoCapture {
     private static final Map<RenderType, RenderType> TYPES = new ConcurrentHashMap<>();
     private static RenderPipeline pipeline;

@@ -13,7 +13,6 @@ public final class IrisCompat {
 
     public enum Program { ENTITIES_TRANSLUCENT, PARTICLES_TRANSLUCENT, LINES }
 
-    /** The Iris programs the shadow pass can draw our geometry with. */
     public enum ShadowProgram { ENTITIES }
 
     /**
@@ -32,7 +31,6 @@ public final class IrisCompat {
         if (LOADED) IrisHooks.registerObjPbr();
     }
 
-    /** Iris renders the world again from the sun; entities there are posed relative to the shadow camera. */
     public static boolean isRenderingShadowPass() {
         return LOADED && IrisHooks.isRenderingShadowPass();
     }
@@ -45,12 +43,10 @@ public final class IrisCompat {
         if (LOADED) IrisHooks.assignPipeline(pipeline, program);
     }
 
-    /** Tells Iris which of its shadow programs draws {@code pipeline} during the shadow pass. */
     public static void assignPipelineShadow(RenderPipeline pipeline, ShadowProgram program) {
         if (LOADED) IrisHooks.assignPipelineShadow(pipeline, program);
     }
 
-    /** Registers a draw hook for the shadow pass; only ever fires while a pack is in use. */
     public static void registerShadowCallback(ObjShadowHook hook) {
         if (LOADED) IrisHooks.registerShadowRenderCallback(hook);
     }

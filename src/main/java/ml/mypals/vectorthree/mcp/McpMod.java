@@ -6,7 +6,10 @@ import ml.mypals.vectorthree.mcp.server.McpHttpServer;
 import ml.mypals.vectorthree.mcp.server.McpProtocol;
 import ml.mypals.vectorthree.mcp.stage.Stage;
 import ml.mypals.vectorthree.mcp.tool.ToolRegistry;
+import ml.mypals.vectorthree.mcp.tools.AudioTools;
 import ml.mypals.vectorthree.mcp.tools.ExportTools;
+import ml.mypals.vectorthree.mcp.tools.ExpressionTools;
+import ml.mypals.vectorthree.mcp.tools.GroupTools;
 import ml.mypals.vectorthree.mcp.tools.StageTools;
 import ml.mypals.vectorthree.mcp.tools.WorldTools;
 import ml.mypals.vectorthree.mcp.tools.ProjectTools;
@@ -38,6 +41,9 @@ public final class McpMod implements ClientModInitializer {
         WorldTools.register(tools);
         ExportTools.register(tools);
         StageTools.register(tools);
+        AudioTools.register(tools);
+        ExpressionTools.register(tools);
+        GroupTools.register(tools);
         List<McpProtocol.Resource> resources = List.of(
                 new McpProtocol.Resource("vector3://guide", "Vector3 MCP guide", "How to build animations with these tools", DOCS + "guide.md"),
                 new McpProtocol.Resource("vector3://features", "Vector3 features", "Every Vector3 feature, track and shape type", DOCS + "features.en.md"),

@@ -25,7 +25,6 @@ public final class WidgetKeys {
 
     private WidgetKeys() {}
 
-    /** The stable key of the widget {@code key} ("label#n"); keys in {@code namespace} come first. */
     public static String stable(String key, String namespace) {
         int hash = key.lastIndexOf('#');
         String label = key.substring(0, hash), index = key.substring(hash);
@@ -36,7 +35,6 @@ public final class WidgetKeys {
         return translations.isEmpty() ? "r:" + label + index : "t:" + String.join("|", translations) + suffix + index;
     }
 
-    /** This language's "label#n" for a stable key, one per candidate translation key. */
     public static List<String> labels(String stable) {
         if (!stable.startsWith("t:")) return List.of(stable.startsWith("r:") ? stable.substring(2) : stable);
         int hash = stable.lastIndexOf('#');
@@ -55,7 +53,6 @@ public final class WidgetKeys {
         return labels(stable).getFirst();
     }
 
-    /** A short name for reading the widget from an expression: the translation key's last part ("position"). */
     public static String alias(String stable) {
         int hash = stable.lastIndexOf('#');
         String body = stable.substring(2, hash);
@@ -71,7 +68,6 @@ public final class WidgetKeys {
         return cleaned;
     }
 
-    /** Aliases of every widget in an editor capture, in order; repeats get _2, _3, ... */
     public static Map<String, String> aliases(Iterable<String> keys, String namespace) {
         Map<String, String> byAlias = new LinkedHashMap<>();
         for (String key : keys) {

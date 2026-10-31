@@ -50,7 +50,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** A Shape track keyframe; {@link #value} is the shape's state at this tick. */
 public final class ShapeKeyframe extends CustomKeyframe<ShapeState> {
     private static @Nullable ShapeTrackEditor editor;
 
@@ -75,13 +74,11 @@ public final class ShapeKeyframe extends CustomKeyframe<ShapeState> {
         }
     }
 
-    /** Draws the shape editor and returns the edited state, already applied to the shape. */
     static ShapeState edit(ShapeState state) {
         String[] selectedType = {state.shapeType()};
         String[] selectedId = {state.shapeId()};
         ShapeTrackRegistry.Definition selectedDefinition = ShapeTrackRegistry.definition(selectedType[0]);
         boolean changed = false;
-        // Several keyframes share one editor: who they are and their geometry points stay per keyframe.
         boolean multi = MultiEditSession.active();
         ImGui.setNextItemWidth(240);
         if (!multi && selectedDefinition != null && ImGui.beginCombo(I18n.get("vector3.keyframe.shape"), VectorIcons.withShapeIcon(selectedDefinition.id(), I18n.get(selectedDefinition.name())))) {
@@ -173,7 +170,6 @@ public final class ShapeKeyframe extends CustomKeyframe<ShapeState> {
             changed = true;
         }
 
-        // A shape either has a parent shape or rides an entity; picking one clears the other.
         ImGui.setNextItemWidth(360);
         UUID mountEntity = mount[0] == null ? null : mount[0].entity();
         UUID pickedMount = multi || screen[0] ? null : EntityPicker.combo(I18n.get("vector3.keyframe.mount_entity"), mountEntity, false, true);
@@ -309,9 +305,6 @@ public final class ShapeKeyframe extends CustomKeyframe<ShapeState> {
         changed |= ImGui.dragFloat3(I18n.get("vector3.keyframe.position"), position, 0.05f);
         changed |= ImGui.dragFloat3(I18n.get("vector3.keyframe.rotation"), rotation, 1.0f);
         changed |= ImGui.dragFloat3(I18n.get("vector3.keyframe.scale"), scale, 0.01f, 0.001f, 1000.0f);
-        // In the textured modes the shape's colour no longer takes part in rendering (TexturedObjShape#tint), so
-        // showing it would only suggest it still tints the model. The test repeats the model's own rule, and reads
-        // the live widgets, so switching mode or pasting a texture path hides the picker at once.
         boolean objTextured = state.shapeType().equals("obj")
                 && (objMode.get() == TexturedObjShape.Mode.MATERIALS.ordinal()
                         || (objMode.get() == TexturedObjShape.Mode.TEXTURE.ordinal() && !objTexture.get().isBlank()));
@@ -454,7 +447,6 @@ public final class ShapeKeyframe extends CustomKeyframe<ShapeState> {
                                     changed = true;
                                 }
                             }
-                            // Texture, normal and specular overrides only mean anything once the model is shaded at all.
                             if (objMode.get() != TexturedObjShape.Mode.SOLID.ordinal()) {
                                 ImString partTexture = new ImString(objPartTextures.getOrDefault(part, ""), 1024);
                                 if (ImGui.inputText(I18n.get("vector3.keyframe.obj_part_texture"), partTexture)) {
@@ -720,7 +712,6 @@ public final class ShapeKeyframe extends CustomKeyframe<ShapeState> {
         return state;
     }
 
-    // A shape moved onto the UI layer is scaled up so a block-sized shape becomes about a tenth of the screen.
     private static final float SCREEN_SCALE = 100;
 
     private static Vec3 inFrontOfCamera() {
@@ -736,7 +727,6 @@ public final class ShapeKeyframe extends CustomKeyframe<ShapeState> {
         return true;
     }
 
-    /** AreaShape's corners are absolute-world and always whole blocks. */
     private static boolean editAreaPoint(String label, List<ShapePoint> points, int index) {
         ShapePoint point = points.get(index);
         float[] value = {(float) point.x(), (float) point.y(), (float) point.z()};
@@ -793,7 +783,6 @@ public final class ShapeKeyframe extends CustomKeyframe<ShapeState> {
         if (encoded != null && !encoded.isEmpty()) properties.put(key, encoded);
     }
 
-    /** Removes entries whose path is blank, so empty overrides aren't serialised. */
     private static Map<String, String> prune(Map<String, String> map) {
         if (map.isEmpty()) return map;
         Map<String, String> result = new LinkedHashMap<>();

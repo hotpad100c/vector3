@@ -16,7 +16,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
 
-/** Lists the recorded replays; drag one onto the timeline to add it as a clip. */
 public final class ClipsWindow {
     public static final String PAYLOAD = "vector3_clip";
     private static final PersistentWindow WINDOW = new PersistentWindow("vector3_clips");
@@ -42,7 +41,6 @@ public final class ClipsWindow {
             | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoSavedSettings
             | ImGuiWindowFlags.AlwaysAutoResize;
 
-    /** A fixed window in the middle of the screen while clips compose in the background. */
     public static void renderProgress() {
         if (!ClipProject.isComposing()) return;
         ImGui.setNextWindowPos(ImGui.getIO().getDisplaySizeX() / 2, ImGui.getIO().getDisplaySizeY() / 2,
@@ -88,7 +86,6 @@ public final class ClipsWindow {
 
     private static final float CARD_WIDTH = 150, IMAGE_HEIGHT = 84;
 
-    // A cover above the name and length; the whole card is the drag source.
     private static void card(Path replay, ReplayArchive.Info info) {
         String name = info.meta().name == null || info.meta().name.isBlank()
                 ? replay.getFileName().toString() : info.meta().name;

@@ -7,10 +7,6 @@ import imgui.moulberry90.flag.ImGuiWindowFlags;
 import imgui.moulberry90.internal.ImGuiContext;
 import org.slf4j.Logger;
 
-/**
- * A private ImGui context for running keyframe editors when no UI frame is open (keyframes are applied before the
- * UI draws, and exports draw no UI). It is never rendered; its own default font keeps it apart from Flashback's atlas.
- */
 public final class HeadlessImGui {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int MAX_FAILURES = 5;
@@ -22,7 +18,6 @@ public final class HeadlessImGui {
 
     private HeadlessImGui() {}
 
-    /** Runs {@code body} inside a frame of the private context; false if it could not. */
     public static boolean run(Runnable body) {
         if (depth > 0) {
             body.run();

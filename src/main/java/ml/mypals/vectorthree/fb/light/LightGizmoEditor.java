@@ -112,7 +112,6 @@ public final class LightGizmoEditor {
             return;
         }
 
-        // The gizmo works in the world; the keyframe stores the light relative to its parent, if it has one.
         Light evaluatedLocal = evaluated();
         String parent = parentOf(evaluatedLocal);
         Light light = preview != null ? preview : LightParents.toWorld(evaluatedLocal);

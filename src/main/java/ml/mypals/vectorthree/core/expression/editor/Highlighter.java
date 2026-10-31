@@ -5,7 +5,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Splits an expression (or a template) into styled spans for display. Never fails: bad input is plain text. */
 public final class Highlighter {
     public enum Style { PLAIN, LITERAL, COMMENT, STRING, NUMBER, KEYWORD, BUILTIN, FUNCTION, MEMBER, LOCAL, TRACK, OPERATOR, BRACE }
 
@@ -48,7 +47,6 @@ public final class Highlighter {
         return spans;
     }
 
-    /** Names defined by let anywhere in the source. */
     public static Set<String> locals(String source) {
         Set<String> names = new HashSet<>();
         int at = 0;

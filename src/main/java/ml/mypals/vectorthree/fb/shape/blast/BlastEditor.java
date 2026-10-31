@@ -18,7 +18,6 @@ import java.util.concurrent.ThreadLocalRandom;
 public final class BlastEditor {
     private BlastEditor() {}
 
-    /** Edits {@code settings[0]} and the path points ({@code points} from index 2) in place; true when anything changed. */
     public static boolean edit(BlastSettings[] settings, List<ShapePoint> points, boolean multi, boolean truncated) {
         BlastSettings.Mutable m = settings[0].mutable();
         boolean changed = false;
@@ -255,7 +254,6 @@ public final class BlastEditor {
     private static final BlastSettings.Order[] OTHER_ORDERS = {BlastSettings.Order.RANDOM, BlastSettings.Order.BOTTOM_UP,
             BlastSettings.Order.TOP_DOWN};
 
-    // The two ordering modes up front; the plain orders under "other".
     private static boolean orderMode(BlastSettings.Mutable m) {
         boolean changed = false;
         boolean other = m.order != BlastSettings.Order.SWEEP && m.order != BlastSettings.Order.FROM_ORIGIN;

@@ -183,7 +183,6 @@ public final class SecondWindow {
         }
     }
 
-    /** Takes the events of the second window; returns true when the event was ours. */
     public static boolean consume(SDL_Event event) {
         if (handle == 0 || SDLEvents.SDL_GetWindowFromEvent(event) != handle) return false;
         int type = event.type();
@@ -196,7 +195,6 @@ public final class SecondWindow {
         return true;
     }
 
-    /** Presents the editor image, or a placeholder when there is none. Called once per rendered frame on the render thread. */
     public static void drawFrame(RenderTarget content) {
         if (handle == 0 || surface == null) return;
         try {
@@ -216,7 +214,6 @@ public final class SecondWindow {
                     if (fallback != null) fallback.destroyBuffers();
                     fallback = new TextureTarget("vector3_second_window", w, h, GpuFormat.RGBA8_UNORM, null);
                 }
-                //float pulse = 0.12f + 0.03f * (float) Math.sin(frames++ * 0.05);
                 encoder.clearColorTexture(fallback.getColorTexture(), new Vector4f(1f, 1f, 1f, 1f));
                 view = fallback.getColorTextureView();
             }

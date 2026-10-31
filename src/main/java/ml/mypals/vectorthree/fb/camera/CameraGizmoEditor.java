@@ -380,7 +380,6 @@ public final class CameraGizmoEditor {
                 }
                 result = start.with(position, start.yaw(), start.pitch(), start.roll());
             } else {
-                // X turns the pitch, Y the yaw and Z the roll, like the rings.
                 result = switch (axis) {
                     case X -> start.with(start.position(), start.yaw(),
                             (float) Math.clamp(start.pitch() + value, -90, 90), start.roll());

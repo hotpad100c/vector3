@@ -39,7 +39,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/** The channel tables of the keyframe types that support per-channel keyframing. */
 public final class BuiltInChannels {
     private BuiltInChannels() {}
 
@@ -224,7 +223,6 @@ public final class BuiltInChannels {
         }
     }
 
-    /** Flashback's camera keyframes: position, look direction and roll. */
     private static final class CameraChannels implements ChannelSpec<KeyframeChangeCameraPosition> {
         private static final List<String> CHANNELS = List.of("position", "rotation", "roll");
 
@@ -273,7 +271,6 @@ public final class BuiltInChannels {
         @Override public String label(String channel) { return I18n.get("vector3.channel." + channel); }
     }
 
-    /** One rotation and one offset channel per model part, named "part:rotate" / "part:move". */
     private static final class PoseChannels extends ValueChannels<EntityPose> {
         PoseChannels() {
             super(EntityPoseKeyframeType.INSTANCE, List.of());
@@ -332,10 +329,6 @@ public final class BuiltInChannels {
         }
     }
 
-    /**
-     * Shapes: the continuous properties split into channels. Identity, model, parent, mount, name and the other
-     * switches aren't channels; they follow the nearest keyframe as before.
-     */
     private static final class ShapeChannels extends ValueChannels<ShapeState> {
         ShapeChannels() {
             super(ShapeKeyframeType.INSTANCE, List.of("position", "rotation", "scale", "size", "line_width", "color",

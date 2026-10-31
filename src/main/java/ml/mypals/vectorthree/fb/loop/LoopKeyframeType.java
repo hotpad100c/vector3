@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** Sends the playhead back from an end keyframe to the start keyframe a set number of times. */
 public final class LoopKeyframeType extends CustomKeyframeType<Loop> {
     public static final LoopKeyframeType INSTANCE = new LoopKeyframeType();
     private static final Map<Integer, Integer> played = new java.util.concurrent.ConcurrentHashMap<>();
@@ -79,7 +78,6 @@ public final class LoopKeyframeType extends CustomKeyframeType<Loop> {
         return scopes;
     }
 
-    /** Playback: where the playhead goes next, jumping back while a scope has repeats left. */
     public static int resolve(List<Loop.Scope> scopes, int current, int target, boolean paused) {
         if (paused) {
             played.clear();

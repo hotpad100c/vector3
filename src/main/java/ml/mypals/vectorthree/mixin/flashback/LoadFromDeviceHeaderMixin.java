@@ -15,7 +15,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-// The list's "Load replay from file" row shares its width with the empty project button.
 @Mixin(ReplaySelectionEntry.LoadFromDeviceHeader.class)
 public abstract class LoadFromDeviceHeaderMixin extends ReplaySelectionEntry {
     @Shadow @Final private static Component LOAD_REPLAY_LABEL;

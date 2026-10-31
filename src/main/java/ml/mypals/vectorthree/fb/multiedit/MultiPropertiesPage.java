@@ -25,7 +25,6 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-/** The Properties page for several selected keyframes: one section per kind, edits shared across each section. */
 public final class MultiPropertiesPage {
     public record Host(Supplier<EditorScene> scene, Runnable upgradeToWrite, Runnable keyframesChanged,
             Runnable useCustomCurve, Runnable gizmoControls) {}
@@ -33,7 +32,6 @@ public final class MultiPropertiesPage {
     private static final int SILENT_FLAGS = ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoScrollbar
             | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoNav;
 
-    // Ctrl unlocks the mixed interpolation combo, and it stays unlocked while its list is open.
     private static boolean interpolationOpen;
 
     private MultiPropertiesPage() {}
@@ -60,7 +58,6 @@ public final class MultiPropertiesPage {
         if (MultiSelection.commit(entries, host.upgradeToWrite(), host.scene())) host.keyframesChanged().run();
     }
 
-    // Shapes of several types share one section for the widgets every type has, then one per type for the rest.
     private static int shapeSections(List<MultiSelection.Entry> shapes, int section) {
         Map<String, List<MultiSelection.Entry>> byType = new LinkedHashMap<>();
         for (MultiSelection.Entry entry : shapes) {
@@ -110,7 +107,6 @@ public final class MultiPropertiesPage {
         });
     }
 
-    /** Pastes copied rows onto every selected keyframe that has them; returns how many of the rows found a home. */
     public static int paste(List<PropertyClipboard.Clip> clips, List<SelectedKeyframes> selection, int editingTrack,
             int editingTick, Host host) {
         List<MultiSelection.Entry> entries = MultiSelection.gather(host.scene().get(), selection, editingTrack, editingTick);
@@ -128,7 +124,6 @@ public final class MultiPropertiesPage {
         return applied.size();
     }
 
-    /** Puts the given rows of every selected keyframe back to what a new keyframe of its type starts with. */
     public static int reset(List<String> keys, List<SelectedKeyframes> selection, int editingTrack, int editingTick, Host host) {
         List<MultiSelection.Entry> entries = MultiSelection.gather(host.scene().get(), selection, editingTrack, editingTick);
         Set<String> applied = new HashSet<>();

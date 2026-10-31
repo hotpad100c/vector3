@@ -29,7 +29,6 @@ import java.util.UUID;
 public final class ShapeKeyframeType extends CustomKeyframeType<ShapeState> {
     public static final String ID = "vector3_shapes";
     public static final ShapeKeyframeType INSTANCE = new ShapeKeyframeType();
-    /** Re-applies only the shape tracks at the cursor (after undo, delete, ...) without touching the camera. */
     public static final KeyframeHandler REFRESH_HANDLER = new KeyframeHandler() {
         @Override
         public boolean supportsKeyframeChange(Class<? extends KeyframeChange> type) {
@@ -116,7 +115,6 @@ public final class ShapeKeyframeType extends CustomKeyframeType<ShapeState> {
                 state.particle(), state.screen(), state.blast());
     }
 
-    /** Picks the shape type first; the full editor is only shown once the shape exists. */
     @Override
     public KeyframeCreatePopup<CustomKeyframe<ShapeState>> createPopup() {
         ShapeTrackRegistry.Definition[] definitions = java.util.stream.StreamSupport

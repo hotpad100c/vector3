@@ -179,7 +179,6 @@ public final class ShapeTrackRegistry {
         return id.length() > 8 ? id.substring(0, 8) : id;
     }
 
-    /** UI-layer shapes under the mouse win over the world ones behind them. */
     public static String pickShape(RayModelIntersection.Ray ray) {
         RayModelIntersection.Ray screenRay = hasScreenShapes() ? ScreenLayer.mouseRay() : null;
         String onScreen = screenRay == null ? null : pickShape(screenRay, true);
@@ -294,7 +293,6 @@ public final class ShapeTrackRegistry {
         return false;
     }
 
-    /** Whether an RRK shape id is a UI-layer shape or one of its wireframe parts. */
     public static boolean onScreenLayer(Identifier id) {
         ShapeState state = LAST_STATES.get(id.toString());
         if (state == null && id.getPath().startsWith("wireframe/")) {
@@ -424,7 +422,6 @@ public final class ShapeTrackRegistry {
         refreshAreaParents();
     }
 
-    // The particle emitter's shape is only its editor gizmo.
     private static boolean editorOnlyHidden(ShapeState state) {
         return state.shapeType().equals("particle") && Ports.clock().exporting();
     }
@@ -437,11 +434,6 @@ public final class ShapeTrackRegistry {
 
     private static final java.util.Set<String> MOUNTED = new java.util.LinkedHashSet<>();
 
-    /**
-     * Mounted shapes follow their entity every frame, not only when keyframes apply: the RRK shape gets the
-     * mount transform baked into its world pose, and the shape with everything under it hides while the
-     * entity isn't loaded.
-     */
     public static void updateMounts() {
         if (MOUNTED.isEmpty()) return;
         for (String shapeId : List.copyOf(MOUNTED)) {
@@ -460,7 +452,6 @@ public final class ShapeTrackRegistry {
         refreshAreaParents();
     }
 
-    // Bakes the mount transform into the RRK shape's world pose; leaves it alone while the entity is missing.
     private static void placeMounted(ShapeState state, Shape shape) {
         Matrix4f mount = ShapeMounts.transform(state.mount());
         if (mount == null) return;
@@ -475,7 +466,6 @@ public final class ShapeTrackRegistry {
         shape.forceSetWorldScale(new Vec3(scale.x, scale.y, scale.z));
     }
 
-    // Whether the shape, or the ancestor that carries the mount, rides an entity that isn't loaded.
     public static boolean hiddenByMount(String shapeId) {
         java.util.Set<String> visited = new java.util.HashSet<>();
         for (String current = shapeId; current != null && !current.isEmpty() && visited.add(current); ) {
@@ -487,7 +477,6 @@ public final class ShapeTrackRegistry {
         return false;
     }
 
-    /** The transform a shape's own x/y/z, rotation and scale are relative to: its mount point or parent shape. */
     public static Matrix4f parentTransform(ShapeState state) {
         if (state.mount() != null) {
             Matrix4f mount = ShapeMounts.transform(state.mount());
@@ -559,7 +548,6 @@ public final class ShapeTrackRegistry {
 
     private static final Map<String, Matrix4f> PARTICLE_GIZMO_WORLD = new java.util.HashMap<>();
 
-    /** The emitter outline in world space; the shape's own transform is left at identity. */
     private static void bakeParticleGizmo(StripLineShape strip, ShapeState state) {
         Matrix4f world = worldTransform(state);
         PARTICLE_GIZMO_WORLD.put(state.shapeId(), world);
@@ -574,7 +562,6 @@ public final class ShapeTrackRegistry {
         strip.syncLastToTarget();
     }
 
-    /** A parent may have moved after this shape was last applied; called every frame for emitters. */
     public static void refreshParticleGizmo(String shapeId) {
         ShapeState state = LAST_STATES.get(shapeId);
         if (state == null || !(SHAPES.get(shapeId) instanceof StripLineShape strip)) return;
@@ -582,7 +569,6 @@ public final class ShapeTrackRegistry {
         bakeParticleGizmo(strip, state);
     }
 
-    /** Vanilla-content shapes, which can either be shaded by the shader pack or drawn in the bypass pass. */
     public static boolean usesBypassOption(String type) {
         return switch (type) {
             case "block", "item", "entity", "obj" -> true;
@@ -795,7 +781,6 @@ public final class ShapeTrackRegistry {
         convertTo(state, transform == null ? new Matrix4f() : transform, position, rotation, scale);
     }
 
-    // Keeps where the shape appears while its x/y/z, rotation and scale move under a new reference frame.
     private static void convertTo(ShapeState state, Matrix4f newParent,
             float[] position, float[] rotation, float[] scale) {
         Matrix4f oldWorld = parentTransform(state)
@@ -814,7 +799,6 @@ public final class ShapeTrackRegistry {
         rotation[2] = (float) Math.toDegrees(euler.z);
     }
 
-    /** Where a shape in this state sits in the world: its parent or mount, then its own position, rotation and scale. */
     public static Matrix4f worldTransform(ShapeState state) {
         return parentTransform(state).mul(localTransform(state.x(), state.y(), state.z(),
                 state.pitch(), state.yaw(), state.roll(), state.scaleX(), state.scaleY(), state.scaleZ()));
@@ -904,7 +888,6 @@ public final class ShapeTrackRegistry {
         return RenderType.create(seeThrough ? "vector3_obj_lit_see_through" : "vector3_obj_lit", setup);
     }
 
-    // The image pipeline with core/obj_lit, which shades each face like vanilla lights entities.
     private static RenderPipeline registerObjLitPipeline(String name, DepthStencilState depth) {
         Identifier shader = Identifier.fromNamespaceAndPath("vector3", "core/obj_lit");
         RenderPipeline pipeline = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)

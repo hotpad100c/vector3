@@ -77,7 +77,6 @@ public final class TrackTimeline {
 
     static final imgui.moulberry90.type.ImInt distributeSpan = new imgui.moulberry90.type.ImInt();
 
-    // Spreads the selected keyframes evenly over a number of ticks from the first one (see Distribute).
     public static void distributeItem() {
         java.util.TreeSet<Integer> ticks = Distribute.ticks(Timeline.scene(), Timeline.selected());
         if (ticks.size() < 2 || !ImGui.beginMenu(I18n.get("vector3.distribute"))) return;
@@ -118,7 +117,6 @@ public final class TrackTimeline {
         ImGui.endPopup();
     }
 
-    // The selected keyframes, or the whole track when nothing is selected.
     public static List<SelectedKeyframes> groupTargets(int trackIndex) {
         if (!Timeline.selected().isEmpty() || trackIndex < 0) return new ArrayList<>(Timeline.selected());
         return PrefabGroups.wholeTrack(Timeline.scene(), trackIndex);
@@ -200,7 +198,6 @@ public final class TrackTimeline {
             }
         }
         drawRepeats(drawList, x, y, lineHeight);
-        // Tracks silenced by another track's Solo are dimmed, so it's visible why they do nothing.
         for (int row = 0; row < Timeline.scene().keyframeTracks.size(); row++) {
             if (ml.mypals.vectorthree.fb.timeline.TrackManagement.audible(Timeline.scene().keyframeTracks.get(row))) continue;
             float top = y + 2 + row * lineHeight;
@@ -259,14 +256,12 @@ public final class TrackTimeline {
         }
     }
 
-    // Dropping on another row of the same type moves the keyframes there instead of Flashback's in-track move.
     public static void moveAcrossTracks(int totalTicks, float rowsY, GrabMovementInfoAccessor movement) {
         TrackMove.Plan plan = trackMovePlan(rowsY);
         int delta = movement.vector3$delta(), pivot = movement.vector3$scalePivot();
         float factor = movement.vector3$scaleFactor();
         IntUnaryOperator retime = tick -> Math.clamp(
                 pivot >= 0 ? pivot + Math.round((tick - pivot) * factor) : tick + delta, 0, totalTicks);
-        // Alt drops copies where the drag ends and leaves the originals where they were, as in Resolve.
         if (ImGui.getIO().getKeyAlt() && !ImGui.getIO().getKeyCtrl()) {
             List<SelectedKeyframes> selection = new ArrayList<>(Timeline.selected());
             TrackMove.Plan target = plan != null && plan.valid() ? plan : TrackMove.inPlace(Timeline.scene(), selection);
@@ -357,8 +352,6 @@ public final class TrackTimeline {
         Timeline.keyframesChanged();
     }
 
-    // Grabbing a selected track's handle drags the whole selection; Alt leaves a copy of the track behind instead,
-    // and the original is the one being dragged.
     public static void copyDraggedTrack() {
         if (Timeline.repositioningTrack() < 0 || Timeline.repositioningTrack() >= Timeline.scene().keyframeTracks.size()) return;
         int index = Timeline.repositioningTrack();
@@ -395,7 +388,6 @@ public final class TrackTimeline {
     static boolean trackGroupDrag;
     static float trackDragY;
 
-    // The track list: click or box-select tracks, drag the selection by a handle, Delete removes it.
     public static void selectTracks(float panelX, float panelY, int middleX) {
         List<KeyframeTrack> tracks = Timeline.scene().keyframeTracks;
         TrackSelection.prune(Timeline.scene());
@@ -507,7 +499,6 @@ public final class TrackTimeline {
         return false;
     }
 
-    // Inside Flashback's track popup, just above "Clear keyframes".
     public static void trackPopupItems(int trackIndex) {
         List<SelectedKeyframes> targets = groupTargets(trackIndex);
         String current = sharedGroup(targets);
@@ -552,7 +543,6 @@ public final class TrackTimeline {
         ImGui.endMenu();
     }
 
-    // Past a repeating track's last keyframe, faint copies show where its keyframes play again.
     public static void drawRepeats(ImDrawList drawList, float x, float y, float lineHeight) {
         float right = x + Timeline.width();
         for (int row = 0; row < Timeline.scene().keyframeTracks.size(); row++) {
@@ -595,7 +585,6 @@ public final class TrackTimeline {
         return shared;
     }
 
-    // Ctrl+Delete: delete the selection and pull everything after it back by the time it took up.
     public static void ripple(Runnable original) {
         if (!ImGui.getIO().getKeyCtrl() || Timeline.scene() == null) {
             original.run();
@@ -619,7 +608,6 @@ public final class TrackTimeline {
                 && TrackManagement.locked(Timeline.scene().keyframeTracks.get(selected.trackIndex())));
     }
 
-    // The add-track menu's check (the first one is the per-track add button): one Skip and one Loop track at most.
     public static boolean singleSkipTrack(KeyframeType<?> type, java.util.function.Predicate<KeyframeType<?>> original) {
         if ((type == SkipKeyframeType.INSTANCE || type == LoopKeyframeType.INSTANCE) && Timeline.scene() != null) {
             for (KeyframeTrack track : Timeline.scene().keyframeTracks) {
@@ -632,14 +620,12 @@ public final class TrackTimeline {
     public static boolean filterClick(int button) {
         boolean clicked = Timeline.mouseInTimeline() && ImGui.isMouseClicked(button);
         if (draggedGroup != null || ClipTimeline.trimTrack >= 0) return false;
-        // A clip's edge trims it instead of moving it.
         if (clicked && button == 0 && (ClipTimeline.hoverEdge == -1 || ClipTimeline.hoverEdge == 1)) {
             ClipTimeline.beginTrim();
             return false;
         }
         String group = clicked && button <= 1 ? groupAt(Timeline.mouseX(), Timeline.mouseY()) : null;
         if (group == null) return clicked;
-        // Clicks on a group never reach Flashback: left drags the group, right opens its menu.
         if (button == 0 && draggedGroup == null) {
             draggedGroup = group;
             groupDragStartX = Timeline.mouseX();

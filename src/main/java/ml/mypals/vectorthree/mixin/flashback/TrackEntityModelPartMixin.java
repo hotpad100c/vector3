@@ -21,7 +21,6 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-// Track Entity keyframes can anchor the camera on one part of the target's model; see TrackEntityChangeModelPartMixin.
 @Mixin(value = TrackEntityKeyframe.class, remap = false)
 public class TrackEntityModelPartMixin implements ModelPartHolder {
     @Unique private String vector3$modelPart;
@@ -40,7 +39,6 @@ public class TrackEntityModelPartMixin implements ModelPartHolder {
         }
     }
 
-    // Offsets and angles drag with the mouse instead of being typed (ctrl-click or double-click still types).
     @Redirect(method = "renderEditKeyframe", at = @At(value = "INVOKE",
             target = "Lcom/moulberry/flashback/editor/ui/ImGuiHelper;inputFloat(Ljava/lang/String;[F)Z"))
     private boolean vector3$dragFloat(String label, float[] values) {

@@ -14,11 +14,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
 
-/**
- * Font choices for the text shape editor: resource-pack font definitions (rendered by vanilla),
- * .ttf/.otf files inside resource packs, and font files in the game directory's {@code fonts/} folder
- * (both rendered by {@link SdfFont}). Cached briefly so an open dropdown doesn't rescan every frame.
- */
 public final class FontOptions {
     private static final String FONT_FOLDER = "fonts";
     private static final long REFRESH_MILLIS = 3000;
@@ -74,7 +69,6 @@ public final class FontOptions {
         return name.endsWith(".ttf") || name.endsWith(".otf") || name.endsWith(".ttc");
     }
 
-    /** Creates the game directory's {@code fonts/} folder so players have an obvious place to drop fonts. */
     public static void ensureFontFolder() {
         try {
             Files.createDirectories(FabricLoader.getInstance().getGameDir().resolve(FONT_FOLDER));

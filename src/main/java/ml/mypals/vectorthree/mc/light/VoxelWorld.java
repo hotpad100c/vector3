@@ -31,11 +31,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * A copy of the world's occluding blocks on the GPU, for light shadows that do not depend on what the screen shows.
- * It covers a window of sections around the camera; sections are scanned nearest first within a small time budget,
- * and rescanned when a block in them changes or their chunk is loaded or unloaded.
- */
 public final class VoxelWorld {
     private static final long BUDGET_NANOS = 2_500_000L;
     private static final long NONE = Long.MIN_VALUE;
@@ -58,7 +53,6 @@ public final class VoxelWorld {
     private static final byte NOTHING = 0, SOLID = 1, GLASS = 2;
     private static final Map<BlockState, Byte> KINDS = new IdentityHashMap<>();
 
-    /** What a block does to light: nothing, stops it, or passes it dimmed (glass, ice and other see-through cubes). */
     static byte kind(BlockState state) {
         Byte known = KINDS.get(state);
         if (known != null) return known;
@@ -86,7 +80,6 @@ public final class VoxelWorld {
         DIRTY_COLUMNS.add(VoxelLayout.key(chunkX, 0, chunkZ));
     }
 
-    /** Whether a world position is inside the copied window. */
     public static boolean contains(Vec3 position) {
         double x = position.x - minX * 16.0, y = position.y - minY * 16.0, z = position.z - minZ * 16.0;
         return x >= 0 && y >= 0 && z >= 0 && x < VoxelLayout.GX * 16 && y < VoxelLayout.GY * 16
@@ -98,7 +91,6 @@ public final class VoxelWorld {
     public static GpuBuffer boxes() { return boxBuffer; }
     public static int boxCount() { return ready ? boxCount : 0; }
 
-    /** Window corner and wrap offsets for the shader; a camera at {@code camera}, in blocks from the corner. */
     public static boolean ready() { return ready; }
     public static float originX(Vec3 camera) { return (float) (camera.x - minX * 16.0); }
     public static float originY(Vec3 camera) { return (float) (camera.y - minY * 16.0); }
@@ -126,10 +118,6 @@ public final class VoxelWorld {
         scratch = null;
     }
 
-    /**
-     * Brings the copy up to date around the camera, when {@code scan} says it is needed; false when it is not
-     * usable. The buffers exist either way, so they can always be bound.
-     */
     public static boolean update(ClientLevel level, Vec3 camera, boolean scan, Entity hidden) {
         if (level != null && world != level) {
             clear();
@@ -183,7 +171,6 @@ public final class VoxelWorld {
         tagsDirty = true;
     }
 
-    // A changed section or column is only marked stale; the nearest-first pass rebuilds it, keeping the old data meanwhile.
     private static void applyDirty() {
         if (!DIRTY_SECTIONS.isEmpty()) {
             for (long key : DIRTY_SECTIONS) {
@@ -237,7 +224,6 @@ public final class VoxelWorld {
         }
     }
 
-    // Living things and vehicles near the camera as boxes, in blocks from the window corner; they move every frame.
     private static void collectBoxes(ClientLevel level, Vec3 camera, Entity hidden) {
         float partial = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
         List<Entity> found = new ArrayList<>();
@@ -285,7 +271,6 @@ public final class VoxelWorld {
         }
     }
 
-    // Window offsets, nearest to the window's center first.
     private static int[][] windowOrder() {
         List<int[]> offsets = new ArrayList<>();
         for (int y = 0; y < VoxelLayout.GY; y++)

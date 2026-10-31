@@ -8,11 +8,8 @@ package ml.mypals.vectorthree.core.light;
 public final class VoxelLayout {
     public static final int GX = 24, GY = 12, GZ = 24;
     public static final int SLOTS = GX * GY * GZ;
-    /** 32-bit words of one plane of occupancy bits in a section: 16 * 16 * 16 bits. */
     public static final int PLANE = 128;
-    /** A section holds two planes: opaque blocks, then see-through full blocks such as glass. */
     public static final int WORDS = PLANE * 2;
-    /** Tag flags: the slot holds the section it is tagged for; it has any occluder; it has see-through blocks. */
     public static final int PRESENT = 1, FILLED = 2, GLASS = 4;
     public static final int MAX_BOXES = 64;
 
@@ -34,7 +31,6 @@ public final class VoxelLayout {
         return (sx & 0x3FFFFFFL) | (sz & 0x3FFFFFFL) << 26 | (sy & 0xFFFL) << 52;
     }
 
-    /** Bit index of a block inside its section; word {@code bit >> 5}, bit {@code bit & 31}. */
     public static int bit(int x, int y, int z) {
         return (y * 16 + z) * 16 + x;
     }

@@ -7,7 +7,6 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
-// A keyframe with bad data (a hand-edited save, an AI write) must not crash the game every tick.
 public final class KeyframeFaults {
     private static final Set<String> LOGGED = Collections.synchronizedSet(new HashSet<>());
     private static volatile long count;

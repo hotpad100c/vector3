@@ -19,12 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
-/**
- * Spreads the selected keyframes evenly over a number of ticks, starting at the first one. Keyframes are placed by
- * their distinct ticks, so keyframes lined up on one tick (on different tracks) move together and stay lined up.
- */
 public final class Distribute {
-    /** {@code moved} maps each old tick to its new one. */
     public record Result(@Nullable EditorSceneHistoryEntry entry, List<SelectedKeyframes> selection,
             Map<Integer, Integer> moved, @Nullable String problem) {
         static Result failed(List<SelectedKeyframes> selection, String problem) {
@@ -36,7 +31,6 @@ public final class Distribute {
 
     private Distribute() {}
 
-    /** The distinct ticks of the selection, in order. */
     public static TreeSet<Integer> ticks(EditorScene scene, List<SelectedKeyframes> selection) {
         TreeSet<Integer> ticks = new TreeSet<>();
         for (SelectedKeyframes selected : selection) {

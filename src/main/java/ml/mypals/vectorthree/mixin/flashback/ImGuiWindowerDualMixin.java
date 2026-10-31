@@ -12,7 +12,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-// With two windows the ImGui display is both windows side by side, and the second window's events are accepted.
 @Mixin(value = CustomImGuiWindowerSdl.class, remap = false)
 public class ImGuiWindowerDualMixin {
     @Shadow

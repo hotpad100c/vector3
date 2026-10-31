@@ -27,18 +27,11 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * Bloom for text: glowing text is drawn a second time into an HDR buffer, which goes down a mip chain and
- * back up, then is added onto the main target once per frame. The spread picks how deep the chain reaches,
- * continuously between levels. Each spread (in quarter steps) keeps its own buffers.
- */
 public final class TextGlow {
     public static final GpuFormat FORMAT = GpuFormat.RGBA16_FLOAT;
     private static final int IDLE_FRAMES_BEFORE_FREE = 5;
     private static final int LEVELS = 7;
-    // How much of the wider level each upsample keeps; lower keeps the glow tighter to the text.
     private static final float SCATTER = 0.7f;
-    // Spread 1 is a glow radius of about this many pixels at 1080p.
     private static final float PIXELS_PER_SPREAD = 6;
 
     private static final class Layer {

@@ -45,7 +45,6 @@ public final class TextFormatting {
                             .result().map(component -> styled(component, selectedFont))
                             .orElseGet(() -> legacy(text, selectedFont));
                 } catch (Exception ignoredSnbt) {
-                    // Incomplete component input while editing falls back to visible literal text.
                 }
             }
         }

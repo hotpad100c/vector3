@@ -24,7 +24,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/** Move / rotate / uniform-scale handles for a prefab's placement, dragged with the right mouse button. */
 public final class PrefabGizmoEditor {
     private enum Operation { MOVE_AXIS, MOVE_FREE, ROTATE, SCALE }
 
@@ -120,7 +119,6 @@ public final class PrefabGizmoEditor {
         }
     }
 
-    // The models point along +Y (arrows) or lie in the XZ plane (rings), as in ShapeGizmoEditor.
     private static Vector3f handleRotation(Handle handle) {
         if (handle.operation() == Operation.ROTATE) {
             return handle.axis() == 1 ? new Vector3f(0, 0, 90) : handle.axis() == 2 ? new Vector3f(0, 90, 0) : new Vector3f();

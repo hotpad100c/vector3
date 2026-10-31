@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Consumer;
 
-/** The change of every {@link CustomKeyframeType}: either a value to apply, or a plain action. */
 public final class CustomKeyframeChange implements KeyframeChange {
     private final @Nullable CustomKeyframeType<?> type;
     private final @Nullable Object value;

@@ -14,7 +14,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-// Frame boundaries for the second window, the main dockspace limited to the main window, and one render pass per window.
 @Mixin(value = ReplayUI.class, remap = false)
 public class ReplayUIDualMixin {
     @Inject(method = "drawOverlay", at = @At("HEAD"))

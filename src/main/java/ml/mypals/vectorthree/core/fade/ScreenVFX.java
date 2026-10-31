@@ -12,11 +12,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 
-/**
- * Values on the full-screen effects track. A keyframe holds the settings of every effect and {@code effects} lists
- * which of them run, in order. Version zero is the original Fade save format; {@code effect} is the single-effect
- * field older saves used, kept as the first entry of the list.
- */
 public record ScreenVFX(int version, float red, float green, float blue, float opacity,
                         float exposure, float contrast, float saturation, float temperature,
                         float vignette, float vignetteRadius, float dofStrength, float focusDistance,
@@ -34,7 +29,6 @@ public record ScreenVFX(int version, float red, float green, float blue, float o
     public static final String[] EFFECTS = {GRADE, BLOOM, DOF, VIGNETTE, LUT, GRAIN, PIXELATION, LENS, BLUR,
             FLARE, GOD_RAYS, AUTO_EXPOSURE, MOTION_BLUR, PANINI, AO, SSR, FADE};
 
-    /** Everything a keyframe holds, for changing a few fields at a time. */
     public static final class Builder {
         public float red, green, blue, opacity, exposure, contrast, saturation, temperature, vignette,
                 vignetteRadius, dofStrength, focusDistance, focusRange, lutStrength;
@@ -90,7 +84,6 @@ public record ScreenVFX(int version, float red, float green, float blue, float o
         return effects.isEmpty() ? "" : effects.getFirst();
     }
 
-    /** Older saves: one effect, or the combined keyframe that ran depth of field, grading, vignette and LUT at once. */
     private List<String> migrated() {
         if (LEGACY.equals(effect)) {
             List<String> all = new ArrayList<>();
@@ -213,7 +206,6 @@ public record ScreenVFX(int version, float red, float green, float blue, float o
         return builder.build();
     }
 
-    /** Adds an effect at the end of the list, with the starting values a keyframe made for it would have. */
     public ScreenVFX withEffect(String kind) {
         if (has(kind)) return this;
         ScreenVFX start = defaults(kind);

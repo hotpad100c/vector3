@@ -10,7 +10,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-// With the camera preview open, the camera keyframes play in the preview and leave the main view alone.
 @Mixin(value = MinecraftKeyframeHandler.class, remap = false)
 public class MinecraftKeyframeHandlerMixin {
     @Inject(method = "applyCameraPosition", at = @At("HEAD"), cancellable = true)

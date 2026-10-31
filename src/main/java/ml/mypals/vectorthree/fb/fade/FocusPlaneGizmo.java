@@ -19,10 +19,6 @@ import net.minecraft.world.phys.Vec3;
 import java.awt.Color;
 import java.util.UUID;
 
-/**
- * The focus plane of the selected depth-of-field keyframe. Seen through the shot camera it is drawn by the
- * DoF composite as an overlay; with the main view detached it is a plane in the world in front of the shot camera.
- */
 public final class FocusPlaneGizmo {
     public static final ImBoolean OVERLAY = new ImBoolean(true);
 
@@ -103,7 +99,6 @@ public final class FocusPlaneGizmo {
         }
     }
 
-    /** Points on the (possibly tilted) focus surface, by screen position u, v in [0, 1]. */
     private record Frustum(Vec3 eye, Vec3 forward, Vec3 right, Vec3 up, double tan, double aspect) {
         Frustum(PreviewPass.Shot shot) {
             this(shot.eye(), shot.forward().normalize(), shot.forward().cross(shot.up()).normalize(),

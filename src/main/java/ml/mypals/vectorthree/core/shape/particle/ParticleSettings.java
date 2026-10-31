@@ -1,9 +1,5 @@
 package ml.mypals.vectorthree.core.shape.particle;
 
-/**
- * A particle emitter's modules, after Unity's Particle System. Times are seconds, speeds blocks/s, forces blocks/s²;
- * the emission rate, box size and start color stay on ShapeState (lineWidth, size, color).
- */
 public record ParticleSettings(
         Kind shape, float radius, float thickness, float angle, float arc, float randomDirection,
         float lifetimeMin, float lifetimeMax, float speedMin, float speedMax, float sizeMin, float sizeMax,
@@ -13,7 +9,6 @@ public record ParticleSettings(
         boolean colorOverLifetime, int endColor, float endSize,
         boolean physics, float gravity, float drag, boolean collision) {
 
-    /** Every shape emits along its local +Y, except the sphere, hemisphere and circle, which emit outward. */
     public enum Kind { CONE, SPHERE, HEMISPHERE, BOX, CIRCLE, EDGE }
 
     public static final ParticleSettings DEFAULT = new ParticleSettings(Kind.CONE, 0.25f, 1, 25, 360, 0,
@@ -21,7 +16,6 @@ public record ParticleSettings(
             0, 0, 0, 20, 1, 0, 0, 0, 0,
             false, 0x00FFFFFF, 1, false, 1, 0, true);
 
-    /** Emitters saved before the modules existed: a box of random points, with the particle type's own motion. */
     public static final ParticleSettings LEGACY = new ParticleSettings(Kind.BOX, 0.25f, 1, 25, 360, 0,
             0, 0, 0, 0, 1, 1, true, false, 0, false,
             0, 0, 0, 20, 1, 0, 0, 0, 0,

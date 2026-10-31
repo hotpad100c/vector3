@@ -4,7 +4,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Parameter lists of the built-in functions, for completion and the reference tab. Descriptions are lang keys. */
 public final class Signatures {
     public static final Map<String, String> FUNCTIONS = new LinkedHashMap<>();
     public static final List<String> BUILTINS = List.of("time", "tick", "value", "self", "camera", "global", "pi", "e",

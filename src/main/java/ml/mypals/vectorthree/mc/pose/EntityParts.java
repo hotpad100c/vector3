@@ -20,26 +20,13 @@ import org.joml.Vector3f;
 
 import java.util.List;
 
-/**
- * Where an entity's model part is right now, for mounting shapes and the camera on it. The model is set up the way its
- * renderer's submit does it (for a LivingEntityRenderer: body rotation, scale, the flip into model space, the 1.501
- * drop; the ender dragon has its own; any other renderer starts from the model matrix it last drew the entity with),
- * posed by the entity's animation and pose keyframes, and the part's transform is
- * taken along its parent chain. Render thread only (the model is shared and set up in place, as every use of it does
- * anyway).
- */
 public final class EntityParts {
     private EntityParts() {}
 
-    /** The part names of the entity's model, root first, or empty when it has no posable model. */
     public static List<String> names(@Nullable Entity entity) {
         return EntityPoses.tree(entity).names();
     }
 
-    /**
-     * The part's frame in the world: its pivot, and its orientation with model space's upside-down flip taken out (an
-     * unrotated part faces the way the entity does), without scale. Null if the entity has no such part.
-     */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static @Nullable Matrix4f transform(Entity entity, String part, float partialTick) {
         EntityRenderer renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity);
@@ -78,7 +65,6 @@ public final class EntityParts {
             stack.scale(-1, -1, 1);
             stack.translate(0, -1.501f, 0);
         } else {
-            // Any other renderer: its model and model matrix as the entity was last drawn (see EntityPoses).
             Model<?> seen = EntityPoses.seenModel(renderer);
             Matrix4f matrix = EntityPoses.seenMatrix(entity.getUUID());
             if (seen == null || matrix == null) return null;

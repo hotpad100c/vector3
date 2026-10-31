@@ -8,7 +8,6 @@ import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
 import ml.mypals.vectorthree.mc.text.FontOptions;
 import ml.mypals.vectorthree.mc.text.SdfFont;
 
-/** The Minecraft side's startup and teardown. */
 public final class MinecraftBootstrap {
     private MinecraftBootstrap() {}
 

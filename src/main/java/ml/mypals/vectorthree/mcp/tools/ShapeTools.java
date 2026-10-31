@@ -83,8 +83,7 @@ public final class ShapeTools {
     private static String notes(String type) {
         String placement = switch (type) {
             case "block" -> "x/y/z is the block's minimum corner, like a block position.";
-            case "line", "line_strip" -> "points are world coordinates (x/y/z does not move them); lineWidth is in screen pixels. "
-                    + "Line colour alpha does not fade the line: fade it with visible or scale instead.";
+            case "line", "line_strip" -> "points are world coordinates (x/y/z does not move them); lineWidth is in screen pixels.";
             case "arrow" -> "points are world coordinates (x/y/z does not move them); lineWidth is in blocks (0.05-0.2 is typical).";
             case "area", "blast" -> "points[0] and points[1] are the source region's corners in world coordinates; "
                     + "x/y/z is where the centre of the copy goes. While visible is false the source blocks stay in place.";

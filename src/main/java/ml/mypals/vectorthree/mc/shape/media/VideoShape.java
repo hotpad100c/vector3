@@ -49,7 +49,6 @@ public final class VideoShape extends Shape implements EmptyMesh {
         this.playbackSeconds = playbackSeconds;
     }
 
-    /** Video length in seconds, or 0 while the decoder is still opening / failed to open. */
     public double duration() {
         return source == null ? 0 : source.duration();
     }
@@ -108,7 +107,6 @@ public final class VideoShape extends Shape implements EmptyMesh {
     private static final int TRACK = 0x90181818, FILL = 0xE650C8FF, FAILED = 0xE6E04040;
     private static Identifier white;
 
-    // No percentage is available from ffmpeg while opening or seeking, so the bar sweeps.
     private void drawProgress(VertexBuilder builder, boolean failed) {
         float halfWidth = aspect * 0.5f * 0.8f, y = sized ? -0.5f + 0.08f : 0, half = 0.03f;
         float sweep = (System.nanoTime() % 1_400_000_000L) / 1_400_000_000f;

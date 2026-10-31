@@ -53,19 +53,16 @@ public final class AreaSuppression {
         }
     }
 
-    /** Marks every shape whose source AABB contains {@code pos} as needing a re-bake. */
     public static void markDirtyIfInside(BlockPos pos) {
         for (Map.Entry<String, Bounds> entry : ACTIVE.entrySet()) {
             if (entry.getValue().contains(pos)) DIRTY.add(entry.getKey());
         }
     }
 
-    /** Returns and clears whether this shape was marked dirty; call from the render thread only. */
     public static boolean consumeDirty(String shapeId) {
         return DIRTY.remove(shapeId);
     }
 
-    /** Marks this shape's AABB as suppressed and forces the affected chunk sections to recompile. */
     public static void set(String shapeId, BlockPos min, BlockPos max) {
         Bounds newBounds = new Bounds(min, max);
         Bounds oldBounds = ACTIVE.put(shapeId, newBounds);

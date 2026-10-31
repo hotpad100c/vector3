@@ -21,8 +21,6 @@ public enum TextAnimation {
 
     public static int length(String text) { return parse(text).size(); }
 
-    /** {@code text} with everything past its first {@code common} visible characters only partly shown:
-     *  {@code shown} of the remaining characters, picked by this animation. */
     public String frame(String text, int common, int shown) {
         List<Unit> units = parse(text);
         int n = units.size() - common;

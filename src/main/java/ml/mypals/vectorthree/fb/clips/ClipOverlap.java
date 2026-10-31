@@ -13,9 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
-/** Keeps clips from overlapping: the clips being placed stay put and the others are pushed right, as in Resolve. */
 public final class ClipOverlap {
-    /** {@code keyframe} moves from tick {@code from} to {@code to}. */
     public record Move(int from, int to, Keyframe keyframe) {}
 
     private ClipOverlap() {}
@@ -24,11 +22,6 @@ public final class ClipOverlap {
         return Math.max(1, Math.round(keyframe.getCustomWidthInTicks()));
     }
 
-    /**
-     * Where the clips other than {@code anchors} (start ticks) must go so that none overlaps. A clip in the way goes
-     * to whichever side of the anchors its middle is on, and pushes the clips behind it along; if going left would
-     * pass the start of the timeline it goes right instead.
-     */
     public static List<Move> plan(KeyframeTrack track, Set<Integer> anchors) {
         List<int[]> fixed = new ArrayList<>();
         List<Map.Entry<Integer, Keyframe>> others = new ArrayList<>();
@@ -94,14 +87,12 @@ public final class ClipOverlap {
         return moves;
     }
 
-    /** Applies the plan straight to the track, with no history (for clips that were just added). */
     public static void apply(KeyframeTrack track, Set<Integer> anchors) {
         List<Move> moves = plan(track, anchors);
         for (Move move : moves) track.keyframesByTick.remove(move.from());
         for (Move move : moves) track.keyframesByTick.put(move.to(), move.keyframe());
     }
 
-    /** One history entry that pushes the clips aside, or null when nothing overlaps. */
     public static @Nullable EditorSceneHistoryEntry entry(KeyframeTrack track, int row, Set<Integer> anchors) {
         List<Move> moves = plan(track, anchors);
         if (moves.isEmpty()) return null;
@@ -114,7 +105,6 @@ public final class ClipOverlap {
         return new EditorSceneHistoryEntry(undo, redo, I18n.get("vector3.history.push_clips", moves.size()));
     }
 
-    /** Start ticks of the clips in {@code ticks} that are on {@code track}. */
     public static Set<Integer> clipsAt(KeyframeTrack track, Iterable<Integer> ticks) {
         Set<Integer> result = new java.util.HashSet<>();
         for (int tick : ticks) if (track.keyframesByTick.get(tick) instanceof ClipKeyframeType.ClipKeyframe) result.add(tick);

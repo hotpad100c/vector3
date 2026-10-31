@@ -11,7 +11,6 @@ public final class GeckoLibCompat {
 
     private GeckoLibCompat() {}
 
-    /** Lets entity poses reach GeckoLib bones. */
     public static void register() {
         if (LOADED) GeckoLibHooks.register();
     }

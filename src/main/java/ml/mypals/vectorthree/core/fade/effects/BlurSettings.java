@@ -2,7 +2,6 @@ package ml.mypals.vectorthree.core.fade.effects;
 
 import java.util.List;
 
-/** Gaussian blur of the whole frame; {@code clear} keeps a sharp area in the middle. */
 public record BlurSettings(float radius, float amount, float clear, float feather) {
     public static final List<String> CHANNELS = List.of("blur_radius", "blur_amount", "blur_clear", "blur_feather");
 

@@ -34,7 +34,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 
-/** Flashback's timeline: the injection points only. What they do lives in fb/timeline. */
 @Mixin(value = TimelineWindow.class, remap = false)
 public abstract class TimelineWindowMixin {
     @Inject(method = "renderInner", at = @At(value = "INVOKE",
@@ -55,7 +54,6 @@ public abstract class TimelineWindowMixin {
         return ClipTimeline.bandHeight(totalTrackHeight);
     }
 
-    // Until they are composed, clips can reach past the end of the open replay; the timeline stretches to show them.
     @WrapOperation(method = {"renderInner", "handleClick"}, at = @At(value = "INVOKE",
             target = "Lcom/moulberry/flashback/playback/ReplayServer;getTotalReplayTicks()I"))
     private static int vector3$timelineCoversClips(ReplayServer server, Operation<Integer> original) {
@@ -91,7 +89,6 @@ public abstract class TimelineWindowMixin {
         PropertiesPanel.page(totalTicks, () -> original.call(totalTicks));
     }
 
-    // "Custom" joins the interpolation types: choosing it gives the selected keyframes a speed curve.
     @WrapOperation(method = "renderKeyframeOptionsPopup", at = @At(value = "INVOKE", ordinal = 0,
             target = "Lcom/moulberry/flashback/editor/ui/ImGuiHelper;combo(Ljava/lang/String;[I[Ljava/lang/String;)Z"))
     private static boolean vector3$customInterpolation(String label, int[] selected, String[] names,
@@ -114,7 +111,6 @@ public abstract class TimelineWindowMixin {
         PropertiesWindow.end();
     }
 
-    // Keyframes keying only some channels have the lower half of their diamond darkened; hovering lists the channels.
     @Inject(method = "renderKeyframes", at = @At("RETURN"))
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static void vector3$drawPartialKeyframes(float x, float y, float mouseX, int minTicks, float availableTicks,
@@ -173,7 +169,6 @@ public abstract class TimelineWindowMixin {
         TrackTimeline.drawOverlays(x, y, mouseX);
     }
 
-    // Dropping on another row of the same type moves the keyframes there instead of Flashback's in-track move.
     @Inject(method = "releaseGrabbed", at = @At(value = "FIELD", opcode = Opcodes.GETFIELD, ordinal = 0,
             target = "Lcom/moulberry/flashback/editor/ui/windows/TimelineWindow$GrabMovementInfo;grabbedScalePivotTick:I"),
             locals = LocalCapture.CAPTURE_FAILHARD)
@@ -189,8 +184,6 @@ public abstract class TimelineWindowMixin {
         return original.call() && InputHelper.isCtrlDownRaw();
     }
 
-    // Grabbing a selected track's handle drags the whole selection; Alt leaves a copy of the track behind instead,
-    // and the original is the one being dragged.
     @Inject(method = "renderKeyframeElements", at = @At(value = "FIELD", opcode = Opcodes.PUTSTATIC, shift = At.Shift.AFTER,
             target = "Lcom/moulberry/flashback/editor/ui/windows/TimelineWindow;repositioningKeyframeTrack:I"))
     private static void vector3$copyDraggedTrack(float x, float y, int cursorTicks, int middleX, CallbackInfo ci) {
@@ -210,7 +203,6 @@ public abstract class TimelineWindowMixin {
         return ClipTimeline.belowClips(index);
     }
 
-    // The track list: click or box-select tracks, drag the selection by a handle, Delete removes it.
     @Inject(method = "renderKeyframeElements", at = @At("TAIL"))
     private static void vector3$selectTracks(float panelX, float panelY, int cursorTicks, int middleX, CallbackInfo ci) {
         TrackTimeline.selectTracks(panelX, panelY, middleX);
@@ -236,14 +228,12 @@ public abstract class TimelineWindowMixin {
         ShapeTimeline.afterRender();
     }
 
-    // Inside Flashback's track popup, just above "Clear keyframes".
     @Inject(method = "renderKeyframeElements", at = @At(value = "CONSTANT", args = "stringValue=flashback.clear_keyframes"))
     private static void vector3$trackGroupItems(float x, float y, int cursorTicks, int middleX, CallbackInfo ci,
             @Local(name = "trackIndex") int trackIndex) {
         TrackTimeline.trackPopupItems(trackIndex);
     }
 
-    // Ctrl+Delete: delete the selection and pull everything after it back by the time it took up.
     @WrapOperation(method = "handleKeyPresses", at = @At(value = "INVOKE",
             target = "Lcom/moulberry/flashback/editor/ui/windows/TimelineWindow;removeAllSelectedKeyframes()V"))
     private static void vector3$rippleDelete(Operation<Void> original) {

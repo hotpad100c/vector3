@@ -14,10 +14,6 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Keeps the plug/socket layering: {@code core} knows neither Flashback nor Minecraft's unstable client internals, {@code mc} knows no
- * Flashback, {@code fb} reaches Minecraft rendering only through {@code mc}. See "Architecture" in HANDOFF.md.
- */
 class ArchitectureTest {
     private static final String BASE = "ml.mypals.vectorthree.";
     private static final Path SOURCES = Path.of("src/main/java/ml/mypals/vectorthree");

@@ -39,7 +39,6 @@ public final class ChannelMasks {
         return channels == null || channels.contains(channel);
     }
 
-    /** The keyframe's mask with {@code channel} on or off; a full mask is listed out first. */
     public static Set<String> with(Keyframe keyframe, List<String> all, String channel, boolean keyed) {
         Set<String> channels = new LinkedHashSet<>(of(keyframe) == null ? all : of(keyframe));
         if (keyed) channels.add(channel);
@@ -47,14 +46,12 @@ public final class ChannelMasks {
         return channels;
     }
 
-    /** Copies {@code from}'s mask onto {@code to} and keys whatever channels the edit changed. */
     public static void carry(Keyframe from, Keyframe to) {
         Set<String> channels = of(from);
         set(to, channels);
         if (channels != null) markChanged(from, to);
     }
 
-    /** Keys the channels that differ between {@code before} and {@code after} on {@code after}, if it has a mask. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static void markChanged(Keyframe before, Keyframe after) {
         Set<String> channels = of(after);

@@ -28,14 +28,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
-/**
- * Applies entity pose keyframes while models are set up. Poses are collected from the keyframes on the render
- * thread (begin / request / finish, like LookToCamera), one per track in track order, handed to each
- * EntityRenderState at extraction, and applied in that order after every setupAnim that state goes through (the
- * entity's own model, and each armour / cape / elytra model submitted with it), so everything attached follows.
- */
 public final class EntityPoses {
-    /** Implemented on EntityRenderState. */
     public interface Holder {
         @Nullable UUID vector3$poseEntity();
 
@@ -44,7 +37,6 @@ public final class EntityPoses {
         void vector3$setPoses(@Nullable UUID entity, List<EntityPose> poses);
     }
 
-    /** A renderer outside LivingEntityRenderer whose entity has a posable model (the ender dragon's). */
     public interface ModelOwner {
         Model<?> vector3$poseModel();
     }
@@ -56,16 +48,8 @@ public final class EntityPoses {
     private static final Map<Model<?>, PartRig> RIGS = new WeakHashMap<>();
     private static final Map<UUID, Preview> previews = new HashMap<>();
 
-    /** {@code replacement} shown in place of the track pose {@code original} (by identity), or on top if absent. */
     private record Preview(EntityPose original, EntityPose replacement) {}
 
-    /**
-     * Where a part sits this frame: its pivot, and the world axes of its parent's space (a rotation of the part is
-     * a turn about one of them, and the three stand square to each other).
-     * {@code moveX..Z}: the world displacement of one unit of offset; {@code x..z}, {@code xRot..zRot}: the part's own
-     * offset from rest and rotation, without what a joint carries to it, which is {@code carry}, a turn of the part
-     * on top of those; {@code baseXRot..} is what the model turns the part by before its rotation.
-     */
     public record Frame(Vec3 pivot, Vec3 xAxis, Vec3 yAxis, Vec3 zAxis, boolean mirrored, float xRot, float yRot, float zRot,
                         Vec3 moveX, Vec3 moveY, Vec3 moveZ, float x, float y, float z,
                         Quaternionf carry, float baseXRot, float baseYRot, float baseZRot) {}
@@ -75,7 +59,6 @@ public final class EntityPoses {
 
     private EntityPoses() {}
 
-    /** The entity whose part frames {@link #watchedFrames} should follow, or null. */
     public static void watch(@Nullable UUID entity) {
         if (!Objects.equals(watched, entity)) watchedFrames = Map.of();
         watched = entity;
@@ -89,11 +72,6 @@ public final class EntityPoses {
         if (entity.equals(watched)) watchedFrames = frames;
     }
 
-    /**
-     * A part's frame for a model that is not a vanilla one: {@code parentMatrix} takes the part's parent space to
-     * camera-relative world, {@code pivot} is where the part turns (in that space), rotations in degrees, offsets in
-     * the parent's units.
-     */
     public static Frame frame(Matrix4f parentMatrix, Vector3f pivot, float[] rotation, float[] offset, Vec3 camera) {
         Vector3f at = parentMatrix.transformPosition(new Vector3f(pivot));
         return new Frame(new Vec3(at.x + camera.x, at.y + camera.y, at.z + camera.z),
@@ -114,7 +92,6 @@ public final class EntityPoses {
         pending.clear();
     }
 
-    /** Called once per track, in track order; several tracks may pose one entity. */
     public static void request(EntityPose pose) {
         if (pose.entity() != null) pending.computeIfAbsent(pose.entity(), entity -> new ArrayList<>()).add(pose);
     }
@@ -138,7 +115,6 @@ public final class EntityPoses {
 
     private static @Nullable UUID identity;
 
-    /** Extracts under another UUID: a projected entity poses as its shape (see ProjectedEntityShape). */
     public static <T> T asIdentity(UUID uuid, java.util.function.Supplier<T> extract) {
         UUID previous = identity;
         identity = uuid;
@@ -149,13 +125,11 @@ public final class EntityPoses {
         }
     }
 
-    /** Whose poses an entity being extracted takes: the projecting shape's when it has any, else its own. */
     public static UUID poseIdentity(UUID own) {
         UUID override = identity;
         return override == null || get(override).isEmpty() && !get(own).isEmpty() ? own : override;
     }
 
-    /** Hands an entity's poses to its render state as it is extracted. */
     public static void attach(Entity entity, Object state) {
         if (!(state instanceof Holder holder)) return;
         UUID identity = poseIdentity(entity.getUUID());
@@ -176,10 +150,6 @@ public final class EntityPoses {
         return shown;
     }
 
-    /**
-     * Shows {@code replacement} instead of the track pose {@code original} until cleared, e.g. while a gizmo drags;
-     * the other tracks keep applying around it.
-     */
     public static void preview(@Nullable UUID entity, EntityPose original, @Nullable EntityPose replacement) {
         if (entity == null) return;
         if (replacement == null) previews.remove(entity);
@@ -190,13 +160,11 @@ public final class EntityPoses {
         if (entity != null) previews.remove(entity);
     }
 
-    /** Called right after a model's setupAnim with the render state it was given; {@code snapshot} allows taking a requested snapshot first. */
     public static void afterSetupAnim(Model<?> model, Object state, boolean snapshot) {
         if (!(state instanceof Holder holder) || holder.vector3$poseEntity() == null) return;
         afterSetupAnim(rig(model), state, snapshot);
     }
 
-    /** As above for any posable model, once its rig is known. */
     public static void afterSetupAnim(PartRig rig, Object state, boolean snapshot) {
         if (!(state instanceof Holder holder) || holder.vector3$poseEntity() == null) return;
         UUID entity = holder.vector3$poseEntity();
@@ -205,7 +173,6 @@ public final class EntityPoses {
         for (EntityPose pose : holder.vector3$poses()) rig.apply(pose);
     }
 
-    /** Asks for the entity's animated pose on its next frame; poll with {@link #takeSnapshot}. */
     public static void requestSnapshot(UUID entity) {
         snapshotRequests.add(entity);
         snapshots.remove(entity);
@@ -219,7 +186,6 @@ public final class EntityPoses {
         return snapshotRequests.contains(entity);
     }
 
-    /** The entity EntityRenderDispatcher is submitting: its state, renderer, origin and the camera it is seen from. */
     private static final class Submission {
         final Object state;
         final EntityRenderer<?, ?> renderer;
@@ -240,7 +206,6 @@ public final class EntityPoses {
     private static final Map<UUID, PartRig> DRAWN_RIGS = new HashMap<>();
     private static @Nullable Submission submission;
 
-    /** {@code origin}: the pose at the entity's position (camera-relative), before its renderer adds anything. */
     public static void beginEntitySubmit(Object state, EntityRenderer<?, ?> renderer, Matrix4f origin, Vec3 camera) {
         submission = new Submission(state, renderer, origin.invert(new Matrix4f()), camera);
     }
@@ -249,11 +214,6 @@ public final class EntityPoses {
         submission = null;
     }
 
-    /**
-     * Every model submission. The first one made with the state being dispatched is that entity's own model,
-     * whatever its renderer: it is remembered for the renderer, with its matrix relative to the entity's position,
-     * and reported to the gizmo and pending snapshots.
-     */
     public static void modelSubmitted(Model<?> model, Object state, Matrix4f pose) {
         Submission current = submission;
         if (current == null || current.state != state || current.modelSeen) return;
@@ -265,10 +225,8 @@ public final class EntityPoses {
         beforeSubmit(model, state, pose, current.camera);
     }
 
-    /** How an entity is being dispatched, for a rig whose bones are only set up when the draw runs (GeckoLib's). */
     public record Draw(Matrix4f inverseOrigin, Vec3 camera, boolean main) {}
 
-    /** The dispatch {@code state} is part of right now, or null if it is not the entity being submitted. */
     public static @Nullable Draw drawing(Object state) {
         Submission current = submission;
         if (current == null || current.state != state) return null;
@@ -276,10 +234,6 @@ public final class EntityPoses {
         return new Draw(current.inverseOrigin, current.camera, main);
     }
 
-    /**
-     * Called when {@code rig}'s bones are set up for a draw, with the matrix of the model that is drawn: applies the
-     * entity's poses, and reports the rig to the gizmo, pending snapshots and part mounts.
-     */
     public static void rigPosed(PartRig rig, Object state, @Nullable Draw draw, Matrix4f pose) {
         boolean main = draw != null && draw.main();
         afterSetupAnim(rig, state, main);
@@ -290,12 +244,10 @@ public final class EntityPoses {
         if (entity.equals(watched)) watchedFrames = rig.frames(new Matrix4f(pose), draw.camera());
     }
 
-    /** The rig last drawn for the entity, if it is not a vanilla model. */
     static @Nullable PartRig drawnRig(UUID entity) {
         return DRAWN_RIGS.get(entity);
     }
 
-    /** The model {@code renderer} submitted last, and its matrix relative to {@code entity} the last time it was drawn. */
     static @Nullable Model<?> seenModel(EntityRenderer<?, ?> renderer) {
         return RENDERER_MODELS.get(renderer);
     }
@@ -304,11 +256,6 @@ public final class EntityPoses {
         return MODEL_MATRICES.get(entity);
     }
 
-    /**
-     * Called as an entity's model is submitted, with the model-space matrix it is submitted with. The model's parts
-     * are only set up later, when the submit is drawn; for the gizmo's entity, or one with a snapshot pending, they
-     * are set up here once more (as ModelFeatureRenderer will) to report where each part is.
-     */
     private static void beforeSubmit(Model<?> model, Object state, Matrix4f pose, Vec3 camera) {
         UUID entity = state instanceof Holder holder ? holder.vector3$poseEntity() : null;
         boolean gizmo = entity != null && entity.equals(watched);
@@ -325,25 +272,21 @@ public final class EntityPoses {
         model.setupAnim((S) state);
     }
 
-    // Known up front for living entities and the dragon; any other renderer once it has drawn a model.
     private static @Nullable Model<?> model(EntityRenderer<?, ?> renderer) {
         if (renderer instanceof LivingEntityRenderer<?, ?, ?> living) return living.getModel();
         if (renderer instanceof ModelOwner owner) return owner.vector3$poseModel();
         return seenModel(renderer);
     }
 
-    /** The entity's model parts at rest (disabled), root first, or an empty map when it has no posable model. */
     public static Map<String, EntityPose.Limb> restPose(@Nullable Entity entity) {
         PartRig rig = rig(entity);
         return rig == null ? Map.of() : rig.rest();
     }
 
-    /** How the entity's model parts hang from one another, or an empty tree when it has no posable model. */
     public static PartTree tree(@Nullable Entity entity) {
         return tree(entity, false);
     }
 
-    /** As {@link #tree(Entity)}, with {@code joints} the parts the model lists side by side but that are joined hang together too. */
     public static PartTree tree(@Nullable Entity entity, boolean joints) {
         PartRig rig = rig(entity);
         return rig == null ? PartTree.EMPTY : joints ? rig.jointTree() : rig.tree();
@@ -355,10 +298,6 @@ public final class EntityPoses {
         return model == null ? DRAWN_RIGS.get(entity.getUUID()) : rig(model);
     }
 
-    /**
-     * Each part's frame for the model as it is set up now, drawn with {@code entityMatrix} (model space to
-     * camera-relative world, as LivingEntityRenderer submits it) from a camera at {@code camera}.
-     */
     public static Map<String, Frame> frames(Model<?> model, Matrix4f entityMatrix, Vec3 camera) {
         return rig(model).frames(entityMatrix, camera);
     }
@@ -373,7 +312,6 @@ public final class EntityPoses {
         return new Vec3(world.x, world.y, world.z);
     }
 
-    // The tree of parts is worked out once per model.
     static PartRig rig(Model<?> model) {
         return RIGS.computeIfAbsent(model, VanillaPartRig::new);
     }

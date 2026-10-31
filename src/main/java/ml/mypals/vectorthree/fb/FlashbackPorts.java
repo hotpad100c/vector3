@@ -34,7 +34,6 @@ import net.minecraft.world.phys.Vec2;
 
 import java.util.Map;
 
-/** The Flashback end of the ports core code calls through. Everything here is the only place that asks Flashback. */
 public final class FlashbackPorts {
     private FlashbackPorts() {}
 
@@ -46,7 +45,6 @@ public final class FlashbackPorts {
         SecondWindow.setEventSink(DualLayout::route);
     }
 
-    /** The replay tick an export is at. Flashback's own counter starts at 0 on the export's first tick. */
     public static double exportReplayTick() {
         return Flashback.EXPORT_JOB.getSettings().startTick() + Flashback.EXPORT_JOB.getCurrentTickDouble();
     }

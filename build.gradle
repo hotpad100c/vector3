@@ -43,7 +43,7 @@ dependencies {
 	// Fabric API. This is technically optional, but you probably want it anyway.
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 	//RRK
-	implementation "maven.modrinth:CdJaAf0y:fEDHtqkn"
+	implementation "maven.modrinth:CdJaAf0y:TrZUWY8o"
 	//Flashback
 	implementation "maven.modrinth:4das1Fjq:${project.flashback_version}"
 	flashbackBundle "maven.modrinth:4das1Fjq:${project.flashback_version}"

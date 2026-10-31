@@ -7,6 +7,7 @@ import com.moulberry.flashback.state.KeyframeTrack;
 import com.moulberry.flashback.state.RealTimeMapping;
 import ml.mypals.vectorthree.fb.light.LightKeyframeType;
 import ml.mypals.vectorthree.fb.fade.ScreenVFXKeyframeType;
+import ml.mypals.vectorthree.fb.pose.EntityPoseKeyframeType;
 import ml.mypals.vectorthree.fb.timeline.TrackManagement;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -25,7 +26,8 @@ public class KeyframeTrackHoldMixin {
 
     @Inject(method = "createKeyframeChange", at = @At("RETURN"), cancellable = true)
     private void vector3$holdLastValue(float tick, RealTimeMapping mapping, CallbackInfoReturnable<KeyframeChange> cir) {
-        if ((keyframeType != LightKeyframeType.INSTANCE && keyframeType != ScreenVFXKeyframeType.INSTANCE)
+        if ((keyframeType != LightKeyframeType.INSTANCE && keyframeType != ScreenVFXKeyframeType.INSTANCE
+                && keyframeType != EntityPoseKeyframeType.INSTANCE)
                 || cir.getReturnValue() != null || !enabled
                 || !TrackManagement.audible((KeyframeTrack) (Object) this) || keyframesByTick.isEmpty()
                 || tick < keyframesByTick.lastKey()) return;

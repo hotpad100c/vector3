@@ -19,7 +19,6 @@ public final class ShapeMounts {
         return mount.entity() == null || minecraft.level == null ? null : minecraft.level.getEntity(mount.entity());
     }
 
-    /** The mount point's transform in the world, or null when the entity isn't loaded. */
     public static @Nullable Matrix4f transform(ShapeMount mount) {
         Entity target = resolve(mount);
         if (target == null) return null;

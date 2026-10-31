@@ -34,10 +34,6 @@ import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * The expression editor window: the expression being edited (with colours, suggestions, what each variable holds and
- * snippets), the scene's global variables, and a reference of the language.
- */
 public final class ExpressionEditor {
     private static final int EXPRESSION = 0, GLOBALS = 1, REFERENCE = 2;
     private static final int PREVIEW_FRAMES = 10;
@@ -87,7 +83,6 @@ public final class ExpressionEditor {
         return OPEN.get() && candidate == track && binding.targets(widget, component);
     }
 
-    /** Drops everything tied to the replay that was open: the expression being edited and the globals' inputs. */
     public static void reset() {
         track = null;
         editor = null;
@@ -273,8 +268,6 @@ public final class ExpressionEditor {
             ImGui.pushID("vector3_global_" + i);
             ImGui.separator();
             ImString name = GLOBAL_NAMES.computeIfAbsent(i, key -> new ImString(global.name(), 64));
-            // A valid, unused name that differs was changed elsewhere (undo, another row removed); an invalid one is
-            // still being typed.
             if (!name.get().equals(global.name()) && Globals.validName(name.get())
                     && globals.stream().noneMatch(other -> other.name().equals(name.get()))) {
                 name.set(global.name());
@@ -398,7 +391,6 @@ public final class ExpressionEditor {
         }
     }
 
-    /** Edits the scene from outside the timeline's own lock, then re-applies the keyframes. */
     private static void edit(Consumer<EditorScene> body) {
         EditorState state = EditorStateManager.getCurrent();
         if (state == null) return;

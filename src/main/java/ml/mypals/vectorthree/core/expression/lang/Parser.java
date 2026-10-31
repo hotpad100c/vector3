@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Recursive descent straight into closures. Names are resolved here, so unknown functions fail at parse time. */
 final class Parser {
     interface Expr {
         Value eval(Scope scope);
@@ -18,7 +17,6 @@ final class Parser {
             "self", "global");
 
     private final List<Token> tokens;
-    // Shared by the parts of a template, so a let in one {...} is visible in the later ones.
     private final Map<String, Integer> locals;
     private int index;
     boolean usesValue;
@@ -32,10 +30,6 @@ final class Parser {
         return new Parser(Lexer.tokenize(source), locals);
     }
 
-    /**
-     * {@code let name = expression;} statements, then the result. With {@code allowEmpty} (a template's part) the
-     * result may be left out, and the part then only defines locals.
-     */
     Expr parseProgram(boolean allowEmpty) {
         List<Expr> statements = new ArrayList<>();
         while (peek().kind() == Kind.IDENT && peek().text().equals("let")) {
@@ -274,7 +268,6 @@ final class Parser {
                         return value;
                     });
                 }
-                // A bare name is a track: Cube.position.y is track("Cube").position.y.
                 return located(token.position(), scope -> scope.track(name));
             }
         }
@@ -293,7 +286,6 @@ final class Parser {
         return located(name.position(), scope -> fn.body().call(scope, evaluate(compiled, scope)));
     }
 
-    /** The arguments after an opening parenthesis, through the closing one. */
     private Expr[] arguments() {
         List<Expr> args = new ArrayList<>();
         if (!peek().is(")")) {

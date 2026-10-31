@@ -8,11 +8,9 @@ import net.minecraft.world.level.dimension.DimensionType;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
-/** Where the overworld's brighter light source, the sun by day or the moon by night, is on the screen. */
 public final class SunScreen {
     public enum Kind { SUN, MOON }
 
-    /** {@code x}, {@code y}: screen position in 0..1 (it may be outside); {@code fade}: how much of it should show. */
     public record Light(Kind kind, float x, float y, float fade) {}
 
     private SunScreen() {}
@@ -52,7 +50,6 @@ public final class SunScreen {
         float x = 0.5f + direction.dot(new Vector3f(camera.leftVector()).negate())
                 * DepthOfFieldEffect.projectionX() / (2 * forward);
         float y = 0.5f + direction.dot(camera.upVector()) * DepthOfFieldEffect.projectionY() / (2 * forward);
-        // Full strength up to the screen edge, gone once the light is a screen-width beyond it.
         float outside = Math.clamp(Math.max(Math.abs(x - 0.5f), Math.abs(y - 0.5f)) * 2 - 1, 0, 1);
         float fade = strength * (1 - outside * outside * (3 - 2 * outside));
         return fade <= 0.001f ? null : new Light(kind, x, y, fade);

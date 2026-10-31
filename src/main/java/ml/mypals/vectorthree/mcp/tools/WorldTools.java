@@ -9,13 +9,19 @@ import ml.mypals.vectorthree.mcp.tool.Schema;
 import ml.mypals.vectorthree.mcp.tool.ToolException;
 import ml.mypals.vectorthree.mcp.tool.ToolRegistry;
 import ml.mypals.vectorthree.mcp.tool.ToolResult;
+import ml.mypals.vectorthree.mc.pose.EntityParts;
+import ml.mypals.vectorthree.mc.shape.entity.ShapeEntities;
+import ml.mypals.vectorthree.mc.shape.model.TexturedObjShape;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 public final class WorldTools {
     private static final int MAX_VOLUME = 65_536;
@@ -28,6 +34,33 @@ public final class WorldTools {
                 "Lists the non-air blocks in a box of the world as it is shown now (in a replay: at the playhead). Blocks are grouped by block state, each with its positions.",
                 Schema.object().vector("from", "Corner [x, y, z]", true).vector("to", "Opposite corner [x, y, z]", true),
                 args -> ClientThread.call(() -> blocks(args)));
+        tools.add("list_pose_parts",
+                "Lists the posable part names of an entity (uuid from list_entities) or of an entity / obj shape (shape id), "
+                        + "and the uuid to put in a vector3_entity_pose keyframe's entity field.",
+                Schema.object().string("entity", "World entity uuid", false).string("shape", "Entity or obj shape id", false),
+                args -> ClientThread.call(() -> parts(args)));
+    }
+
+    private static ToolResult parts(Args args) {
+        UUID uuid;
+        if (args.has("shape")) uuid = ShapeEntities.uuidOf(args.string("shape"));
+        else if (args.has("entity")) uuid = UUID.fromString(args.string("entity"));
+        else throw new ToolException("Give entity or shape");
+        List<String> names;
+        TexturedObjShape obj = ShapeEntities.objShape(uuid);
+        if (obj != null) {
+            names = obj.partNames();
+        } else {
+            Entity entity = ShapeEntities.resolve(uuid);
+            if (entity == null) throw new ToolException("No such entity or shape at the playhead");
+            names = EntityParts.names(entity);
+        }
+        JsonObject json = new JsonObject();
+        json.addProperty("entity", uuid.toString());
+        JsonArray list = new JsonArray();
+        names.forEach(list::add);
+        json.add("parts", list);
+        return ToolResult.json(json);
     }
 
     private static ToolResult blocks(Args args) {

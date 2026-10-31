@@ -24,10 +24,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Answers the editor's questions by evaluating code fragments at the playhead, the way the expression itself runs:
- * the locals it last had, its parameter's keyframed value, and (on a track) self. Results are kept for its lifetime.
- */
 final class Preview implements Hints {
     private static final String[] COMPONENTS = {"x", "y", "z", "w"};
 

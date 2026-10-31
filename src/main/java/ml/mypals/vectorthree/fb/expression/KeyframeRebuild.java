@@ -9,7 +9,6 @@ import ml.mypals.vectorthree.fb.custom.CustomKeyframeChange;
 import ml.mypals.vectorthree.fb.custom.CustomKeyframeType;
 import org.jetbrains.annotations.Nullable;
 
-/** Turns a track's evaluated change back into a keyframe, so its editor can read or edit the evaluated value. */
 final class KeyframeRebuild {
     private KeyframeRebuild() {}
 

@@ -24,7 +24,6 @@ public final class ImageDecoder {
         try {
             image = ImageIO.read(new ByteArrayInputStream(bytes));
         } catch (IOException | RuntimeException ignored) {
-            // CMYK jpegs and the like: ffmpeg gets a try below.
         }
         if (image == null) image = viaFfmpeg(path);
         if (image == null) throw new IOException("Unsupported image format: " + path);

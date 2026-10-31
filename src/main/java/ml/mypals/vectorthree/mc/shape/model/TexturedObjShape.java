@@ -69,37 +69,21 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.OptionalDouble;
 
-/**
- * An OBJ model kept on the GPU (see {@link ObjModel} for parsing): uploaded once, and each frame only a transform
- * and colour per material are written. Solid colour, one chosen texture, or the model's own MTL materials.
- * <p>
- * RRK still owns the shape (manager, hierarchy, picking), but its per-frame vertex path is skipped: the mesh is
- * prepared in LevelRenderer#submitFeatures and drawn inside the main pass, like AreaShape (see AreaMainPassMixin).
- * With a shader pack it either bypasses Iris like ImageShape (the shape's "bypass shaders" option), or goes through
- * Iris's entity program with an entity-format copy of the mesh.
- */
 public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
     public static final String MODE = "vector3:obj_mode";
     public static final String TEXTURE = "vector3:obj_texture";
     public static final String LIGHTING = "vector3:obj_lighting";
-    /** Pivot overrides for posing: {@code part=x,y,z;part=x,y,z}. */
     public static final String PIVOTS = "vector3:obj_pivots";
-    /** Per-part texture overrides, a path or empty: {@code part=path;part=path}. */
     public static final String PART_TEXTURES = "vector3:obj_part_textures";
-    /** Per-part normal map overrides, a path or empty: {@code part=path;part=path}. */
     public static final String PART_NORMALS = "vector3:obj_part_normals";
-    /** Per-part specular map overrides, a path or empty: {@code part=path;part=path}. */
     public static final String PART_SPECULARS = "vector3:obj_part_speculars";
-    /** Per-part colour tints, ARGB ints: {@code part=argb;part=argb}. */
     public static final String PART_COLORS = "vector3:obj_part_colors";
-    /** Hidden parts only, {@code false} being hidden: {@code part=false;part=false}. */
     public static final String PART_VISIBLE = "vector3:obj_part_visible";
     private static final String DEFAULT_MODEL = "ryansrenderingkit:models/monkey.obj";
     private static final Identifier WHITE = Mod.id("obj/white");
     private record TextureKey(ObjModel.TextureRef texture, @Nullable ObjModel.TextureRef normal,
             @Nullable ObjModel.TextureRef specular) {}
 
-    /** A part's resolved overrides: the maps to swap in (null keeps the range's own) and the colour to multiply. */
     private record PartOverride(@Nullable ObjModel.TextureRef texture, @Nullable ObjModel.TextureRef normal,
             @Nullable ObjModel.TextureRef specular, float red, float green, float blue, float alpha) {
         static final PartOverride NONE = new PartOverride(null, null, null, 1, 1, 1, 1);
@@ -185,7 +169,6 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
                 result.put(entry.substring(0, equals), new Vector3f(Float.parseFloat(xyz[0]), Float.parseFloat(xyz[1]),
                         Float.parseFloat(xyz[2])));
             } catch (NumberFormatException ignored) {
-                // A malformed entry only loses that pivot.
             }
         }
         return result;
@@ -210,20 +193,17 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
         return partPaths(properties, PART_SPECULARS);
     }
 
-    /** The part's ARGB tint, or the empty map when none is set. Entries that aren't integers are dropped. */
     public static Map<String, Integer> partColors(@Nullable Map<String, String> properties) {
         Map<String, Integer> result = new LinkedHashMap<>();
         partPaths(properties, PART_COLORS).forEach((part, color) -> {
             try {
                 result.put(part, (int) Long.parseLong(color.trim()));
             } catch (NumberFormatException ignored) {
-                // A malformed entry only loses that colour.
             }
         });
         return result;
     }
 
-    /** Parts the model hides; the format only stores them, so anything missing is visible. */
     public static Set<String> hiddenParts(@Nullable Map<String, String> properties) {
         Set<String> result = new LinkedHashSet<>();
         partPaths(properties, PART_VISIBLE).forEach((part, visible) -> {
@@ -254,7 +234,6 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
         return text.toString();
     }
 
-    // The "part=value" text the live per-part properties share; the value may hold '=' itself.
     private static Map<String, String> partPaths(@Nullable Map<String, String> properties, String key) {
         Map<String, String> result = new LinkedHashMap<>();
         String text = properties == null ? null : properties.get(key);
@@ -278,11 +257,8 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
         this.pivots = pivots;
     }
 
-    /** The live per-part overrides, applied without rebuilding the shape; drops the resolved cache. */
     public void setPartConfig(Map<String, String> textures, Map<String, String> normals,
             Map<String, String> speculars, Map<String, Integer> colors, Set<String> hidden) {
-        // A state is re-applied many times over with the same values; only a real change is worth another look at
-        // the disk. The copies keep the cache honest if a caller mutates a map it handed over.
         Map<String, String> nextTextures = copy(textures);
         Map<String, String> nextNormals = copy(normals);
         Map<String, String> nextSpeculars = copy(speculars);
@@ -303,35 +279,18 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
         return map == null ? Map.of() : new LinkedHashMap<>(map);
     }
 
-    /**
-     * Whether the model's looks come from a map rather than from the shape's colour: the MTL's own materials, or a
-     * texture picked in the editor. The colour stays in the shape's state (the editor keeps it for the solid mode),
-     * but it no longer takes part in rendering, so anything that reads it must read {@link #tint()} instead.
-     */
     private boolean textured() {
         return mode == Mode.MATERIALS
                 || (mode == Mode.TEXTURE && texturePath != null && !texturePath.isBlank());
     }
 
-    /**
-     * The colour a draw multiplies its material by: none in the textured modes, where a leftover colour would tint
-     * the texture the user picked, and the shape's own colour everywhere else.
-     */
     private Color tint() {
         return textured() ? Color.WHITE : baseColor;
     }
 
-    /**
-     * The packed light of the shape's position in the world, block light and sky light together, read the way vanilla
-     * reads it for an entity (see EntityRenderer#getPackedLightCoords). Sampling the world rather than handing the
-     * mesh the full-bright constant is what lets a model go dark at night. Outside a level there is nothing to
-     * sample, so the old full-bright value stands.
-     */
     private int worldLight() {
         var level = Minecraft.getInstance().level;
         if (level == null) return 0xF000F0;
-        // The pivot is where the model sits; its origin is sampled rather than a corner of its bounding box, the same
-        // choice the vanilla entity path makes with the entity's own position.
         Vec3 pos = transformer.getShapeWorldPivot(true);
         BlockPos blockPos = BlockPos.containing(pos.x, pos.y, pos.z);
         // Block light first: LightCoordsUtil#pack takes (block, sky).
@@ -349,7 +308,6 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
         return builder.build();
     }
 
-    /** The part's pivot: the override if there is one, else the centre of its faces. */
     public Vector3f pivotOf(String part) {
         Vector3f override = pivots.get(part);
         if (override != null) return new Vector3f(override);
@@ -380,7 +338,6 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
             model = new ObjModel();
             Mod.LOGGER.warn("Could not load OBJ {}", source, exception);
         }
-        // Picking, bounds and wireframes use RRK's position/index view of the same triangles.
         modelVertexes = List.copyOf(model.positions);
         indexBuffer = new int[model.corners.size()];
         for (int i = 0; i < indexBuffer.length; i++) indexBuffer[i] = model.corners.get(i).position();
@@ -530,7 +487,6 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
         Matrix4f pose = new Matrix4f(poseStack.last().pose());
         Matrix4f[] world = partMatrices(pose, publishFrames);
         ObjModel.Material chosen = mode == Mode.TEXTURE ? chosenMaterial() : ObjModel.Material.DEFAULT;
-        // One draw for the whole mesh is only right while no part changes what the ranges would use.
         if (world == null && mode != Mode.MATERIALS && noPartOverrides() && hiddenParts.isEmpty()) {
             addDraw(new Matrix4f(base).mul(pose), pose, chosen, 0, model.corners.size());
             return;
@@ -553,8 +509,6 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
         return part >= 0 && part < model.parts.size() ? model.parts.get(part).name() : null;
     }
 
-    // The range's own material with its part's overrides layered on. A per-part texture takes over the part's whole
-    // diffuse look: the MTL material's Kd colour and maps no longer tint or replace it, so the texture wins outright.
     private ObjModel.Material partMaterial(ObjModel.Material base, int part) {
         PartOverride override = partOverride(part);
         if (override.empty()) return base;
@@ -569,7 +523,6 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
                 maps && override.specular() != null ? override.specular() : base.specular());
     }
 
-    // Cached per part index: the same part serves several ranges, and resolving a path reads the disk.
     private PartOverride partOverride(int part) {
         PartOverride cached = partOverrides.get(part);
         if (cached != null) return cached;
@@ -613,20 +566,16 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
         return override.empty() ? PartOverride.NONE : override;
     }
 
-    // A path from the editor, made absolute against the game directory the way the shape's own texture is.
     private static @Nullable ObjModel.TextureRef textureRef(String path) {
         try {
             Path file = Path.of(path);
             if (!file.isAbsolute()) file = Minecraft.getInstance().gameDirectory.toPath().resolve(file);
             return new ObjModel.TextureRef(file.toAbsolutePath().normalize(), null);
         } catch (RuntimeException ignored) {
-            // Not a usable path; the part keeps the texture it would have had.
             return null;
         }
     }
 
-    // Each part's matrix in model space, or null when nothing poses the shape. A part turns about its pivot (plus
-    // its offset) inside its parent's frame; the poses stack in track order like an entity's.
     private @Nullable Matrix4f[] partMatrices(Matrix4f pose, boolean publishFrames) {
         UUID uuid = ShapeEntities.uuidOf(shapeId);
         List<EntityPose> poses = EntityPoses.get(uuid);
@@ -687,11 +636,8 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
         return Boolean.TRUE.equals(customData.get(ScreenLayer.SHAPE_FLAG));
     }
 
-    // On the UI layer the mesh skips the level's main pass and is drawn here, with the UI pass's ortho projection.
     private void drawOnScreen() {
         frameDraws.clear();
-        // tint(), not baseColor: in the textured modes the colour no longer takes part, so an invisible leftover
-        // colour must not hide a shape the main pass still draws.
         if (failed || gpuVertices == null || tint().getAlpha() == 0) return;
         try {
             frameEntity = false;
@@ -983,7 +929,6 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
 
     private @Nullable ObjModel.Material cachedChosen;
 
-    // The texture picked in the editor, with its LabPBR companions (checked once).
     private ObjModel.Material chosenMaterial() {
         if (cachedChosen == null) {
             ObjModel.TextureRef texture = null;
@@ -993,7 +938,6 @@ public final class TexturedObjShape extends ObjModelShape implements EmptyMesh {
                     if (!path.isAbsolute()) path = Minecraft.getInstance().gameDirectory.toPath().resolve(path);
                     texture = new ObjModel.TextureRef(path.toAbsolutePath().normalize(), null);
                 } catch (RuntimeException ignored) {
-                    // Not a usable path; falls back to white.
                 }
             }
             cachedChosen = ObjModel.Material.of(texture);

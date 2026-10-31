@@ -19,7 +19,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** Whole-shape commands: every keyframe of a shape, on whatever Shape track it sits, is handled together. */
 public final class ShapeCommands {
     private ShapeCommands() {}
 
@@ -35,7 +34,6 @@ public final class ShapeCommands {
         return shapes;
     }
 
-    /** Removes the shapes with all their keyframes; returns the history entry, or null when there was nothing. */
     public static EditorSceneHistoryEntry delete(EditorScene scene, Set<String> shapes) {
         List<EditorSceneHistoryAction> undo = new ArrayList<>(), redo = new ArrayList<>();
         for (int index = 0; index < scene.keyframeTracks.size(); index++) {
@@ -53,10 +51,6 @@ public final class ShapeCommands {
 
     public record Duplicate(EditorSceneHistoryEntry entry, List<SelectedKeyframes> selection) {}
 
-    /**
-     * Copies each shape, keyframes and all, onto a new track of its own under a fresh id. Parents that are copied
-     * along are swapped for their copies, so a duplicated hierarchy stays self-contained.
-     */
     public static Duplicate duplicate(EditorScene scene, Set<String> shapes) {
         Map<String, String> ids = new LinkedHashMap<>();
         for (String shape : shapes) ids.put(shape, "vector3:timeline/" + UUID.randomUUID());

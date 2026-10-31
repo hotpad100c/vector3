@@ -9,7 +9,6 @@ import ml.mypals.vectorthree.fb.pose.PoseGizmoEditor;
 import ml.mypals.vectorthree.fb.prefab.PrefabPlacement;
 import ml.mypals.vectorthree.fb.shape.ShapeGizmoEditor;
 
-/** The editor-side singletons: viewport gizmos and the editor camera. */
 public final class Editors {
     public static final ShapeGizmoEditor GIZMO_EDITOR = new ShapeGizmoEditor();
     public static final OrbitGizmoEditor ORBIT_GIZMO = new OrbitGizmoEditor();

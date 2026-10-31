@@ -37,11 +37,6 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
 
-/**
- * Draws every camera keyframe track and every shape's keyframes as a path in the viewport: a line through samples
- * taken every N ticks, small dots at the samples and a big dot at each keyframe. Right-clicking a keyframe dot selects
- * that keyframe, which opens its gizmo and the Properties window.
- */
 public final class MotionPaths {
     private static final Color CAMERA_COLOR = new Color(80, 200, 255, 230);
     private static final Color SHAPE_COLOR = new Color(255, 170, 60, 230);
@@ -202,7 +197,6 @@ public final class MotionPaths {
         return dot;
     }
 
-    // Sample dots past the cap are dropped, evenly, so a long path is thinned rather than cut off.
     private static void trimDots(List<Dot> samples) {
         int over = dots.size() - MAX_DOTS;
         if (over <= 0 || samples.isEmpty()) return;

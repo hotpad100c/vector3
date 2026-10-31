@@ -71,7 +71,6 @@ final class AreaRenderType {
         return ownCutout;
     }
 
-    /** BlastShape's GPU-skinned block layers (0 solid, 1 cutout, 2 translucent), with core/blast_skin. */
     static RenderType skinned(int layer) {
         if (skinned[layer] == null) {
             RenderPipeline base = layer == 0 ? RenderPipelines.SOLID_BLOCK : layer == 1 ? RenderPipelines.CUTOUT_BLOCK

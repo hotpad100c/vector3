@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TimeMapTest {
-    // Two clips: project 10..30 shows replay 100..120, project 50..60 shows replay 0..10 (out of order, with gaps).
     private final TimeMap map = TimeMap.of(List.of(new Segment(50, 10, 0), new Segment(10, 20, 100)));
 
     @Test

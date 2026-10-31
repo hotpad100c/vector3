@@ -13,7 +13,6 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Moves, turns and scales several shape keyframes as one, about a shared pivot or each about its own center. */
 public final class GroupTransform {
     public record Member(ShapeKeyframe keyframe, int track, int tick) {}
 
@@ -25,7 +24,6 @@ public final class GroupTransform {
         return states.isEmpty() ? sum : sum.scale(1.0 / states.size());
     }
 
-    /** A shape whose parent chain holds another selected shape already follows that one. */
     public static boolean followsSelected(ShapeState state, Set<String> selected) {
         Set<String> seen = new HashSet<>();
         String parent = state.parentShapeId();
@@ -41,7 +39,6 @@ public final class GroupTransform {
         return ShapeGizmoEditor.withPosition(start, ShapeGizmoEditor.center(start).add(delta));
     }
 
-    /** Global turns about {@code worldAxis} through the pivot; local turns each shape in place about its own axis. */
     public static ShapeState rotate(ShapeState start, Vec3 pivot, Vec3 worldAxis, int axis, double degrees, boolean local) {
         if (local) {
             return ShapeGizmoEditor.withRotation(start,
@@ -53,10 +50,6 @@ public final class GroupTransform {
         return ShapeGizmoEditor.withRotation(moved, ShapeGizmoEditor.rotatedAbout(start, worldAxis, degrees));
     }
 
-    /**
-     * Global scaling pushes centers away from the pivot (along {@code worldAxis} only, when given) and spreads the
-     * stretch over each shape's own axes; local scaling only grows each shape's own axis, or all three.
-     */
     public static ShapeState scale(ShapeState start, Vec3 pivot, @Nullable Vec3 worldAxis, int axis, double factor, boolean local) {
         float[] scale = {(float) start.scaleX(), (float) start.scaleY(), (float) start.scaleZ()};
         if (local) {

@@ -47,7 +47,9 @@ Pure motion graphics (moving blocks, text, shapes) do not need a stage: use an e
 - Every write is a JSON patch, deep-merged onto a base: the keyframe already at that tick, else the nearest earlier
   keyframe of the same track (or shape), else the type's default. Send only the fields that change. `null` removes a field.
 - Each tool call is one undo step, labelled "AI: ..." in the editor's History window, so the user can step back through your work.
-- `interpolation_type` is one of SMOOTH, LINEAR, EASE_IN, EASE_OUT, EASE_IN_OUT, HOLD, HERMITE.
+- `interpolation_type` is one of SMOOTH, LINEAR, EASE_IN, EASE_OUT, EASE_IN_OUT, HOLD, HERMITE. A segment between two
+  keyframes uses the outgoing side of the first and the incoming side of the second; HOLD on either keeps the first
+  keyframe's value until the second, so do not put HOLD on a keyframe you want to animate into.
 - An empty project's timeline grows to your last keyframe + 100 ticks. `set_timeline_length` makes any replay's timeline
   longer; past the end of the recording the world stays frozen on its last frame.
 - Track indices shift down after `delete_tracks`; call `list_tracks` again before reusing indices.

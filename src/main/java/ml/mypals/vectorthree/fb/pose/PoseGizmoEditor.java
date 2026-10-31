@@ -30,15 +30,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-/**
- * Viewport gizmo for an Entity Pose keyframe: a marker on every part's pivot (right-click one to pick it) and, on the
- * picked part, one ring per rotation and one arrow per offset axis (R / G pick which). The three rings stand square to
- * each other, along the axes of the part's parent; a ring turns the part about its axis, and the part's X / Y / Z angles
- * are worked out from that. Right-drag a handle; Ctrl snaps.
- * <p>
- * The part frames come from the renderer (see EntityPoses#modelSubmitted), which reports them for the selected
- * entity each frame.
- */
 public final class PoseGizmoEditor {
     private enum Axis { X, Y, Z }
 
@@ -53,7 +44,6 @@ public final class PoseGizmoEditor {
     private static final Color SELECTED_COLOR = new Color(255, 255, 255, 240);
     private static final double RING_SCALE = 1.0;
     private static final double MARKER_SCALE = 0.35;
-    // Markers are picked by how close the mouse ray passes to the pivot, in gizmo units (about 20px on screen).
     private static final double MARKER_PICK_RADIUS = 0.3;
 
     private final String session = UUID.randomUUID().toString();
@@ -84,13 +74,11 @@ public final class PoseGizmoEditor {
         return hovered != null || dragging != null;
     }
 
-    /** The entity whose part frames the renderer should report, or null. */
     public @Nullable UUID entity() {
         CustomKeyframe<EntityPose> selected = keyframe;
         return selected == null ? null : (preview != null ? preview : selected.value).entity();
     }
 
-    /** The part the panel or a marker picked; its rings are shown. */
     public @Nullable String part() {
         return part;
     }
@@ -328,7 +316,6 @@ public final class PoseGizmoEditor {
         updateColors();
     }
 
-    // A part whose rotation isn't on yet starts from where it is drawn now (or from zero when adding on top).
     private EntityPose enabledPart(EntityPose pose, EntityPoses.Frame frame) {
         EntityPose.Limb limb = pose.parts().getOrDefault(part, EntityPose.Limb.NONE);
         if (limb.rotate()) return pose;
@@ -369,7 +356,6 @@ public final class PoseGizmoEditor {
         Vec3 point = ShapeGizmoEditor.intersectPlane(ray, dragPivot, dragAxis);
         if (point == null || dragFrom == null) return null;
         Vec3 to = point.subtract(dragPivot);
-        // Right-handed angle about the world axis; a mirrored model frame turns the other way.
         double turned = Math.toDegrees(Math.atan2(dragFrom.cross(to).dot(dragAxis), dragFrom.dot(to)));
         if (dragMirrored) turned = -turned;
         EntityPose.Limb limb = dragStart.parts().get(part);
@@ -377,11 +363,6 @@ public final class PoseGizmoEditor {
         return dragStart.withPart(part, turn(limb, dragFrame, dragging.axis(), turned));
     }
 
-    /**
-     * The limb after the part turns {@code degrees} about one of its parent's axes. The part's own angles are Euler
-     * angles, so they are worked out from the turned rotation (taking the equivalent angles nearest where they were); a
-     * joint's carry is taken off and put back, as the turn is of the part as drawn.
-     */
     private static EntityPose.Limb turn(EntityPose.Limb limb, EntityPoses.Frame frame, Axis axis, double degrees) {
         float x = frame.xRot() + frame.baseXRot(), y = frame.yRot() + frame.baseYRot(), z = frame.zRot() + frame.baseZRot();
         Quaternionf own = new Quaternionf().rotationZYX((float) Math.toRadians(z), (float) Math.toRadians(y), (float) Math.toRadians(x));
@@ -398,7 +379,6 @@ public final class PoseGizmoEditor {
         return limb.withRotation(limb.xRot() + nx - x, limb.yRot() + ny - y, limb.zRot() + nz - z);
     }
 
-    // The angle equal to {@code angle} that is nearest {@code reference}.
     private static float nearest(float angle, float reference) {
         return reference + net.minecraft.util.Mth.wrapDegrees(angle - reference);
     }
@@ -419,7 +399,6 @@ public final class PoseGizmoEditor {
         public void preview(GizmoMode mode, GizmoTypedInput.Axis axis, double value) {
             EntityPoses.Frame frame = part == null ? null : frames.get(part);
             if (frame == null || axis == GizmoTypedInput.Axis.NONE || mode == GizmoMode.SCALE) return;
-            // The value is added to what the part has when typing starts, like a drag.
             if (mode == GizmoMode.MOVE) {
                 EntityPose start = enabledOffset(keyframe.value, frame);
                 EntityPose.Limb limb = start.parts().get(part);

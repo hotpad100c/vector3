@@ -8,7 +8,6 @@ import net.minecraft.resources.Identifier;
 
 import java.util.List;
 
-/** vector3's editor-only shapes (gizmos, motion paths, selection boxes, placement previews), switched off for a render pass. */
 public final class EditorOverlays {
     private static final List<String> PREFIXES = List.of("gizmo", "camera_gizmo", "orbit_gizmo", "prefab_gizmo",
             "prefab_preview", "eyedropper_highlight", "pose_gizmo", "focus_plane_gizmo", "light_gizmo", "motion_path");
@@ -25,7 +24,6 @@ public final class EditorOverlays {
         HIDER.restore();
     }
 
-    /** Around each rendered frame of an export, so none of the editor's overlays end up in the video. */
     public static void hideForExport() {
         if (Ports.clock().exporting()) EXPORT_HIDER.hide(EditorOverlays::isOverlay);
     }

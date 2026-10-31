@@ -14,13 +14,6 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
-/**
- * Drives ImGuiMultiEditMixin. A keyframe's own editor UI is run once per target without drawing (CAPTURE) to learn
- * every widget's value, then drawn for the primary target (DISPLAY) with mixed widgets locked behind Ctrl, and the
- * edit the user made is replayed into every other target's editor (REPLAY) so each target applies it through its
- * own UI code. Widgets are keyed by label plus how many times that label came before. DISPLAY also reports every
- * widget to PropertySelection, which is how rows get selected, copied and pasted.
- */
 public final class MultiEditSession {
     private enum Mode { OFF, CAPTURE, DISPLAY, REPLAY }
 
@@ -60,12 +53,10 @@ public final class MultiEditSession {
 
     private MultiEditSession() {}
 
-    /** True while one editor stands for several keyframes (or runs silently for one of them). */
     public static boolean active() {
         return s.shared;
     }
 
-    /** True while an editor runs without being drawn, so it must not touch anything outside its keyframe. */
     public static boolean silent() {
         return s.mode == Mode.CAPTURE || s.mode == Mode.REPLAY;
     }
@@ -74,7 +65,6 @@ public final class MultiEditSession {
         return capture(render, true);
     }
 
-    /** {@code severalTargets} false: the editor reads one keyframe on its own (see {@link #active}). */
     public static Map<String, Object> capture(Runnable render, boolean severalTargets) {
         begin(Mode.CAPTURE, severalTargets);
         s.capture = new LinkedHashMap<>();
@@ -86,7 +76,6 @@ public final class MultiEditSession {
         }
     }
 
-    /** Draws the primary's editor; {@code targets} are the other targets' captures, empty when it edits one keyframe. */
     public static @Nullable Change display(String rowScope, List<Map<String, Object>> targets, Predicate<String> shown,
             boolean severalTargets, Runnable render) {
         begin(Mode.DISPLAY, severalTargets);
@@ -105,7 +94,6 @@ public final class MultiEditSession {
         }
     }
 
-    /** Feeds these edits into one target's editor; the keys it actually had are added to {@code applied}. */
     public static void replay(List<Change> edits, @Nullable Set<String> applied, Runnable render) {
         begin(Mode.REPLAY, true);
         Map<String, Change> byKey = new HashMap<>();
@@ -119,11 +107,6 @@ public final class MultiEditSession {
         }
     }
 
-    /**
-     * Like {@link #replay}, but each widget's new value is computed from its current one (the snapshot, e.g. a
-     * float[] or a String; a combo gets its preview and answers the item to pick). A null answer leaves it alone.
-     * It edits one keyframe, so the editor shows everything it would for that keyframe alone.
-     */
     public static void replayComputed(Map<String, UnaryOperator<Object>> edits, @Nullable Set<String> applied, Runnable render) {
         begin(Mode.REPLAY, false);
         s.computed = edits;
@@ -135,7 +118,6 @@ public final class MultiEditSession {
         }
     }
 
-    /** Runs {@code body} with no editor pass active, for widgets drawn around an editor that aren't part of it. */
     public static void suspend(Runnable body) {
         begin(Mode.OFF, false);
         try {
@@ -145,7 +127,6 @@ public final class MultiEditSession {
         }
     }
 
-    /** The next widget is a colour editor. */
     public static void markColor() {
         s.color = true;
     }
@@ -166,7 +147,6 @@ public final class MultiEditSession {
         return label + "#" + index;
     }
 
-    /** The widget's result when it should not run for real, or null to let it run. */
     public static @Nullable Boolean head(String label, @Nullable Object container, Kind kind) {
         boolean color = s.color;
         s.color = false;
@@ -185,7 +165,6 @@ public final class MultiEditSession {
             if (!s.visible.test(key)) return false;
             Object before = WidgetValues.snapshot(container);
             boolean[] mixed = WidgetValues.mixed(key, before, s.captures);
-            // Ctrl unlocks a mixed widget, and it stays unlocked while it is being edited, so Ctrl can be let go to type.
             boolean locked = WidgetValues.any(mixed) && !InputHelper.isCtrlDownRaw() && !HELD.contains(s.scope + "|" + key)
                     || !s.shared && ExpressionUi.locks(key, before);
             if (locked) ImGui.beginDisabled();
@@ -262,7 +241,6 @@ public final class MultiEditSession {
         return head(label, null, Kind.BUTTON);
     }
 
-    /** True when the end-combo call should be skipped. */
     public static boolean endComboHead() {
         if (s.mode == Mode.DISPLAY && s.nesting == 0 && !s.openCombos.isEmpty()) s.openCombos.pop();
         if (s.mode == Mode.REPLAY && s.replayCombo != null) {

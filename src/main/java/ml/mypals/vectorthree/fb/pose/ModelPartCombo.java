@@ -9,7 +9,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
-/** Picks one of an entity's model parts, or none (null). */
 public final class ModelPartCombo {
     private ModelPartCombo() {}
 

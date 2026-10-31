@@ -24,11 +24,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/**
- * The editor keeps one ImGui context; with two windows its canvas holds the main window and the second window, side by
- * side or one above the other like the displays, and each window shows its own part of the canvas. The window layout
- * of each mode is remembered in {@code config/vector3/dual_layout.json} and applied when the mode changes.
- */
 public final class DualLayout {
     public static final float GAP = 256;
     private static final long IDLE_NANOS = 250_000_000L;
@@ -38,7 +33,6 @@ public final class DualLayout {
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("vector3").resolve("dual_layout.json");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
-    /** 0 outside the renderer, 1 while drawing the main window, 2 while drawing the second window. */
     public static int pass;
     public static boolean routing;
 
@@ -84,7 +78,6 @@ public final class DualLayout {
         mainH = h;
     }
 
-    /** Start of ReplayUI.drawOverlay. */
     public static void beginFrame() {
         lastOverlayNanos = System.nanoTime();
         watchReplay();
@@ -108,13 +101,11 @@ public final class DualLayout {
         frameActive = wanted;
     }
 
-    /** End of ReplayUI.drawOverlay. */
     public static void endFrame() {
         if (!SecondWindow.isOpen()) return;
         SecondWindow.drawFrame(frameActive && ReplayUI.isActive() ? SecondWindow.imguiTarget() : null);
     }
 
-    /** Runs every frame: keeps the second window alive while the editor is not drawing, and closes it with the replay. */
     public static void idleFrame() {
         watchReplay();
         if (SecondWindow.isOpen() && System.nanoTime() - lastOverlayNanos > IDLE_NANOS) SecondWindow.drawFrame(null);
@@ -128,7 +119,6 @@ public final class DualLayout {
         if (++noReplayFrames > NO_REPLAY_FRAMES) SecondWindow.close();
     }
 
-    /** Start of ReplayUI.drawOverlayInternal, before the ImGui frame: swaps in the window layout of the current mode. */
     public static void applyLayout() {
         if (restoreSingle) {
             restoreSingle = false;
@@ -154,7 +144,6 @@ public final class DualLayout {
         save(dualApplied);
     }
 
-    // The two-window layout is kept up to date while it is in use, so closing the game never loses changes.
     private static void snapshot() {
         if (!dualApplied || System.nanoTime() - lastSnapshot < SNAPSHOT_NANOS) return;
         lastSnapshot = System.nanoTime();
@@ -164,9 +153,7 @@ public final class DualLayout {
         save(true);
     }
 
-    /** Draws the second window's dockspace, after the main one was limited to the main window. */
     public static void secondDock(float menuBarHeight) {
-        // beside the main window the menu bar strip continues across, below it the second window is whole
         float top = vertical ? 0 : menuBarHeight;
         float x = secondX();
         float y = secondY() + top;
@@ -193,7 +180,6 @@ public final class DualLayout {
         ImGui.popStyleVar(3);
     }
 
-    // The timeline takes the whole left side of the second window, the properties the right side.
     private static void defaultLayout(int dock, float w, float h) {
         imgui.moulberry90.internal.ImGui.dockBuilderRemoveNode(dock);
         imgui.moulberry90.internal.ImGui.dockBuilderAddNode(dock, 1 << 10);
@@ -232,7 +218,6 @@ public final class DualLayout {
         }
     }
 
-    /** The second window's events, handed to Flashback's input as if they happened where it sits on the canvas. */
     public static void route(SDL_Event event) {
         if (!SecondWindow.isOpen() || !ReplayUI.isActive()) return;
         if (!(ReplayUI.imguiWindower instanceof CustomImGuiWindowerSdl windower)) return;
@@ -263,7 +248,6 @@ public final class DualLayout {
         Minecraft.getInstance().getFramerateLimitTracker().onInputReceived();
     }
 
-    /** Focus of either window counts as the editor having focus. */
     public static boolean focus(boolean focused) {
         if (routing) secondFocused = focused;
         else mainFocused = focused;

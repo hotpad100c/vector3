@@ -47,7 +47,6 @@ public class AreaShape extends Shape implements EmptyMesh {
     protected final AreaGpuMesh solidMesh = new AreaGpuMesh();
     protected final AreaGpuMesh cutoutMesh = new AreaGpuMesh();
     protected final AreaTranslucentGpuMesh translucentMesh = new AreaTranslucentGpuMesh();
-    // CPU-side, not a GPU mesh — see AreaBaker.Result's javadoc for why.
     private List<AreaBaker.OutlineVertex> outlineVertices = List.of();
     protected final String shapeId;
     protected int blockCount;
@@ -58,7 +57,6 @@ public class AreaShape extends Shape implements EmptyMesh {
     private Vec3 sourceCenter = Vec3.ZERO;
     private final Matrix4d localTransform = new Matrix4d();
     private final Matrix4d parentTransform = new Matrix4d();
-    // Source-region world coordinates to destination world coordinates.
     private final Matrix4d destTransform = new Matrix4d();
     protected List<BlockEntity> blockEntities = List.of();
     private AABB sourceBounds;
@@ -67,7 +65,6 @@ public class AreaShape extends Shape implements EmptyMesh {
     private boolean suppressSource = true;
     private float projectionAlpha = 1.0f;
     private AreaProjection.Projection projection;
-    // On the UI layer only the baked copy is drawn, flat on the screen; the source region stays in the world.
     private boolean screen;
 
     public AreaShape(ShapeState state, Color color, boolean seeThrough) {
@@ -113,12 +110,10 @@ public class AreaShape extends Shape implements EmptyMesh {
         return sourceCenter;
     }
 
-    /** Source-region world coordinates to destination world coordinates. */
     protected Matrix4d destTransform() {
         return new Matrix4d(destTransform);
     }
 
-    /** What the meshes' coordinates are relative to, in source-region world coordinates. */
     protected Matrix4d meshToSource() {
         return new Matrix4d();
     }
@@ -127,7 +122,6 @@ public class AreaShape extends Shape implements EmptyMesh {
         destTransform.set(parentTransform).mul(localTransform).translate(-sourceCenter.x, -sourceCenter.y, -sourceCenter.z);
     }
 
-    /** Tells the entity/particle mixins where this area carries its source region's contents. */
     private void publishProjection() {
         boolean wanted = !screen && sourceBounds != null && projectionShown
                 && (options.projectEntities() || options.projectParticles());
@@ -185,10 +179,8 @@ public class AreaShape extends Shape implements EmptyMesh {
         blockEntities = result.blockEntities();
     }
 
-    /** Once per level frame, drawn or not: a subclass keeps its editor overlays up to date here. */
     protected void editorFrame() {}
 
-    /** Runs before each draw is prepared; a subclass may rebuild its meshes here. */
     protected void beforePrepare() {}
 
     protected boolean hasContent() {
@@ -428,7 +420,6 @@ public class AreaShape extends Shape implements EmptyMesh {
                 RenderSystem.getSequentialBuffer(mesh.topology()).type(), 0, 0, mesh.indexCount(), mesh.topology()), pass);
     }
 
-    /** Whether this shape has outline content to contribute this frame; checked by AreaOutlineSubmitMixin. */
     public boolean hasOutline() {
         return !screen && outlineEnabled && !outlineVertices.isEmpty();
     }

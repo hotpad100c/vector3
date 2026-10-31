@@ -10,12 +10,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Path;
 
-/**
- * Keyframes that stand for a stretch of media and can be trimmed at either end or split: clips and audio. The range
- * is in timeline ticks, so pitch is already applied; the keyframe sits at the tick where {@code in} plays.
- */
 public final class Trimming {
-    /** {@code floor}..{@code total} is what the media can show: a composed clip only has its own span in the archive. */
     public record Range(int in, int out, int total, int floor) {
         public Range(int in, int out, int total) {
             this(in, out, total, 0);
@@ -52,7 +47,6 @@ public final class Trimming {
         return null;
     }
 
-    /** A copy of {@code keyframe} playing {@code in}..{@code out} of its media. */
     public static Keyframe withRange(Keyframe keyframe, int in, int out) {
         if (keyframe instanceof ClipKeyframeType.ClipKeyframe clip) {
             return new ClipKeyframeType.ClipKeyframe(clip.value.withRange(in, out), InterpolationType.LINEAR);

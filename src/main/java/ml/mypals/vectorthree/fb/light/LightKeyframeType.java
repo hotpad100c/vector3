@@ -54,7 +54,6 @@ public final class LightKeyframeType extends CustomKeyframeType<Light> {
         String parent = value.parent() == null ? "" : value.parent();
         String chosenParent = parentCombo(parent);
         if (!chosenParent.equals(parent)) {
-            // Re-parenting keeps the light where it is in the world.
             return LightParents.toLocal(LightParents.toWorld(value), chosenParent).sanitized();
         }
         if (!parent.isEmpty()) ImGui.textDisabled(I18n.get("vector3.light.parent_hint"));

@@ -14,10 +14,6 @@ import java.util.Map;
 import java.util.UUID;
 import ml.mypals.vectorthree.mc.shape.model.TexturedObjShape;
 
-/**
- * Entity shapes either spawn their own entity or project one already in the world. Either way the shape has its own
- * UUID, derived from its shape id, which Entity Pose keyframes target to pose it.
- */
 public final class ShapeEntities {
     public static final String SOURCE = "source";
     public static final String SOURCE_WORLD = "world";
@@ -64,13 +60,11 @@ public final class ShapeEntities {
         return null;
     }
 
-    /** The OBJ shape a pose keyframe's target UUID names, if it is one. */
     public static @Nullable TexturedObjShape objShape(@Nullable UUID uuid) {
         String shapeId = shapeOf(uuid);
         return shapeId != null && ShapeTrackRegistry.shape(shapeId) instanceof TexturedObjShape obj ? obj : null;
     }
 
-    /** A loaded world entity, or the entity an entity shape draws (its own, or the one it projects). */
     public static @Nullable Entity resolve(@Nullable UUID uuid) {
         if (uuid == null) return null;
         Minecraft minecraft = Minecraft.getInstance();

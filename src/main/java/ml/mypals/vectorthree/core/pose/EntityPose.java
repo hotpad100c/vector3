@@ -8,21 +8,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/**
- * One track's pose for one entity: per model part (by the model's part names, plus {@link #ROOT}), a rotation in
- * degrees and an offset in model units (1/16 block), each switched on separately. Several tracks may pose the same
- * entity; they apply in track order, each on top of the previous, so one track can drive a part's rotation and
- * another its offset. Channels left off keep what the animation (or an earlier track) gave them. With {@code joints},
- * the parts the model lists side by side but that are joined (see {@link PartJoints}) move along with the part they
- * hang from.
- */
 public record EntityPose(@Nullable UUID entity, Mode mode, Map<String, Limb> parts, boolean joints) {
     public static final String ROOT = "root";
 
     public enum Mode {
-        /** The rotation replaces what the part had; the offset is added to the part's rest position. */
         ABSOLUTE,
-        /** Both are added on top of what the part had. */
         ADDITIVE
     }
 
@@ -49,7 +39,6 @@ public record EntityPose(@Nullable UUID entity, Mode mode, Map<String, Limb> par
             return new Limb(rotate, move, xRot, yRot, zRot, x, y, z);
         }
 
-        // Each channel blends when both sides use it, and otherwise holds the side that does.
         Limb lerp(Limb to, float amount) {
             Limb rotation = rotate && to.rotate ? new Limb(true, false, Mth.rotLerp(amount, xRot, to.xRot),
                     Mth.rotLerp(amount, yRot, to.yRot), Mth.rotLerp(amount, zRot, to.zRot), 0, 0, 0)

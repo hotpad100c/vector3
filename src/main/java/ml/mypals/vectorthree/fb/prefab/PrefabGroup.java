@@ -5,10 +5,6 @@ import ml.mypals.vectorthree.core.prefab.PrefabTransform;
 
 import org.jetbrains.annotations.Nullable;
 
-/**
- * Tracks moved and edited together, saved with the replay. A placed prefab keeps its prefab and
- * placement so it can be re-placed; a group made from a selection has neither.
- */
 public record PrefabGroup(String id, String name, @Nullable Prefab prefab, @Nullable PrefabTransform transform,
                           float timeScale, int startTick) {
     public boolean placed() {

@@ -21,18 +21,6 @@ import static org.lwjgl.stb.STBTruetype.stbtt_FindGlyphIndex;
 import static org.lwjgl.stb.STBTruetype.stbtt_GetFontOffsetForIndex;
 import static org.lwjgl.stb.STBTruetype.stbtt_InitFont;
 
-/**
- * vector3's own UI icons, from {@code assets/vector3/ui/icons.ttf}, merged into Flashback's ImGui font
- * next to its Material icons (same 20px size and offset, tinted by the text colour). The font is
- * optional and may hold any subset of the codepoints below; every missing glyph falls back.
- * <ul>
- *   <li>U+F500 Shape track, U+F501 Look To track, U+F502 Skip track, U+F503 Dolly Zoom track,
- *       U+F504 Clips track, U+F505 Loop track, U+F506 Fade track,
- *       U+F507 Entity Pose track, U+F508 Light track</li>
- *   <li>U+F510 onward: one per shape type, in {@link #SHAPE_TYPES} order
- *       (box F510, sphere F511, face_circle F512, ... area F51F, particle F520, blast F521)</li>
- * </ul>
- */
 public final class VectorIcons {
     public static final char SHAPE_TRACK = '\uF500';
     public static final char LOOK_TO_TRACK = '\uF501';
@@ -55,12 +43,10 @@ public final class VectorIcons {
 
     private VectorIcons() {}
 
-    /** The icon if the font has it, otherwise {@code fallback}. */
     public static String icon(char glyph, String fallback) {
         return present.get(glyph) ? String.valueOf(glyph) : fallback;
     }
 
-    /** {@code label} prefixed with the shape type's icon, when the font has one. */
     public static String withShapeIcon(@Nullable String shapeType, String label) {
         int index = shapeType == null ? -1 : SHAPE_TYPES.indexOf(shapeType);
         if (index < 0) return label;
@@ -68,7 +54,6 @@ public final class VectorIcons {
         return present.get(glyph) ? glyph + " " + label : label;
     }
 
-    /** Called while Flashback builds its font atlas, right after it merges the Material icons. */
     public static void mergeInto(ImFontAtlas atlas) {
         present.clear();
         byte[] bytes = readFont();

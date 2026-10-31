@@ -8,12 +8,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
 
-/**
- * Typed values for any viewport gizmo, as in Blender: G / R / B, then an axis and a number (G X 1.5 moves 1.5 along
- * X, R Z 90 turns 90 degrees, B 2 scales by 2). Enter or a click applies it, Esc or a right click cancels, and
- * Backspace takes the last key back (an axis returns to the one before it). The gizmo only says what a typed value
- * does to what it edits, through {@link Target}.
- */
 public final class GizmoTypedInput {
     // GLFW's key codes (LWJGL's GLFW class is not on the compile classpath).
     private static final class GLFW {
@@ -25,19 +19,14 @@ public final class GizmoTypedInput {
     public enum Axis { NONE, X, Y, Z }
 
     public interface Target {
-        /** What is being edited; the input is cancelled when this changes. */
         Object identity();
 
-        /** A gesture starts: remember the starting state. */
         void begin();
 
-        /** Show {@code value} along {@code axis} (NONE for none) for {@code mode} (MOVE, ROTATE or SCALE), from the starting state. */
         void preview(GizmoMode mode, Axis axis, double value);
 
-        /** Back to the starting state. */
         void restore();
 
-        /** Keep the last preview. */
         void commit();
     }
 
@@ -54,7 +43,6 @@ public final class GizmoTypedInput {
     private GizmoMode mode;
     private Axis axis = Axis.NONE;
     private final StringBuilder text = new StringBuilder();
-    // What each key did, newest first, so Backspace can take them back one at a time.
     private final ArrayDeque<Object> history = new ArrayDeque<>();
     private Target target;
     private Object identity;
@@ -64,10 +52,6 @@ public final class GizmoTypedInput {
         return mode != null;
     }
 
-    /**
-     * Once per frame. {@code target} is null when the gizmo has nothing selected or is being dragged, which
-     * cancels a running input.
-     */
     public void frame(boolean inViewport, @Nullable Target target) {
         if (target == null) {
             end(false);
@@ -82,7 +66,6 @@ public final class GizmoTypedInput {
             this.target = target;
             identity = target.identity();
             target.begin();
-            // Keys held while the mode key went down must not count as typed.
             drain();
         }
         boolean typing = mode != null && inViewport && !ImGui.getIO().getWantTextInput();

@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-/** The expressions on a track, and what each did the last time it ran. */
 public final class ExpressionBindings {
     /** Implemented on KeyframeTrack; saved with the track by Flashback's reflective Gson. */
     public interface Holder {
@@ -21,7 +20,6 @@ public final class ExpressionBindings {
         void vector3$setExpressions(ExpressionBinding @Nullable [] expressions);
     }
 
-    /** {@code error} is null when it ran; {@code missing} when its widget wasn't in the editor this time. */
     public record Status(@Nullable String error, int position, @Nullable Value result, boolean missing,
             Map<String, Value> lets, @Nullable Value own) {
         static final Status MISSING = new Status(null, -1, null, true, Map.of(), null);
@@ -50,7 +48,6 @@ public final class ExpressionBindings {
         return null;
     }
 
-    /** Adds, replaces (same widget and component) or, with a null {@code binding}, removes. */
     public static void put(KeyframeTrack track, String widget, int component, @Nullable ExpressionBinding binding) {
         List<ExpressionBinding> next = new ArrayList<>();
         boolean placed = false;

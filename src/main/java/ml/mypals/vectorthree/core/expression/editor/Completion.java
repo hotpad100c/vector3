@@ -4,11 +4,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Set;
 
-/**
- * What is being typed at the cursor: the partial word, and the expression before a '.' when it is a member. In the
- * first argument of track( or entity( it is the name being typed instead ({@code argumentOf}), inside a string that
- * opened with {@code quote}, or 0 when no quote was typed yet.
- */
 public final class Completion {
     public record Context(int wordStart, String prefix, @Nullable String target, @Nullable String argumentOf, char quote) {
         public Context(int wordStart, String prefix, @Nullable String target) {
@@ -16,14 +11,12 @@ public final class Completion {
         }
     }
 
-    /** Functions whose first argument names something that exists: a track, an entity. */
     public static final Set<String> NAME_ARGUMENTS = Set.of("track", "entity");
 
     private static final int COMMENT = -2;
 
     private Completion() {}
 
-    /** Null when the cursor is somewhere nothing can be completed (a template's plain text, a string, a comment). */
     public static @Nullable Context at(String source, int cursor, boolean template) {
         cursor = Math.clamp(cursor, 0, source.length());
         if (template && !insideBraces(source, cursor)) return null;
@@ -49,7 +42,6 @@ public final class Completion {
         return new Context(start, prefix, target);
     }
 
-    /** The name-taking function whose '(' comes right before {@code index} (spaces aside), or null. */
     private static @Nullable String functionBefore(String source, int index) {
         int i = index;
         while (i > 0 && source.charAt(i - 1) == ' ') i--;
@@ -63,7 +55,6 @@ public final class Completion {
         return !member && NAME_ARGUMENTS.contains(name) ? name : null;
     }
 
-    /** The member chain that ends right before {@code end}, e.g. entity("a").nbt for "entity("a").nbt|". */
     public static @Nullable String chainEndingAt(String source, int end) {
         int i = end;
         while (true) {
@@ -120,7 +111,6 @@ public final class Completion {
         return open;
     }
 
-    /** Where the string the cursor is in opened, COMMENT inside a comment, or -1. */
     private static int openString(String source, int cursor, boolean template) {
         char quote = 0;
         int opened = -1;

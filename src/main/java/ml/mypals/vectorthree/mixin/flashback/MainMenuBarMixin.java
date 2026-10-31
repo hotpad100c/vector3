@@ -23,7 +23,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Locale;
 
-// Flashback's row of window toggles becomes one Window menu, which also holds vector3's windows.
 @Mixin(value = MainMenuBar.class, remap = false)
 public class MainMenuBarMixin {
     @Inject(method = "renderInner", at = @At(value = "CONSTANT", args = "stringValue=flashback.player_list"))

@@ -4,11 +4,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/**
- * A keyframe's speed curve: maps the linear time fraction through a segment (x) to progress (y). Points are
- * joined by cubic Béziers whose handles are stored relative to their point. The first and last points sit
- * at (0,0) and (1,1); y may leave 0..1 for overshoot and anticipation.
- */
 public record SpeedCurve(List<Point> points) {
     public record Point(float x, float y, float inDx, float inDy, float outDx, float outDy) {
         public Point withPosition(float x, float y) {
@@ -44,7 +39,6 @@ public record SpeedCurve(List<Point> points) {
         return new SpeedCurve(List.of(points));
     }
 
-    /** Sorted points, fixed ends, and handles kept inside their segment so each x maps to one y. */
     public SpeedCurve sanitized() {
         List<Point> sorted = new ArrayList<>(points == null ? List.of() : points);
         sorted.sort(Comparator.comparingDouble(Point::x));
@@ -76,7 +70,6 @@ public record SpeedCurve(List<Point> points) {
         return bezier(u, a.y(), a.y() + a.outDy(), b.y() + b.inDy(), b.y());
     }
 
-    // The Bézier parameter whose x is t: Newton steps, falling back to bisection when they stall.
     private static float solve(float t, float x0, float x1, float x2, float x3) {
         if (x3 - x0 < 1.0e-6f) return 0;
         float u = (t - x0) / (x3 - x0);

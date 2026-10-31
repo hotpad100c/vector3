@@ -55,7 +55,6 @@ public final class LightRenderer {
         return previewOriginal != null && previewOriginal.equals(light) ? previewReplacement : light;
     }
 
-    /** What is drawn for a requested light: any gizmo preview applied, moved into the world, or null when hidden. */
     private static Light shown(Light requested) {
         Light light = previewed(requested);
         return LightParents.hidden(light) ? null : LightParents.toWorld(light);
@@ -121,7 +120,6 @@ public final class LightRenderer {
         Vector3f forward = new Vector3f(camera.forwardVector());
         Vector3f up = new Vector3f(camera.upVector());
         Vector3f right = new Vector3f(forward).cross(up).normalize();
-        // Camera-aligned view space (x right, y up, -z forward) of a world offset from the camera.
         Matrix4f cameraView = new Matrix4f(
                 right.x, up.x, -forward.x, 0,
                 right.y, up.y, -forward.y, 0,
@@ -130,10 +128,8 @@ public final class LightRenderer {
         for (Light requested : current) {
             Light light = shown(requested);
             if (light == null || light.intensity() <= 0 || light.radius() <= 0) continue;
-            // The haze of every light type looks its shadows up in a map baked from the voxel copy.
             boolean visibilityMap = voxelReady && light.volume() > 0 && light.shadow() > 0
                     && VoxelWorld.contains(light.position());
-            // A light that only shines forward keeps its map on the hemisphere in front of it.
             boolean hemisphere = light.type() == Light.Type.AREA
                     || light.type() == Light.Type.SPOT && light.outerAngle() <= 80;
             Vector3f offset = new Vector3f((float) (light.position().x - camera.position().x),
@@ -181,11 +177,9 @@ public final class LightRenderer {
                         .putVec4(viewUp.x, viewUp.y, viewUp.z,
                                 AlbedoCapture.ready()
                                         ? (RenderSystem.getDevice().getDeviceInfo().isZZeroToOne() ? 2 : 1) : 0)
-                        // The world's axes in view space, to snap surface normals onto block faces.
                         .putVec4(worldOf.m00(), worldOf.m10(), worldOf.m20(), 0)
                         .putVec4(worldOf.m01(), worldOf.m11(), worldOf.m21(), 0)
                         .putVec4(worldOf.m02(), worldOf.m12(), worldOf.m22(), 0)
-                        // The voxel window: the camera inside it, its corner and wrap offsets, and its size.
                         .putVec4(origin.x, origin.y, origin.z, voxelReady ? 1 : 0)
                         .putIVec4(VoxelWorld.minX(), VoxelWorld.minY(), VoxelWorld.minZ(), visibilityMap ? 1 : 0)
                         .putIVec4(Math.floorMod(VoxelWorld.minX(), VoxelLayout.GX),
@@ -261,7 +255,6 @@ public final class LightRenderer {
         }
     }
 
-    // The distance to the first occluder in every direction from the light, traced through the voxel copy.
     private static void bakeVisibility() {
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 () -> "vector3_light_visibility", visibilityTarget.getColorTextureView(), Optional.empty())) {
@@ -275,7 +268,6 @@ public final class LightRenderer {
         }
     }
 
-    // One axis of the depth-aware blur that turns the shadow pass's per-pixel samples into a soft shadow.
     private static void blurShadow(RenderTarget from, RenderTarget to, GpuBuffer direction) {
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 () -> "vector3_light_shadow_blur", to.getColorTextureView(), Optional.empty())) {

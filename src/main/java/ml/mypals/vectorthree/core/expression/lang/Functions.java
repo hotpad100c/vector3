@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.DoubleUnaryOperator;
 
-/** The built-in functions. Random and noise are seeded and depend only on their arguments, so exports repeat. */
 public final class Functions {
     public interface Body {
         Value call(Scope scope, Value[] args);
@@ -149,7 +148,6 @@ public final class Functions {
         add(name, 1, 1, (scope, a) -> map(a[0], op));
     }
 
-    /** Text as is; four ints (how saved data stores a UUID, e.g. nbt.leash.UUID) as the UUID they make. */
     static String uuidText(Value value) {
         if (!(value instanceof Value.Vec vec)) return value.text();
         double[] v = vec.values();
@@ -190,7 +188,6 @@ public final class Functions {
         try {
             return String.format(Locale.ROOT, a[0].text(), args);
         } catch (IllegalFormatException wrongType) {
-            // %d wants a whole number; try again with the whole numbers as longs.
             for (int i = 0; i < args.length; i++) {
                 if (args[i] instanceof Double d && d == Math.rint(d)) args[i] = d.longValue();
             }
@@ -215,7 +212,6 @@ public final class Functions {
         return (mix(seed * 0x9E3779B97F4A7C15L + 0x632BE59BD9B4E019L) >>> 11) * 0x1.0p-53;
     }
 
-    /** 1D gradient noise in about [-1, 1]. */
     static double noise(double x, long seed) {
         long cell = (long) Math.floor(x);
         double f = x - cell;

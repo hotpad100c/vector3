@@ -12,10 +12,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * The graph editor for a speed curve. Drag points and handles with the left button (Alt breaks a handle
- * from its twin, Ctrl snaps to 0.05), double-click to add a point, right-click a point to remove it.
- */
 public final class SpeedCurveEditor {
     public record Result(SpeedCurve curve, SpeedCurve before, boolean commit) {}
 
@@ -36,7 +32,6 @@ public final class SpeedCurveEditor {
 
     private SpeedCurveEditor() {}
 
-    /** Returns null when nothing changed this frame. {@code playhead} is the segment fraction, or negative when outside. */
     public static @Nullable Result render(SpeedCurve curve, float playhead) {
         float width = Math.max(120, ImGui.getContentRegionAvailX());
         float left = ImGui.getCursorScreenPosX(), top = ImGui.getCursorScreenPosY();
@@ -131,7 +126,6 @@ public final class SpeedCurveEditor {
         return new SpeedCurve(points).sanitized();
     }
 
-    // The twin handle points the opposite way, keeping its own length.
     private static float[] mirror(float dx, float dy, float twinDx, float twinDy) {
         float length = (float) Math.hypot(dx, dy), twinLength = (float) Math.hypot(twinDx, twinDy);
         if (length < 1.0e-6f) return new float[]{twinDx, twinDy};

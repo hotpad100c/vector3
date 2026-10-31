@@ -11,7 +11,6 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
-/** Renders the world a second time from a keyframed camera, into a target of its own. The editor decides when and from where. */
 public final class PreviewPass {
     public record Shot(Vec3 eye, Vec3 forward, Vec3 up, float fov, float aspect) {}
 
@@ -21,7 +20,6 @@ public final class PreviewPass {
 
     private PreviewPass() {}
 
-    /** Called by the GameRenderer hook at the start of every frame. */
     public static void bind(GameRenderer gameRenderer) {
         renderer = gameRenderer;
     }
@@ -36,7 +34,6 @@ public final class PreviewPass {
         return main.width > 0 && main.height > 0;
     }
 
-    /** {@code applyCamera} moves the camera before the pass, {@code restoreCamera} puts everything back after it. */
     public static Shot render(Runnable applyCamera, Runnable restoreCamera) {
         GameRenderer renderer = PreviewPass.renderer;
         DeltaTracker deltaTracker = Minecraft.getInstance().getDeltaTracker();

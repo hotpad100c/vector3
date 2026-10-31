@@ -18,19 +18,12 @@ import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Lays out and draws a text shape's styled lines with an {@link SdfFont}. Works in the same text units
- * as vanilla (the shape's pose already applies billboarding and the 1/64 scale), so a line is 9 units
- * tall with 1.25× line spacing, centered on the shape. Per-character style comes from the parsed
- * FormattedCharSequence: color, bold, italic, underline and strikethrough.
- */
 public final class SdfTextRenderer {
     private static final float GLYPH_HEIGHT = 9f;
     private static final float LINE_ADVANCE = GLYPH_HEIGHT * 1.25f;
     private static final float ITALIC_SHEAR = 0.2f;
     private static final float BOLD_EXTRA_ADVANCE = SdfFont.SDF_PIXEL_HEIGHT * 0.02f;
     private static final float SHADOW_OFFSET = 1f;
-    /** Lifts the main text toward the viewer (+z in text space) so it never z-fights its shadow. */
     private static final float MAIN_Z = 0.1f;
     private static final float BAR_THICKNESS = GLYPH_HEIGHT * 0.07f;
     private static final int FLAG_BOLD = 1;
@@ -41,12 +34,10 @@ public final class SdfTextRenderer {
 
     private record Char(int codepoint, Style style) {}
 
-    /** How the glow pass recolors a line: glowing fill (optionally recolored), glowing outline, strength in eighths. */
     private record Glow(boolean fill, Integer fillColor, boolean outline, int strength, float spread) {}
 
     private SdfTextRenderer() {}
 
-    /** Draws the shape's text; returns its layout bounds {minX, minY, maxX, maxY} in text units. */
     public static float[] draw(TextShape shape, VertexBuilder builder, SdfFont font) {
         FormattedCharSequence[] lines = shape.getRenderMessages();
         float unit = GLYPH_HEIGHT / (font.ascent - font.descent);

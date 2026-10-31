@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Tracks selected in the timeline's track list, held by identity so reordering keeps them. */
 public final class TrackSelection {
     private static final Set<KeyframeTrack> selected = Collections.newSetFromMap(new IdentityHashMap<>());
     private static final Set<KeyframeTrack> boxBase = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -53,7 +52,6 @@ public final class TrackSelection {
         anchor = track;
     }
 
-    /** Ctrl toggles, Shift extends from the last clicked track, a plain click selects just this one. */
     public static void click(List<KeyframeTrack> tracks, @Nullable KeyframeTrack track, boolean ctrl, boolean shift) {
         if (track == null) {
             if (!ctrl && !shift) clear();
@@ -84,7 +82,6 @@ public final class TrackSelection {
         selected.addAll(tracks);
     }
 
-    /** Moves every selected track one row up ({@code -1}) or down, keeping their spacing; false at the edge. The Clips track stays on top. */
     public static boolean move(EditorScene scene, int direction, float lineHeight) {
         List<KeyframeTrack> tracks = scene.keyframeTracks;
         int count = tracks.size(), floor = count > 0 && tracks.getFirst().keyframeType == ClipKeyframeType.INSTANCE ? 1 : 0;

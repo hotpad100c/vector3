@@ -2,7 +2,6 @@ package ml.mypals.vectorthree.core.curve;
 
 import org.jetbrains.annotations.Nullable;
 
-/** Implemented on Flashback's Keyframe by KeyframeCurveMixin. */
 public interface CurveHolder {
     @Nullable SpeedCurve vector3$curve();
 

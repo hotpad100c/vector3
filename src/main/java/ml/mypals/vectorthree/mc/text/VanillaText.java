@@ -55,7 +55,6 @@ public final class VanillaText {
 
     private VanillaText() {}
 
-    /** Vanilla's outline is one ring one text pixel out; wider outlines stack rings out to the width. */
     public static Font.PreparedText rings(Supplier<Font.PreparedText> ring) {
         float width = outlineWidth;
         if (width == 1) return ring.get();

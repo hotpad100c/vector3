@@ -28,7 +28,6 @@ import org.joml.Vector3d;
 import java.util.Set;
 
 
-/** The camera preview window: captures the keyframed camera at the playhead and shows what {@link PreviewPass} renders from it. */
 public final class CameraPreview {
     private static final PersistentWindow WINDOW = new PersistentWindow("vector3_camera_preview");
     private static boolean fresh;
@@ -40,12 +39,10 @@ public final class CameraPreview {
 
     private CameraPreview() {}
 
-    /** The keyframed camera of the last preview render, while the main view is detached from it. */
     public static @Nullable PreviewPass.Shot shot() {
         return detachesMainView() ? shot : null;
     }
 
-    /** The main view ignores the camera keyframes; the preview's own pass and exports still use them. */
     public static boolean detachesMainView() {
         return detachMainView.get() && !PreviewPass.isRendering() && WINDOW.isOpen() && !Flashback.isExporting();
     }
@@ -129,7 +126,6 @@ public final class CameraPreview {
         }
     }
 
-    /** Runs at the start of every rendered frame, after the frame was extracted from the editor's camera. */
     public static void beforeFrame() {
         if (PreviewPass.isRendering()) return;
         fresh = false;

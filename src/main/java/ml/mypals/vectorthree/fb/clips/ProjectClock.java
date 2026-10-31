@@ -13,11 +13,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/**
- * The project clock of a replay with a Clips track: the timeline runs in project ticks, and the replay server, which
- * only knows the archive's own ticks, is pointed at {@link TimeMap#physical} of the project tick each server tick.
- * Without composed clips the map is empty and both clocks are the same.
- */
 public final class ProjectClock {
     private static volatile TimeMap map = TimeMap.EMPTY;
     private static volatile int end;
@@ -62,7 +57,6 @@ public final class ProjectClock {
 
     private static volatile boolean playing;
 
-    /** Whether the replay was playing (not paused) as this server tick began. */
     public static boolean playing() {
         return playing;
     }
@@ -72,14 +66,12 @@ public final class ProjectClock {
         playing = isPlaying;
     }
 
-    /** True the first time a server is seen, so the clock can start from where that server is. */
     public static boolean isNewServer(Object current) {
         if (server == current) return false;
         server = current;
         return true;
     }
 
-    /** Rebuilds the map from the composed clips of the scene on the timeline. */
     public static void refresh(EditorScene scene) {
         KeyframeTrack track = scene == null ? null : ClipProject.clipTrack(scene);
         TimeMap next = TimeMap.EMPTY;

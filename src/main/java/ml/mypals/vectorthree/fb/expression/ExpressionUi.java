@@ -24,10 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * The expression controls of the properties panel: a right-click menu on any row, and under a driven row one line
- * per expression with its source, an on/off box, a remove button, and its result or error.
- */
 public final class ExpressionUi {
     private record Row(Kind kind, Object value, boolean color) {}
 
@@ -42,7 +38,6 @@ public final class ExpressionUi {
 
     private ExpressionUi() {}
 
-    /** Starts a single keyframe's panel; a null track (several keyframes, nothing selected) shows no controls. */
     public static void begin(@Nullable KeyframeTrack editing, Runnable upgradeToWrite, Runnable keyframesChanged) {
         track = editing;
         upgrade = upgradeToWrite;
@@ -52,7 +47,6 @@ public final class ExpressionUi {
         refresh();
     }
 
-    /** Ends the editor; lists every expression of the track, including those whose widget isn't shown now. */
     public static void end() {
         drawing = false;
         KeyframeTrack current = track;
@@ -100,7 +94,6 @@ public final class ExpressionUi {
         ROWS.put(key, new Row(kind, value, color));
         List<ExpressionBinding> bound = byLabel.get(key);
         if (bound == null || openCombo) return;
-        // These widgets are drawn inside the editor's pass but aren't part of the editor.
         MultiEditSession.suspend(() -> {
             for (ExpressionBinding binding : bound) line(key, binding, value, color);
         });
@@ -169,7 +162,6 @@ public final class ExpressionUi {
         ImGui.popTextWrapPos();
     }
 
-    /** Called from the properties right-click menu; true if it added anything. */
     public static boolean menu(String key) {
         Row row = ROWS.get(key);
         KeyframeTrack current = track;

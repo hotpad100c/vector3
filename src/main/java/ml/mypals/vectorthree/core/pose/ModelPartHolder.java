@@ -3,10 +3,6 @@ package ml.mypals.vectorthree.core.pose;
 import com.google.gson.JsonObject;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * The model part a Track Entity keyframe (and its change) anchors the camera on; null for the body part. With
- * {@code followPartRotation} the camera also turns with the part, its yaw / pitch / roll offsets relative to it.
- */
 public interface ModelPartHolder {
     String JSON_KEY = "vector3_model_part";
     String FOLLOW_KEY = "vector3_follow_part_rotation";

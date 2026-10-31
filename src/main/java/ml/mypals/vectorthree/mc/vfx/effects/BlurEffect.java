@@ -16,10 +16,6 @@ import org.lwjgl.system.MemoryStack;
 
 import java.util.Optional;
 
-/**
- * Gaussian blur. The frame is halved until the kernel is small (a Gaussian is separable, so two passes of at most
- * 24 taps each side), blurred there, and the result is scaled back up and blended over the original.
- */
 public final class BlurEffect {
     private static final GpuFormat FORMAT = GpuFormat.RGBA16_FLOAT;
     private static final int MAX_LEVELS = 4;
@@ -27,7 +23,6 @@ public final class BlurEffect {
     private static final int MAX_TAPS = 24;
     private static RenderPipeline downPipeline, passPipeline, compositePipeline;
     private static GpuBuffer horizontal, vertical, composite;
-    // chain[k] is 1/2^(k+1) of the frame; ping[n] and pong[n] are the working pair at 1/2^n.
     private static final RenderTarget[] chain = new RenderTarget[MAX_LEVELS - 1];
     private static final RenderTarget[] ping = new RenderTarget[MAX_LEVELS + 1];
     private static final RenderTarget[] pong = new RenderTarget[MAX_LEVELS + 1];
@@ -36,7 +31,6 @@ public final class BlurEffect {
 
     public static void render(RenderTarget main, BlurSettings value) {
         if (value.amount() <= 0.001f || value.radius() <= 0.05f) return;
-        // The radius is in pixels of a 1080p frame; a Gaussian reaches about three sigma.
         float sigmaFull = Math.max(0.5f, value.radius() * main.height / 1080f * 0.5f);
         int levels = 0;
         float sigma = sigmaFull;
@@ -106,7 +100,6 @@ public final class BlurEffect {
             vertical = buffer("vertical");
             composite = buffer("composite");
         }
-        // Only the targets this level uses; the others stay unallocated until a radius needs them.
         for (int k = 0; k < levels - 1; k++) chain[k] = fit(chain[k], "chain_" + k, main, k + 1);
         ping[levels] = fit(ping[levels], "ping_" + levels, main, levels);
         pong[levels] = fit(pong[levels], "pong_" + levels, main, levels);

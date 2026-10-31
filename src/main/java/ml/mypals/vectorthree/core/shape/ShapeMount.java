@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.UUID;
 
 
-/** {@code modelPart}, when set, mounts on that part of the entity's model instead of on {@code part}. */
 public record ShapeMount(UUID entity, BodyPart part, boolean followRotation, @Nullable String modelPart) {
     public ShapeMount(UUID entity, BodyPart part, boolean followRotation) {
         this(entity, part, followRotation, null);

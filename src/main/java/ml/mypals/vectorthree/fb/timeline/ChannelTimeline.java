@@ -44,7 +44,6 @@ public final class ChannelTimeline {
     // Tracks keyed per channel: translucent dark purple (ImGui colours are ABGR).
     static final int CHANNEL_TINT = 0x40602040;
 
-    // Locked tracks: translucent dark red.
     static final int LOCKED_TINT = 0x40101870;
     static int channelTrack = -1, channelTick = -1;
     static Object channelResult;
@@ -53,8 +52,6 @@ public final class ChannelTimeline {
         return ImGui.getFrameHeight() * 3 + ImGui.getStyle().getItemSpacingX() * 2;
     }
 
-    // Beside each channel's first row, DaVinci-style: previous keyframe / key or unkey at the playhead / next
-    // keyframe, for that channel only. The diamond is filled when the keyframe at the playhead keys it.
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static void channelButtons(KeyframeTrack track, List<ChannelRows.Row> marked) {
         int row = Timeline.editingTrack(), tick = Timeline.editingTick();
@@ -144,7 +141,6 @@ public final class ChannelTimeline {
         Timeline.keyframesChanged();
     }
 
-    // A diamond on the last item: filled when keyed, outlined when not.
     public static void drawDiamond(boolean filled) {
         float cx = (ImGui.getItemRectMinX() + ImGui.getItemRectMaxX()) / 2, cy = (ImGui.getItemRectMinY() + ImGui.getItemRectMaxY()) / 2;
         float r = (ImGui.getItemRectMaxY() - ImGui.getItemRectMinY()) * 0.3f;
@@ -154,7 +150,6 @@ public final class ChannelTimeline {
         else drawList.addQuad(cx, cy - r, cx + r, cy, cx, cy + r, cx - r, cy, colour, 1.5f);
     }
 
-    /** The nearest keyframe before (or after) {@code tick} that keys {@code channel}. */
     public static Integer channelKey(KeyframeTrack track, String channel, int tick, boolean after) {
         Map.Entry<Integer, Keyframe> entry = after ? track.keyframesByTick.higherEntry(tick) : track.keyframesByTick.lowerEntry(tick);
         while (entry != null && !ChannelMasks.keys(entry.getValue(), channel)) {
@@ -179,7 +174,6 @@ public final class ChannelTimeline {
         Timeline.setEditingTick(tick);
     }
 
-    // A new keyframe at the playhead keying only this channel, holding what the track shows there now.
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static void keyChannelAt(KeyframeTrack track, int row, int tick, String channel, ChannelSpec spec,
             Keyframe template) {
@@ -205,7 +199,6 @@ public final class ChannelTimeline {
         Timeline.keyframesChanged();
     }
 
-    // Keyframes keying only some channels have the lower half of their diamond darkened; hovering lists the channels.
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static void drawPartialKeyframes(float x, float y) {
         if (Timeline.scene() == null) return;
