@@ -24,7 +24,7 @@
 		"vector3.mixins.json"
 	],
 	"depends": {
-		"fabricloader": ">=0.19.5",
+		"fabricloader": "*",
 		"minecraft": "~26.3",
 		"java": ">=25",
 		"fabric-api": "*",

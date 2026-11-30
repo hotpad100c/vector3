@@ -83,7 +83,15 @@ float mapVisibility(vec3 point, vec3 lightWindow) {
     float reach = length(offset);
     if (reach < 1e-3) return 1.0;
     vec2 coordinate;
-    if (VoxelWrap.w > 0) {
+    if (LightDirectionType.w > 0.5 && LightDirectionType.w < 1.5) {
+        vec3 local = vec3(dot(offset, voxelDirection(AreaRight.xyz)), dot(offset, voxelDirection(AreaUp.xyz)),
+                dot(offset, voxelDirection(LightDirectionType.xyz)));
+        float axial = max(local.z, 0.0);
+        vec2 lane = local.xy / max(AreaCone.xy * 0.5 + LightPositionRadius.w * axial / max(AreaRight.w, 0.1),
+                vec2(1e-3));
+        coordinate = lane / AREA_MAP_EXTENT * 0.5 + 0.5;
+        reach = length(vec3(local.xy - lane * AreaCone.xy * 0.5, axial));
+    } else if (VoxelWrap.w > 0) {
         vec3 local = vec3(dot(offset, voxelDirection(AreaRight.xyz)), dot(offset, voxelDirection(AreaUp.xyz)),
                 dot(offset, voxelDirection(LightDirectionType.xyz)));
         coordinate = hemiOctEncode(normalize(vec3(local.xy, max(local.z, 1e-3))));

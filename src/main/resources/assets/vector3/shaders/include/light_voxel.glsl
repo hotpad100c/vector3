@@ -106,6 +106,9 @@ bool voxelEntityBlocked(vec3 origin, vec3 target) {
 // The visibility map of a light: for every direction (octahedral layout) the distance to the first occluder,
 // where the first see-through block starts and how much light is left after the ones before the occluder.
 const int MAP_SIZE = 256;
+// An area light's map is not directional: texel (u, v) is the lane that starts at (u, v) on the face and widens with
+// the spread, as the lit box does, so a point finds the lane that runs through it.
+const float AREA_MAP_EXTENT = 1.1;
 
 vec3 octDecode(vec2 e) {
     e = e * 2.0 - 1.0;

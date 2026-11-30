@@ -123,7 +123,10 @@ final class BlockAlbedoCapture {
 
     private static Key bounds(ClientLevel level, Light light) {
         Vec3 center = light.position();
-        double ex = light.radius(), ey = ex, ez = ex;
+        double ex = light.radius();
+        if (light.type() != Light.Type.AREA)
+            ex *= Math.min(2, Math.sqrt(Math.max(1, Math.log(512 * light.intensity()) / 3)));
+        double ey = ex, ez = ex;
         if (light.type() == Light.Type.AREA) {
             Vec3 axis = light.direction().normalize();
             center = center.add(axis.scale(light.areaReach() * 0.5));
@@ -209,8 +212,9 @@ final class BlockAlbedoCapture {
             if (!hasGeometry()) return;
             Matrix4f transform = new Matrix4f(RenderSystem.getModelViewMatrixCopy())
                     .translate((float) (key.minX - eye.x), (float) (key.minY - eye.y), (float) (key.minZ - eye.z));
-            GpuBufferSlice dynamic = RenderSystem.getDynamicUniforms().writeTransform(
-                    transform, new Vector4f(1), new Vector3f(), new Matrix4f());
+            GpuBufferSlice dynamic = RenderSystem.getDynamicUniforms().writeTransform(transform,
+                    new Vector4f(key.maxX - key.minX + 1, key.maxY - key.minY + 1, key.maxZ - key.minZ + 1, 1),
+                    new Vector3f(), new Matrix4f());
             solid.draw(pass, type(false), dynamic);
             cutout.draw(pass, type(true), dynamic);
         }

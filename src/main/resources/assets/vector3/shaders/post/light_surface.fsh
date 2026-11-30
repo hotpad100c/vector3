@@ -106,16 +106,17 @@ float shadowOcclusion(float depth) {
 
 // Smooth only the light's material response. The original scene remains sharp in the composite.
 vec3 surfaceAlbedo(float depth) {
+    vec4 material = vec4(0.0);
     if (AreaUp.w > 0.5) {
-        vec4 material = texture(AlbedoSampler, texCoord);
-        if (material.a > 0.5) {
+        material = texture(AlbedoSampler, texCoord);
+        if (material.a > 0.0) {
             float rawDepth = texture(AlbedoDepthSampler, texCoord).r;
             float ndc = AreaUp.w > 1.5 ? rawDepth : rawDepth * 2.0 - 1.0;
             float denominator = ndc * ProjectionMatrix[2][3] - ProjectionMatrix[2][2];
             float materialDepth = abs(denominator) < 1e-7 ? 60000.0
                     : (ndc * ProjectionMatrix[3][3] - ProjectionMatrix[3][2]) / denominator;
-            if (abs(materialDepth - depth) < max(0.05, depth * 0.01))
-                return material.rgb;
+            if (abs(materialDepth - depth) >= max(0.05, depth * 0.01)) material.a = 0.0;
+            if (material.a >= 1.0) return material.rgb;
         }
     }
     vec3 center = texture(InSampler, texCoord).rgb;
@@ -137,8 +138,9 @@ vec3 surfaceAlbedo(float depth) {
         total += weight;
     }
     // Keep the source texel's dark and colored material boundaries, even after smoothing.
-    return mix(center, sum / total, 0.6) * smoothstep(0.0, 0.1,
+    vec3 fallback = mix(center, sum / total, 0.6) * smoothstep(0.0, 0.1,
             max(max(center.r, center.g), center.b));
+    return mix(fallback, material.rgb, material.a);
 }
 
 void main() {

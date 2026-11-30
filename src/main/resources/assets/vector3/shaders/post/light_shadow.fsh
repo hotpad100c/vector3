@@ -49,9 +49,8 @@ vec3 snapToBlockAxes(vec3 n) {
     return n;
 }
 
-vec3 surfaceNormal(vec3 surface, float depth) {
+vec3 surfaceNormal(vec3 surface, float depth, ivec2 pixel) {
     ivec2 size = textureSize(DistanceSampler, 0);
-    ivec2 pixel = clamp(ivec2(texCoord * vec2(size)), ivec2(0), size - 1);
     ivec2 left = max(pixel - ivec2(1, 0), ivec2(0));
     ivec2 right = min(pixel + ivec2(1, 0), size - 1);
     ivec2 down = max(pixel - ivec2(0, 1), ivec2(0));
@@ -110,12 +109,14 @@ float blocked(vec3 start, vec3 target, float jitter, float slope) {
 }
 
 void main() {
-    float depth = texture(DistanceSampler, texCoord).r;
+    ivec2 size = textureSize(DistanceSampler, 0);
+    ivec2 pixel = clamp(ivec2(floor(texCoord * vec2(size))), ivec2(0), size - 1);
+    float depth = texelFetch(DistanceSampler, pixel, 0).r;
     if (depth <= 0.01 || depth >= 50000.0) {
         fragColor = vec4(0.0, 0.0, 0.0, 1.0);
         return;
     }
-    vec3 surface = viewPosition(texCoord, depth);
+    vec3 surface = viewPosition((vec2(pixel) + 0.5) / vec2(size), depth);
     float reach = LightPositionRadius.w * 2.5;
     if (LightDirectionType.w > 0.5 && LightDirectionType.w < 1.5)
         reach = length(vec2(AreaRight.w, reach + length(AreaCone.xy) * 0.5));
@@ -123,7 +124,7 @@ void main() {
         fragColor = vec4(0.0, 0.0, 0.0, 1.0);
         return;
     }
-    vec3 normal = surfaceNormal(surface, depth);
+    vec3 normal = surfaceNormal(surface, depth, pixel);
     float slope = max(abs(dot(normal, normalize(-surface))), 0.15);
     vec3 start = surface + normal * (0.03 + 0.002 * depth);
 

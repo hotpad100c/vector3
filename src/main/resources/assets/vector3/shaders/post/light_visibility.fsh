@@ -27,29 +27,23 @@ layout(location = 0) out vec4 fragColor;
 void main() {
     vec3 origin = voxelFromView(LightPositionRadius.xyz);
     vec3 direction;
-    if (VoxelWrap.w > 0) {
-        vec3 local = hemiOctDecode(texCoord);
+    float range = LightPositionRadius.w * 1.8;
+    if (LightDirectionType.w > 0.5 && LightDirectionType.w < 1.5) {
         vec3 faceX = voxelDirection(AreaRight.xyz);
         vec3 faceY = voxelDirection(AreaUp.xyz);
-        direction = faceX * local.x + faceY * local.y + voxelDirection(LightDirectionType.xyz) * local.z;
-        if (LightDirectionType.w > 0.5 && LightDirectionType.w < 1.5) {
-            // Each texel traces from its own point of the face. Any 2x2 texels hold one point from every quadrant,
-            // so the filtered lookup averages over the whole face and the shadow gets a penumbra.
-            ivec2 texel = ivec2(gl_FragCoord.xy);
-            vec2 quadrant = vec2(texel & 1) * 2.0 - 1.0;
-            vec2 inside = vec2(fract(52.9829189 * fract(dot(vec2(texel >> 1), vec2(0.06711056, 0.00583715)))),
-                    fract(52.9829189 * fract(dot(vec2(texel >> 1) + 19.0, vec2(0.06711056, 0.00583715)))));
-            vec2 face = quadrant * (0.15 + 0.35 * inside);
-            origin += faceX * (AreaCone.x * face.x) + faceY * (AreaCone.y * face.y);
-        }
+        vec2 face = AreaCone.xy * 0.5;
+        vec2 lane = (texCoord * 2.0 - 1.0) * AREA_MAP_EXTENT;
+        vec3 path = vec3(lane * LightPositionRadius.w, AreaRight.w);
+        origin += faceX * (lane.x * face.x) + faceY * (lane.y * face.y);
+        direction = normalize(faceX * path.x + faceY * path.y + voxelDirection(LightDirectionType.xyz) * path.z);
+        range = length(path) + 0.5;
+    } else if (VoxelWrap.w > 0) {
+        vec3 local = hemiOctDecode(texCoord);
+        direction = voxelDirection(AreaRight.xyz) * local.x + voxelDirection(AreaUp.xyz) * local.y
+                + voxelDirection(LightDirectionType.xyz) * local.z;
     } else {
         direction = octDecode(texCoord);
     }
-    float range = LightPositionRadius.w * 1.8;
-    // An area light's haze is a box in front of its face: out to its reach, and as wide as the face plus the spread.
-    if (LightDirectionType.w > 0.5 && LightDirectionType.w < 1.5)
-        range = 1.1 * length(vec3(AreaRight.w, AreaCone.x * 0.5 + LightPositionRadius.w,
-                AreaCone.y * 0.5 + LightPositionRadius.w));
     float glassStart, glassTransmit;
     float hit = voxelDistance(origin, direction, range, glassStart, glassTransmit);
     hit = min(hit, voxelEntityDistance(origin, direction, hit));

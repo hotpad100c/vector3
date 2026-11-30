@@ -9,7 +9,7 @@ public record Light(Vec3 position, float red, float green, float blue, float int
     public enum Type { POINT, AREA, SPOT }
 
     public static Light defaults(Vec3 position) {
-        return new Light(position, 1, 0.75f, 0.5f, 1, 8, 0.2f, 0.6f,
+        return new Light(position, 1, 0.75f, 0.5f, 1, 8, 0.2f, 1f,
                 Type.POINT, new Vec3(0, -1, 0), 2, 2, 20, 35, 8, "");
     }
 
