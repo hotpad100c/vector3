@@ -23,7 +23,7 @@ public class EditorStateExpressionMixin {
     }
 
     @ModifyExpressionValue(method = "applyKeyframes(Lcom/moulberry/flashback/keyframe/handler/KeyframeHandler;FJ)V",
-            at = @At(value = "INVOKE", target = "Lcom/moulberry/flashback/state/EditorState;currentScene()Lcom/moulberry/flashback/state/EditorScene;"))
+            at = @At(value = "INVOKE", target = "Lcom/moulberry/flashback/state/EditorState;getCurrentScene(J)Lcom/moulberry/flashback/state/EditorScene;"))
     private EditorScene vector3$expressionScene(EditorScene scene) {
         EvalContext.scene(scene);
         return scene;

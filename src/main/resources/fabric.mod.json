@@ -28,7 +28,7 @@
 		"minecraft": "~26.3",
 		"java": ">=25",
 		"fabric-api": "*",
-		"flashback": "*",
+		"flashback": ">=0.50.0",
 		"ryansrenderingkit": "*",
 		"emergency_exit": "*"
 	}

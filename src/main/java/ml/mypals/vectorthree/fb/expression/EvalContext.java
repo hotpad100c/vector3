@@ -47,6 +47,6 @@ public final class EvalContext {
         EvalContext current = STACK.peek();
         if (current != null && current.scene != null) return current.scene;
         EditorState state = EditorStateManager.getCurrent();
-        return state == null ? null : ((EditorStateAccessor) state).vector3$currentScene();
+        return state == null ? null : ((EditorStateAccessor) state).vector3$scenes().get(state.getSceneIndex());
     }
 }

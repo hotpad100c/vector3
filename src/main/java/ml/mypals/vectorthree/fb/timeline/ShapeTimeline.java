@@ -191,8 +191,9 @@ public final class ShapeTimeline {
         if (Timeline.state() == null) return;
         previewDrag();
    
-        if (lastEditorModCount != Timeline.state().modCount) {
-            lastEditorModCount = Timeline.state().modCount;
+        int modCount = Timeline.state().modCount.get();
+        if (lastEditorModCount != modCount) {
+            lastEditorModCount = modCount;
             refreshKeyframes = true;
         }
         if (!refreshKeyframes) return;
