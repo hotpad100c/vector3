@@ -43,6 +43,7 @@ public class MainMenuBarMixin {
         }
         ImGui.separator();
         PropertiesWindow.renderMenuItem();
+        ml.mypals.vectorthree.fb.editor.SceneWindow.renderMenuItem();
         ShapeManagerWindow.renderMenuItem();
         PrefabBasketWindow.renderMenuItem();
         ClipsWindow.renderMenuItem();

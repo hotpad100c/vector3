@@ -177,6 +177,7 @@ public final class ShapeTimeline {
 
     public static void afterRender() {
         Eyedropper.endFrame();
+        ml.mypals.vectorthree.fb.editor.SceneWindow.render();
         ShapeManagerWindow.render();
         PrefabBasketWindow.render(!Timeline.selected().isEmpty());
         ClipsWindow.render(ClipTimeline.clipsDirty);
