@@ -45,3 +45,11 @@ HANDOFF.md
 suggestion.md
 /config/pmd.xml
 /PROMO_BRIEF.md
+
+# allomos / AI agents
+/.worktrees/
+/.allomos/
+/README-allomos.md
+/AGENTS.md
+/CLAUDE.md
+/.claude/
