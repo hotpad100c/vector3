@@ -13,6 +13,7 @@ import imgui.moulberry90.type.ImString;
 import ml.mypals.vectorthree.core.shape.ShapeState;
 import ml.mypals.vectorthree.core.shape.ShapeTimelineSelection;
 import ml.mypals.vectorthree.fb.Editors;
+import ml.mypals.vectorthree.fb.shape.ShapeCommands;
 import ml.mypals.vectorthree.fb.shape.ShapeKeyframe;
 import ml.mypals.vectorthree.fb.shape.ShapeKeyframeType;
 import ml.mypals.vectorthree.fb.timeline.Timeline;
@@ -31,11 +32,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 public final class SceneWindow {
     private static final PersistentWindow WINDOW = new PersistentWindow("vector3_scene");
     private static final ImString search = new ImString("", 128);
     private static boolean terrainSelected;
+    private static String pendingDuplicate;
 
     private SceneWindow() {}
 
@@ -106,7 +109,36 @@ public final class SceneWindow {
         shapes.forEach((shapeId, label) -> {
             if (ImGui.selectable(label + "###" + shapeId, shapeId.equals(selectedShape))) selectShape(shapeId);
             if (ImGui.isItemHovered()) ImGui.setTooltip(shapeId);
+            if (ImGui.beginPopupContextItem("##shape_menu_" + shapeId)) {
+                if (ImGui.menuItem(I18n.get("vector3.scene.duplicate"))) pendingDuplicate = shapeId;
+                ImGui.endPopup();
+            }
         });
+        if (pendingDuplicate != null) {
+            duplicate(pendingDuplicate);
+            pendingDuplicate = null;
+        }
+    }
+
+    private static void duplicate(String shapeId) {
+        EditorState state = EditorStateManager.getCurrent();
+        if (state == null) return;
+        String copyId = null;
+        long stamp = state.acquireWrite();
+        try {
+            EditorScene scene = state.getCurrentScene(stamp);
+            ShapeCommands.Duplicate copy = ShapeCommands.duplicate(scene, Set.of(shapeId));
+            if (copy == null) return;
+            scene.push(copy.entry());
+            KeyframeTrack track = scene.keyframeTracks.get(copy.selection().getFirst().trackIndex());
+            if (track.keyframesByTick.firstEntry().getValue() instanceof ShapeKeyframe shape) copyId = shape.value.shapeId();
+        } finally {
+            state.release(stamp);
+        }
+        state.markDirty();
+        Timeline.selected().clear();
+        Timeline.setEditing(-1, -1);
+        if (copyId != null) selectShape(copyId);
     }
 
     // Shapes come from the keyframes, so ones that aren't active at the playhead are listed too.

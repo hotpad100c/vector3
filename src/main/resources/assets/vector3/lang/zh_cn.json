@@ -159,6 +159,7 @@
   "vector3.scene.terrain": "地形",
   "vector3.scene.group.terrain": "地形",
   "vector3.scene.group.entities": "实体（%s）",
+  "vector3.scene.duplicate": "复制为新图形",
   "vector3.scene.group.shapes": "图形（%s）",
   "vector3.history.title": "历史",
   "vector3.history.empty": "暂无历史记录",

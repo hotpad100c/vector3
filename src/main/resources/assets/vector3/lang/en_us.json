@@ -159,6 +159,7 @@
   "vector3.scene.terrain": "Terrain",
   "vector3.scene.group.terrain": "Terrain",
   "vector3.scene.group.entities": "Entities (%s)",
+  "vector3.scene.duplicate": "Duplicate as new shape",
   "vector3.scene.group.shapes": "Shapes (%s)",
   "vector3.history.title": "History",
   "vector3.history.empty": "No history yet",
