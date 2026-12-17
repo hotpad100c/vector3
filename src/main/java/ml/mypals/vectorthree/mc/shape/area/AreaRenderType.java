@@ -10,7 +10,6 @@ import com.mojang.renderpearl.api.vertex.VertexFormat;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 
 import java.util.Optional;
@@ -97,26 +96,38 @@ final class AreaRenderType {
     private static RenderPipeline derive(RenderPipeline base, String name, String vertexShader, BindGroupLayout extra) {
         java.util.List<BindGroupLayout> layouts = new java.util.ArrayList<>(base.getBindGroupLayouts());
         if (extra != null) layouts.add(extra);
-        RenderPipeline.Snippet snippet = new RenderPipeline.Snippet(base.getShaders(), Optional.of(base.getShaderDefines()),
-                Optional.of(layouts), base.getColorTargetStates().toArray(new ColorTargetState[0]),
-                base.getColorTargetStates().size(), Optional.ofNullable(base.getDepthStencilState()),
-                Optional.of(base.getPolygonMode()), Optional.of(base.isCull()),
-                base.getVertexFormatBindings().toArray(new VertexFormat[0]), Optional.of(base.getPrimitiveTopology()),
-                base.pushConstantSize());
-        return RenderPipelines.register(RenderPipeline.builder(snippet)
+        return RenderPipelines.register(RenderPipeline.builder(snippetOf(base, layouts))
                 .withLocation(Mod.id("pipeline/" + name))
                 .withVertexShader(Mod.id(vertexShader))
                 .build());
     }
 
+    private static RenderPipeline.Snippet snippetOf(RenderPipeline base, java.util.List<BindGroupLayout> layouts) {
+        return new RenderPipeline.Snippet(base.getShaders(), Optional.of(base.getShaderDefines()),
+                Optional.of(layouts), base.getColorTargetStates().toArray(new ColorTargetState[0]),
+                base.getColorTargetStates().size(), Optional.ofNullable(base.getDepthStencilState()),
+                Optional.of(base.getPolygonMode()), Optional.of(base.isCull()),
+                base.getVertexFormatBindings().toArray(new VertexFormat[0]), Optional.of(base.getPrimitiveTopology()),
+                base.pushConstantSize());
+    }
+
     /**
-     * Vanilla's own glow/outline RenderType — the same one that outlines glowing mobs. Its pipeline
-     * (RenderPipelines.OUTLINE_CULL/NO_CULL) uses DefaultVertexFormat.POSITION_TEX_COLOR, not the
-     * richer block format the solid/cutout/translucent pipelines above use, so this needs its own
-     * bake (see AreaBaker's outline output) rather than reusing those buffers.
+     * Vanilla's outline RenderType (the one glowing mobs use) with a fragment shader that keeps the vertex
+     * alpha; the area_entity_outline post chain turns that alpha into the outline's opacity. Its
+     * POSITION_TEX_COLOR format needs AreaBaker's separate outline bake.
      */
     static RenderType getOutline() {
-        if (outlineType == null) outlineType = RenderTypes.outline(TextureAtlas.LOCATION_BLOCKS);
+        if (outlineType == null) {
+            RenderPipeline base = RenderPipelines.OUTLINE_NO_CULL;
+            RenderPipeline pipeline = RenderPipelines.register(RenderPipeline.builder(snippetOf(base, base.getBindGroupLayouts()))
+                    .withLocation(Mod.id("pipeline/area_outline"))
+                    .withFragmentShader(Mod.id("core/area_outline"))
+                    .build());
+            outlineType = RenderType.create("vector3_area_outline", RenderSetup.builder(pipeline)
+                    .withTexture("Sampler0", TextureAtlas.LOCATION_BLOCKS)
+                    .setOutline(RenderSetup.OutlineProperty.IS_OUTLINE)
+                    .createRenderSetup());
+        }
         return outlineType;
     }
 }

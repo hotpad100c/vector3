@@ -523,12 +523,12 @@ public class AreaShape extends Shape implements EmptyMesh {
     }
 
     public boolean hasOutline() {
-        return !screen && outlineEnabled && !outlineVertices.isEmpty();
+        return !screen && outlineEnabled && outlineColor.w() > 0 && !outlineVertices.isEmpty();
     }
 
     /**
-     * Resubmits the outline geometry through vanilla's own SubmitNodeStorage — the outline pipeline is
-     * vanilla's glow/entity-outline RenderType, which only composites for geometry collected this way
+     * Resubmits the outline geometry through vanilla's own SubmitNodeStorage — the outline RenderType
+     * writes into vanilla's entity-outline target, which only composites for geometry collected this way
      * (see AreaOutlineSubmitMixin); this shape's own manual RenderPass (used for solid/cutout/
      * translucent above) can't reach it. Called once per frame, per AreaShape with outline enabled, by
      * that mixin — not from drawInternal.
