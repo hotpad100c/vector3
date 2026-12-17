@@ -56,6 +56,8 @@ dependencies {
 	include("com.github.Shader-Escape.emergency-exit:emergency_exit-fabric:${project.exit_version}")
 	//GeckoLib (optional at runtime)
 	compileOnly "maven.modrinth:8BmcQJ2H:kSxHvs99"
+	//Entity Model Features (optional at runtime)
+	compileOnly "maven.modrinth:4I1XuqiY:nFpkhGzf"
 
 	testImplementation platform("org.junit:junit-bom:5.13.4")
 	testImplementation "org.junit.jupiter:junit-jupiter"

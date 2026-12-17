@@ -4,6 +4,7 @@ import ml.mypals.vectorthree.core.pose.EntityPose;
 import ml.mypals.vectorthree.core.pose.PartTree;
 
 import ml.mypals.vectorthree.mc.camera.PreviewPass;
+import ml.mypals.vectorthree.mc.compat.EmfCompat;
 import ml.mypals.vectorthree.mc.compat.IrisCompat;
 import ml.mypals.vectorthree.mc.render.ScreenLayer;
 import net.minecraft.client.Minecraft;
@@ -161,7 +162,9 @@ public final class EntityPoses {
     }
 
     public static void afterSetupAnim(Model<?> model, Object state, boolean snapshot) {
-        if (!(state instanceof Holder holder) || holder.vector3$poseEntity() == null) return;
+        boolean posed = state instanceof Holder holder && holder.vector3$poseEntity() != null;
+        EmfCompat.posed(model, posed ? state : null);
+        if (!posed) return;
         afterSetupAnim(rig(model), state, snapshot);
     }
 

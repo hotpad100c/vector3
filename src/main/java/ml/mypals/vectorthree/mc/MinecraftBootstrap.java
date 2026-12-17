@@ -1,5 +1,6 @@
 package ml.mypals.vectorthree.mc;
 
+import ml.mypals.vectorthree.mc.compat.EmfCompat;
 import ml.mypals.vectorthree.mc.compat.GeckoLibCompat;
 import ml.mypals.vectorthree.mc.compat.IrisCompat;
 import ml.mypals.vectorthree.mc.vfx.ScreenVFXRenderer;
@@ -16,6 +17,7 @@ public final class MinecraftBootstrap {
         ShapeTrackRegistry.registerDefaults();
         IrisCompat.registerObjPbr();
         GeckoLibCompat.register();
+        EmfCompat.register();
     }
 
     public static void onDisconnect() {
