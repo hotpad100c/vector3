@@ -182,6 +182,7 @@ public final class TrackTimeline {
         float lineHeight = ImGui.getTextLineHeightWithSpacing() + ImGui.getStyle().getItemSpacingY();
         float barHeight = lineHeight * 0.3f;
         ImDrawList drawList = ImGui.getWindowDrawList();
+        FreezeBands.draw(drawList, x, y, lineHeight);
         dragGroup(x, y, mouseX);
         ClipTimeline.clipEdges(x, y, lineHeight);
         for (int row = 0; row < Timeline.scene().keyframeTracks.size(); row++) {
