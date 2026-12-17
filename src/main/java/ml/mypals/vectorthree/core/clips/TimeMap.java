@@ -85,4 +85,14 @@ public final class TimeMap {
         }
         return best;
     }
+
+    public List<Integer> projectAll(int physical) {
+        List<Integer> result = new ArrayList<>();
+        for (Segment segment : segments) {
+            if (physical >= segment.physical() && physical < segment.physical() + segment.length()) {
+                result.add(segment.start() + physical - segment.physical());
+            }
+        }
+        return result;
+    }
 }

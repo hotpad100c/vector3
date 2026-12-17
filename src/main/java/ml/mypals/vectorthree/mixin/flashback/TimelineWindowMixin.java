@@ -7,12 +7,15 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.moulberry.flashback.editor.ui.windows.TimelineWindow;
 import com.moulberry.flashback.keyframe.KeyframeType;
 import com.moulberry.flashback.playback.ReplayServer;
+import com.moulberry.flashback.record.FlashbackMeta;
+import com.moulberry.flashback.record.ReplayMarker;
 import com.moulberry.flashback.state.EditorScene;
 import com.moulberry.flashback.state.EditorSceneHistoryEntry;
 import com.moulberry.flashback.utils.InputHelper;
 import imgui.moulberry90.ImDrawList;
 import imgui.moulberry90.ImGui;
 import imgui.moulberry90.flag.ImGuiHoveredFlags;
+import ml.mypals.vectorthree.fb.clips.ProjectMarkers;
 import ml.mypals.vectorthree.fb.editor.PropertiesWindow;
 import ml.mypals.vectorthree.fb.shape.ShapeManagerWindow;
 import ml.mypals.vectorthree.fb.timeline.ChannelTimeline;
@@ -33,6 +36,8 @@ import org.spongepowered.asm.mixin.injection.Slice;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
+
+import java.util.TreeMap;
 
 @Mixin(value = TimelineWindow.class, remap = false)
 public abstract class TimelineWindowMixin {
@@ -60,6 +65,12 @@ public abstract class TimelineWindowMixin {
         int total = Math.max(original.call(server), ClipTimeline.end());
         // A project's timeline keeps going past its last clip (the world holds still there), a minute at a time.
         return ml.mypals.vectorthree.fb.clips.ProjectClock.open() ? total + 1200 : total;
+    }
+
+    @WrapOperation(method = {"renderInner", "handleKeyPresses", "handleClick"}, at = @At(value = "FIELD",
+            target = "Lcom/moulberry/flashback/record/FlashbackMeta;replayMarkers:Ljava/util/TreeMap;", opcode = Opcodes.GETFIELD))
+    private static TreeMap<Integer, ReplayMarker> vector3$markersOnTimeline(FlashbackMeta meta, Operation<TreeMap<Integer, ReplayMarker>> original) {
+        return ProjectMarkers.onTimeline(original.call(meta));
     }
 
     // Both the drag preview and the drop read this, so a single dragged clip visibly snaps while it moves.

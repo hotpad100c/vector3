@@ -10,6 +10,7 @@ import com.moulberry.flashback.record.ReplayMarker;
 import com.moulberry.flashback.state.EditorState;
 import com.moulberry.flashback.visuals.ReplayVisuals;
 import ml.mypals.vectorthree.fb.clips.ProjectLength;
+import ml.mypals.vectorthree.fb.clips.ProjectMarkers;
 import ml.mypals.vectorthree.mcp.game.ClientThread;
 import ml.mypals.vectorthree.mcp.game.Editor;
 import ml.mypals.vectorthree.mcp.stage.Stage;
@@ -91,7 +92,7 @@ public final class ReplayTools {
         json.addProperty("paused", server.replayPaused);
         JsonArray markers = new JsonArray();
         if (meta.replayMarkers != null) {
-            for (Map.Entry<Integer, ReplayMarker> entry : meta.replayMarkers.entrySet()) {
+            for (Map.Entry<Integer, ReplayMarker> entry : ProjectMarkers.onTimeline(meta.replayMarkers).entrySet()) {
                 JsonObject marker = new JsonObject();
                 marker.addProperty("tick", entry.getKey());
                 if (entry.getValue().description() != null) marker.addProperty("description", entry.getValue().description());

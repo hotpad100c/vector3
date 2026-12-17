@@ -74,4 +74,16 @@ class HoldsTest {
         assertEquals(20, holds.clientLag(90, 60));
         assertEquals(0, holds.clientLag(90, 85));
     }
+
+    @Test
+    void markersFollowTheirFrame() {
+        TimeMap map = Holds.pairs(List.of(50, 80), List.of(0, 0)).apply(replay);
+        assertEquals(List.of(40), map.projectAll(40));
+        assertEquals(List.of(49), map.projectAll(49));
+        assertEquals(List.of(80), map.projectAll(50));
+        assertEquals(List.of(130), map.projectAll(100));
+        TimeMap clips = TimeMap.of(List.of(new Segment(0, 50, 0), new Segment(100, 50, 0)));
+        assertEquals(List.of(10, 110), clips.projectAll(10));
+        assertEquals(List.of(), clips.projectAll(70));
+    }
 }
