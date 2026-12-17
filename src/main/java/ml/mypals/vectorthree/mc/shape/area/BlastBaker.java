@@ -5,7 +5,6 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.BlockQuadOutput;
 import net.minecraft.client.renderer.block.FluidRenderer;
@@ -27,6 +26,7 @@ import org.jspecify.annotations.NonNull;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 final class BlastBaker {
     static final int MAX_BLOCKS = 32768;
@@ -63,14 +63,20 @@ final class BlastBaker {
         this.fluidRenderer = new FluidRenderer(minecraft.getModelManager().getFluidStateModelSet());
     }
 
-    Result bake(ClientLevel level, BlockPos min, BlockPos max) {
+    /** Null when {@code stale} turns true before it finishes. */
+    Result bake(BlockAndTintGetter level, BlockPos min, BlockPos max, BooleanSupplier stale) {
         List<Piece> pieces = new ArrayList<>();
         boolean[] truncated = {false};
+        boolean[] abandoned = {false};
         AreaBakeView region = new AreaBakeView(level, min, max);
         IsolatedView view = new IsolatedView(region);
         AreaSuppression.bypassing(() -> {
             BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
             for (int x = min.getX(); x <= max.getX(); x++) {
+                if (stale.getAsBoolean()) {
+                    abandoned[0] = true;
+                    return;
+                }
                 for (int y = min.getY(); y <= max.getY(); y++) {
                     for (int z = min.getZ(); z <= max.getZ(); z++) {
                         pos.set(x, y, z);
@@ -102,6 +108,7 @@ final class BlastBaker {
                 }
             }
         });
+        if (abandoned[0]) return null;
         findOccluders(pieces);
         return new Result(pieces, truncated[0]);
     }

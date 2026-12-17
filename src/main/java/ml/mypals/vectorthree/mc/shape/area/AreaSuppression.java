@@ -23,13 +23,13 @@ public final class AreaSuppression {
 
     private static final Map<String, Bounds> ACTIVE = new ConcurrentHashMap<>();
     private static final Set<String> DIRTY = ConcurrentHashMap.newKeySet();
-    // Only the thread that bypasses sees through: chunk meshing on worker threads must stay suppressed.
-    private static volatile Thread bypassThread;
+    // Only the threads that bypass see through: chunk meshing on worker threads must stay suppressed.
+    private static final Set<Thread> BYPASSING = ConcurrentHashMap.newKeySet();
 
     private AreaSuppression() {}
 
     public static boolean isSuppressed(BlockPos pos) {
-        if (ACTIVE.isEmpty() || bypassThread == Thread.currentThread()) return false;
+        if (ACTIVE.isEmpty() || (!BYPASSING.isEmpty() && BYPASSING.contains(Thread.currentThread()))) return false;
         for (Bounds bounds : ACTIVE.values()) {
             if (bounds.contains(pos)) return true;
         }
@@ -44,12 +44,12 @@ public final class AreaSuppression {
      * (already-active) suppressed AABB.
      */
     public static void bypassing(Runnable action) {
-        Thread previous = bypassThread;
-        bypassThread = Thread.currentThread();
+        Thread thread = Thread.currentThread();
+        boolean added = BYPASSING.add(thread);
         try {
             action.run();
         } finally {
-            bypassThread = previous;
+            if (added) BYPASSING.remove(thread);
         }
     }
 

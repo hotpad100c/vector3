@@ -6,7 +6,8 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.QuadInstance;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
+import ml.mypals.vectorthree.mc.compat.IrisCompat;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.BlockQuadOutput;
 import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
@@ -20,9 +21,10 @@ import net.minecraft.world.level.material.FluidState;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 
-final class AreaBaker {
+final class AreaBaker implements AutoCloseable {
     /** Split so AreaShape can draw solid/cutout unsorted and re-sort the translucent bucket per frame.
      *  outlineVertices is CPU-side (position+uv only, see OutlineVertex) rather than a GPU mesh — the
      *  outline has to be resubmitted through LevelRenderer's own SubmitNodeStorage every frame it's
@@ -34,17 +36,25 @@ final class AreaBaker {
 
     private final ModelBlockRenderer modelRenderer;
     private final FluidRenderer fluidRenderer;
+    private final ByteBufferBuilder solidBytes = new ByteBufferBuilder(2048);
+    private final ByteBufferBuilder cutoutBytes = new ByteBufferBuilder(2048);
+    private final ByteBufferBuilder translucentBytes = new ByteBufferBuilder(2048);
+    private final BufferBuilder solidBuilder;
+    private final BufferBuilder cutoutBuilder;
+    private final BufferBuilder translucentBuilder;
 
+    // On the main thread: Iris picks a BufferBuilder's vertex format when it is created, from main-thread state.
     AreaBaker() {
         Minecraft minecraft = Minecraft.getInstance();
         this.modelRenderer = new ModelBlockRenderer(true, true, minecraft.getBlockColors());
         this.fluidRenderer = new FluidRenderer(minecraft.getModelManager().getFluidStateModelSet());
+        solidBuilder = newBuilder(solidBytes, AreaRenderType.getSolid());
+        cutoutBuilder = newBuilder(cutoutBytes, AreaRenderType.getCutout());
+        translucentBuilder = newBuilder(translucentBytes, AreaRenderType.get());
     }
 
-    Result bake(ClientLevel level, BlockPos min, BlockPos max) {
-        BufferBuilder solidBuilder = newBuilder(AreaRenderType.getSolid());
-        BufferBuilder cutoutBuilder = newBuilder(AreaRenderType.getCutout());
-        BufferBuilder translucentBuilder = newBuilder(AreaRenderType.get());
+    /** Null when {@code stale} turns true before it finishes. */
+    Result bake(BlockAndTintGetter level, BlockPos min, BlockPos max, BooleanSupplier stale) {
         Output output = new Output(solidBuilder, cutoutBuilder, translucentBuilder);
         OutlineCapture outlineCapture = new OutlineCapture();
         Output outlineOutput = new Output(outlineCapture, outlineCapture, outlineCapture);
@@ -58,9 +68,14 @@ final class AreaBaker {
         // AreaSuppression already covers this exact AABB by the time a re-bake runs (only the very
         // first bake predates AreaSuppression.set()) — without bypassing, tesselateBlock/tesselate
         // would suppress their own source content right back out of the mesh they're building.
+        boolean[] abandoned = {false};
         AreaSuppression.bypassing(() -> {
             BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
             for (int x = min.getX(); x <= max.getX(); x++) {
+                if (stale.getAsBoolean()) {
+                    abandoned[0] = true;
+                    return;
+                }
                 for (int y = min.getY(); y <= max.getY(); y++) {
                     for (int z = min.getZ(); z <= max.getZ(); z++) {
                         pos.set(x, y, z);
@@ -84,12 +99,23 @@ final class AreaBaker {
                 }
             }
         });
-        return new Result(solidBuilder.build(), cutoutBuilder.build(), translucentBuilder.build(),
-                outlineCapture.finish(), blockEntities, blockCount[0]);
+        if (abandoned[0]) return null;
+        MeshData solid = solidBuilder.build(), cutout = cutoutBuilder.build(), translucent = translucentBuilder.build();
+        IrisCompat.writeFaceNormals(solid);
+        IrisCompat.writeFaceNormals(cutout);
+        IrisCompat.writeFaceNormals(translucent);
+        return new Result(solid, cutout, translucent, outlineCapture.finish(), blockEntities, blockCount[0]);
     }
 
-    private static BufferBuilder newBuilder(RenderType renderType) {
-        return new BufferBuilder(new ByteBufferBuilder(2048), renderType.primitiveTopology(), renderType.format());
+    private static BufferBuilder newBuilder(ByteBufferBuilder bytes, RenderType renderType) {
+        return new BufferBuilder(bytes, renderType.primitiveTopology(), renderType.format());
+    }
+
+    @Override
+    public void close() {
+        solidBytes.close();
+        cutoutBytes.close();
+        translucentBytes.close();
     }
 
     private static final class Output implements BlockQuadOutput, FluidRenderer.Output {

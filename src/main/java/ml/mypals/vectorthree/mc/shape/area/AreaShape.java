@@ -27,6 +27,7 @@ import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Util;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -37,10 +38,12 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 import java.awt.Color;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.function.BooleanSupplier;
 
 
 public class AreaShape extends Shape implements EmptyMesh {
@@ -66,6 +69,26 @@ public class AreaShape extends Shape implements EmptyMesh {
     private float projectionAlpha = 1.0f;
     private AreaProjection.Projection projection;
     private boolean screen;
+    private final ArrayDeque<FinishedBuild> finishedBuilds = new ArrayDeque<>();
+    private boolean discarded;
+    private volatile int buildGeneration;
+    private Boolean meshExtended;
+
+    /**
+     * One bake of the region: prepared on the main thread, built on a worker from a snapshot, then applied on the
+     * render thread if no newer bake was started meanwhile. Closed last in every case.
+     */
+    protected interface ContentBuild {
+        /** False when {@code stale} turned true first. */
+        boolean build(AreaSnapshot region, BooleanSupplier stale);
+
+        void apply();
+
+        default void close() {}
+    }
+
+    private record FinishedBuild(int generation, ContentBuild build, BlockPos min, BlockPos max, boolean extended,
+            boolean built) {}
 
     public AreaShape(ShapeState state, Color color, boolean seeThrough) {
         super(RenderingType.BATCH, transformer -> {}, color, Vec3.ZERO, seeThrough);
@@ -162,21 +185,98 @@ public class AreaShape extends Shape implements EmptyMesh {
     private void rebakeRegion() {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) return;
-        bakedExtended = irisExtendsNow();
-        drawFailed = false;
-        blockEntityDrawFailed = false;
-        bakeContent(level, bakedMin, bakedMax);
-        if (suppressSource) AreaSuppression.set(shapeId, bakedMin, bakedMax);
+        boolean extended = irisExtendsNow();
+        bakedExtended = extended;
+        int generation = ++buildGeneration;
+        BlockPos min = bakedMin, max = bakedMax;
+        ContentBuild build = prepareContent();
+        AreaSnapshot snapshot;
+        try {
+            snapshot = new AreaSnapshot(level, min, max);
+        } catch (RuntimeException exception) {
+            build.close();
+            throw exception;
+        }
+        BooleanSupplier stale = () -> generation != buildGeneration;
+        Util.backgroundExecutor().forName("vector3_area_build").execute(() -> {
+            boolean built = false;
+            try {
+                built = !stale.getAsBoolean() && build.build(snapshot, stale);
+            } catch (Exception exception) {
+                Mod.LOGGER.warn("AreaShape build failed", exception);
+            } finally {
+                finishBuild(new FinishedBuild(generation, build, min, max, extended, built));
+            }
+        });
     }
 
-    protected void bakeContent(ClientLevel level, BlockPos min, BlockPos max) {
-        AreaBaker.Result result = new AreaBaker().bake(level, min, max);
-        solidMesh.upload(result.solidMesh());
-        cutoutMesh.upload(result.cutoutMesh());
-        translucentMesh.upload(result.translucentMesh());
-        outlineVertices = result.outlineVertices();
-        blockCount = result.blockCount();
-        blockEntities = result.blockEntities();
+    private void finishBuild(FinishedBuild finished) {
+        synchronized (finishedBuilds) {
+            if (!discarded) {
+                finishedBuilds.add(finished);
+                return;
+            }
+        }
+        finished.build().close();
+    }
+
+    private void applyFinishedBuilds() {
+        while (true) {
+            FinishedBuild finished;
+            synchronized (finishedBuilds) {
+                finished = finishedBuilds.poll();
+            }
+            if (finished == null) return;
+            try {
+                if (finished.built() && finished.generation() == buildGeneration) {
+                    finished.build().apply();
+                    meshExtended = finished.extended();
+                    drawFailed = false;
+                    blockEntityDrawFailed = false;
+                    if (suppressSource) AreaSuppression.set(shapeId, finished.min(), finished.max());
+                }
+            } finally {
+                finished.build().close();
+            }
+        }
+    }
+
+    protected ContentBuild prepareContent() {
+        AreaBaker baker = new AreaBaker();
+        return new ContentBuild() {
+            private AreaBaker.Result result;
+
+            @Override
+            public boolean build(AreaSnapshot region, BooleanSupplier stale) {
+                result = baker.bake(region, region.min(), region.max(), stale);
+                return result != null;
+            }
+
+            @Override
+            public void apply() {
+                solidMesh.upload(result.solidMesh());
+                cutoutMesh.upload(result.cutoutMesh());
+                translucentMesh.upload(result.translucentMesh());
+                outlineVertices = result.outlineVertices();
+                blockCount = result.blockCount();
+                blockEntities = result.blockEntities();
+            }
+
+            @Override
+            public void close() {
+                if (result != null) {
+                    if (result.solidMesh() != null) result.solidMesh().close();
+                    if (result.cutoutMesh() != null) result.cutoutMesh().close();
+                    if (result.translucentMesh() != null) result.translucentMesh().close();
+                }
+                baker.close();
+            }
+        };
+    }
+
+    // A mesh widened for Iris (or not) only suits draws made in that same state, until its rebake lands.
+    protected boolean meshFormatCurrent() {
+        return meshExtended == null || meshExtended == irisExtendsNow();
     }
 
     protected void editorFrame() {}
@@ -223,13 +323,14 @@ public class AreaShape extends Shape implements EmptyMesh {
     }
 
     private void drawOnScreen() {
+        applyFinishedBuilds();
         if (AreaSuppression.consumeDirty(shapeId) || (bakedExtended != null && bakedExtended != irisExtendsNow())) {
             rebakeRegion();
         }
         if (baseColor.getAlpha() == 0) return;
         beforePrepare();
         Matrix4f model = ScreenLayer.origin().mul(new Matrix4f(new Matrix4d(destTransform).mul(meshToSource())));
-        if (hasContent() && !drawFailed) {
+        if (hasContent() && !drawFailed && meshFormatCurrent()) {
             drawSafely(() -> {
                 // No fog on the UI layer: a zero fog transform puts every vertex at distance 0.
                 prepareMesh(model, new Matrix4f().zero(), !IrisCompat.isPackInUse());
@@ -261,6 +362,7 @@ public class AreaShape extends Shape implements EmptyMesh {
     }
 
     public void submitFrame(SubmitNodeCollector collector, CameraRenderState camera) {
+        applyFinishedBuilds();
         editorFrame();
         if (!enabled() || screen) return;
         if (AreaSuppression.consumeDirty(shapeId) || (bakedExtended != null && bakedExtended != irisExtendsNow())) {
@@ -269,7 +371,7 @@ public class AreaShape extends Shape implements EmptyMesh {
         if (baseColor.getAlpha() == 0) return;
         beforePrepare();
         Matrix4f model = destinationModel(camera.pos);
-        if (hasContent() && !drawFailed) {
+        if (hasContent() && !drawFailed && meshFormatCurrent()) {
             try {
                 prepareMesh(model, model, !IrisCompat.isPackInUse());
                 PREPARED.add(this);
@@ -450,6 +552,14 @@ public class AreaShape extends Shape implements EmptyMesh {
 
     @Override
     public void discard() {
+        List<FinishedBuild> pending;
+        synchronized (finishedBuilds) {
+            discarded = true;
+            pending = new ArrayList<>(finishedBuilds);
+            finishedBuilds.clear();
+        }
+        buildGeneration++;
+        for (FinishedBuild finished : pending) finished.build().close();
         PREPARED.remove(this);
         AreaSuppression.clear(shapeId);
         AreaProjection.clear(shapeId);

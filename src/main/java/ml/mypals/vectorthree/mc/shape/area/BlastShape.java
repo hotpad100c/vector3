@@ -30,7 +30,6 @@ import ml.mypals.vectorthree.core.shape.ShapeState;
 import ml.mypals.vectorthree.core.shape.blast.BlastMotion;
 import ml.mypals.vectorthree.core.shape.blast.BlastSettings;
 import ml.mypals.vectorthree.core.shape.point.ShapePoint;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
@@ -46,12 +45,13 @@ import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 
 public final class BlastShape extends AreaShape {
     private static final Color PATH_COLOR = new Color(255, 170, 60, 220);
     private static final Color SWEEP_COLOR = new Color(255, 80, 80, 220);
 
-    // Set from AreaShape's constructor (via bakeContent/updateTransform), so they must not have initializers.
+    // Set from AreaShape's constructor (via updateTransform) or a finished build, so they must not have initializers.
     private List<BlastBaker.Piece> pieces;
     private BlastMotion motion;
     private boolean truncated;
@@ -167,31 +167,54 @@ public final class BlastShape extends AreaShape {
     }
 
     @Override
-    protected void bakeContent(ClientLevel level, BlockPos min, BlockPos max) {
-        BlastBaker.Result result = new BlastBaker().bake(level, min, max);
-        pieces = result.pieces();
-        truncated = result.truncated();
-        blockCount = pieces.size();
+    protected ContentBuild prepareContent() {
+        BlastBaker baker = new BlastBaker();
         Vec3 center = sourceCenter();
-        int count = pieces.size();
-        int[] gx = new int[count], gy = new int[count], gz = new int[count];
-        Vector3f[] centers = new Vector3f[count];
-        pack = new float[count * BlastMotion.PACK];
-        levels = new int[count];
-        for (int i = 0; i < count; i++) {
-            BlockPos pos = pieces.get(i).pos();
-            gx[i] = pos.getX() - min.getX();
-            gy[i] = pos.getY() - min.getY();
-            gz[i] = pos.getZ() - min.getZ();
-            centers[i] = new Vector3f((float) (pos.getX() + 0.5 - center.x), (float) (pos.getY() + 0.5 - center.y),
-                    (float) (pos.getZ() + 0.5 - center.z));
-        }
-        motion = new BlastMotion(gx, gy, gz, centers);
-        builtKey = null;
-        closeGpu();
-        List<BlockEntity> withEntities = new ArrayList<>();
-        for (BlastBaker.Piece piece : pieces) if (piece.blockEntity() != null) withEntities.add(piece.blockEntity());
-        blockEntities = withEntities;
+        return new ContentBuild() {
+            private BlastBaker.Result result;
+            private BlastMotion builtMotion;
+
+            @Override
+            public boolean build(AreaSnapshot region, BooleanSupplier stale) {
+                BlockPos min = region.min();
+                result = baker.bake(region, min, region.max(), stale);
+                if (result == null) return false;
+                List<BlastBaker.Piece> built = result.pieces();
+                int count = built.size();
+                int[] gx = new int[count], gy = new int[count], gz = new int[count];
+                Vector3f[] centers = new Vector3f[count];
+                for (int i = 0; i < count; i++) {
+                    BlockPos pos = built.get(i).pos();
+                    gx[i] = pos.getX() - min.getX();
+                    gy[i] = pos.getY() - min.getY();
+                    gz[i] = pos.getZ() - min.getZ();
+                    centers[i] = new Vector3f((float) (pos.getX() + 0.5 - center.x), (float) (pos.getY() + 0.5 - center.y),
+                            (float) (pos.getZ() + 0.5 - center.z));
+                }
+                builtMotion = new BlastMotion(gx, gy, gz, centers);
+                return true;
+            }
+
+            @Override
+            public void apply() {
+                pieces = result.pieces();
+                truncated = result.truncated();
+                blockCount = pieces.size();
+                pack = new float[pieces.size() * BlastMotion.PACK];
+                levels = new int[pieces.size()];
+                motion = builtMotion;
+                builtKey = null;
+                closeGpu();
+                List<BlockEntity> withEntities = new ArrayList<>();
+                for (BlastBaker.Piece piece : pieces) if (piece.blockEntity() != null) withEntities.add(piece.blockEntity());
+                blockEntities = withEntities;
+            }
+        };
+    }
+
+    @Override
+    protected boolean meshFormatCurrent() {
+        return true;
     }
 
     private void closeGpu() {

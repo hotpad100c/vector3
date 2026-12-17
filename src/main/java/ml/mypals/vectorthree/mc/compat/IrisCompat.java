@@ -1,5 +1,6 @@
 package ml.mypals.vectorthree.mc.compat;
 
+import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import net.fabricmc.loader.api.FabricLoader;
 import org.joml.Matrix4f;
@@ -69,5 +70,13 @@ public final class IrisCompat {
 
     public static boolean skipExtension() {
         return LOADED && IrisHooks.skipExtension();
+    }
+
+    /**
+     * Iris writes a quad's face normal into a widened mesh only while ImmediateState.isRenderingLevel is set, which
+     * only the main thread can rely on; a mesh built on a worker gets the normals the main thread's build would have.
+     */
+    public static void writeFaceNormals(MeshData mesh) {
+        if (LOADED && mesh != null) IrisHooks.writeFaceNormals(mesh);
     }
 }
