@@ -1,6 +1,10 @@
 package ml.mypals.vectorthree.mixin.flashback;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.moulberry.flashback.keyframe.handler.KeyframeHandler;
 import com.moulberry.flashback.playback.ReplayServer;
+import com.moulberry.flashback.state.EditorState;
 import ml.mypals.vectorthree.fb.clips.ProjectClock;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -21,7 +25,7 @@ public abstract class ReplayServerProjectTimeMixin {
     @Shadow public volatile boolean replayPaused;
     @Shadow private volatile int targetTick;
     @Shadow private int lastReplayTick;
-    @Shadow private boolean isFrozen;
+    @Shadow private int currentTick;
 
     @Inject(method = "tickServer", at = @At("HEAD"))
     private void vector3$projectJump(BooleanSupplier hasTimeLeft, CallbackInfo ci) {
@@ -52,11 +56,22 @@ public abstract class ReplayServerProjectTimeMixin {
     @Inject(method = "getPartialReplayTick", at = @At("RETURN"), cancellable = true)
     private void vector3$projectPartial(CallbackInfoReturnable<Double> cir) {
         if (!ProjectClock.active()) return;
-        if (replayPaused || isFrozen) {
+        if (replayPaused) {
             cir.setReturnValue((double) ProjectClock.tick());
             return;
         }
         double fraction = Math.clamp(cir.getReturnValueD() - lastReplayTick, 0.0, 1.0);
         cir.setReturnValue(ProjectClock.lastTick() + fraction);
+    }
+
+    // Flashback evaluates the server's keyframes (tickrate, freeze) at the archive tick; they are placed in project ticks.
+    // While the server walks towards a target the tick in between is mapped back, so a seek is not caught by a freeze.
+    @WrapOperation(method = "runUpdates", at = @At(value = "INVOKE",
+            target = "Lcom/moulberry/flashback/state/EditorState;applyKeyframes(Lcom/moulberry/flashback/keyframe/handler/KeyframeHandler;F)V"))
+    private void vector3$projectKeyframes(EditorState editorState, KeyframeHandler handler, float tick, Operation<Void> original) {
+        if (ProjectClock.active()) {
+            tick = targetTick == currentTick ? ProjectClock.tick() : ProjectClock.map().project(targetTick, ProjectClock.tick());
+        }
+        original.call(editorState, handler, tick);
     }
 }

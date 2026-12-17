@@ -42,6 +42,11 @@ final class KeyframeNotes {
             case "CAMERA_SHAKE" -> "vector3_shake adds roll shake (rollFrequency, rollAmplitude), position shake along the camera's axes in metres "
                     + "(positionFrequency, positionX/Y/Z), fractal noise (octaves 1-" + ShakeParams.MAX_OCTAVES + ", roughness 0-1) and seed. "
                     + "Presets (copy the values):" + presets();
+            case "FREEZE" -> "Freeze keyframes work in pairs, in tick order on the track (1st with 2nd, 3rd with 4th...): between the two the "
+                    + "world stands still and the timeline grows by their distance, so the replay carries on after the second one from where "
+                    + "it froze and everything later on the timeline keeps its timing. freeze (true/false) is ignored; freezeDelay (0-10) of the "
+                    + "first one slows the world down into the freeze. A last freeze without a partner freezes the world to the end of the "
+                    + "timeline without growing it.";
             case "AUDIO" -> "Prefer add_audio, which also returns the beats. path is an absolute file path; vector3_audio_in / vector3_audio_length "
                     + "trim the file in ticks (-1 = to the end); volume 0-2; pitch 0.25-4; fades in ticks.";
             case "vector3_fade" -> "Screen VFX. effects is the ordered list of effects that run, from " + String.join(", ", ScreenVFX.EFFECTS)

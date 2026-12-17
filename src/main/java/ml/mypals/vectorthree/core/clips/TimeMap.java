@@ -31,6 +31,10 @@ public final class TimeMap {
         return new TimeMap(List.copyOf(result));
     }
 
+    public List<Segment> segments() {
+        return segments;
+    }
+
     public boolean isEmpty() {
         return segments.isEmpty();
     }
@@ -65,5 +69,20 @@ public final class TimeMap {
         Segment segment = segments.get(index);
         if (project < segment.end()) return segment.physical() + project - segment.start();
         return segment.physical() + segment.length() - 1;
+    }
+
+    public int project(int physical, int near) {
+        int best = near;
+        long bestDistance = Long.MAX_VALUE;
+        for (Segment segment : segments) {
+            if (physical < segment.physical() || physical >= segment.physical() + segment.length()) continue;
+            int project = segment.start() + physical - segment.physical();
+            long distance = Math.abs((long) project - near);
+            if (distance < bestDistance) {
+                best = project;
+                bestDistance = distance;
+            }
+        }
+        return best;
     }
 }
