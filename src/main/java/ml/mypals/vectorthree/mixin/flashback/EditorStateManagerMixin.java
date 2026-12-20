@@ -14,13 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class EditorStateManagerMixin {
     @Inject(method = "reset", at = @At("TAIL"))
     private static void vector3$clearOnReplayClosed(CallbackInfo ci) {
-        Editors.GIZMO_EDITOR.clear();
-        Editors.ORBIT_GIZMO.clear();
-        Editors.CAMERA_GIZMO.clear();
-        Editors.LIGHT_GIZMO.clear();
-        Editors.FOCUS_GIZMO.clear();
-        Editors.PREFABS.clear();
-        Editors.EDITOR_CAMERA.reset();
+        Editors.clearAll();
         ShapeTrackRegistry.clear();
         ScreenVFXRenderer.clear();
         EntityPoses.clear();
