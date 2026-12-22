@@ -837,10 +837,9 @@ public final class ShapeTrackRegistry {
     // RRK registers its own line and triangle pipelines but leaves them unmapped for Iris.
     public static void fixSeeThroughPipelines() {
         if (fixedSeeThroughPipelines || BuilderManagers.LINES_BUILDER_MANAGER == null
-                || BuilderManagers.LINE_STRIP_BUILDER_MANAGER == null
                 || BuilderManagers.TRIANGLES_BUILDER_MANAGER == null) return;
         for (BuilderManager manager : new BuilderManager[]{BuilderManagers.LINES_BUILDER_MANAGER,
-                BuilderManagers.LINE_STRIP_BUILDER_MANAGER, BuilderManagers.TRIANGLES_BUILDER_MANAGER}) {
+                BuilderManagers.TRIANGLES_BUILDER_MANAGER}) {
             RenderMethod method = manager.renderMethod;
             IrisCompat.Program program = method.mode() == PrimitiveTopology.TRIANGLES
                     ? IrisCompat.Program.PARTICLES_TRANSLUCENT : IrisCompat.Program.LINES;
