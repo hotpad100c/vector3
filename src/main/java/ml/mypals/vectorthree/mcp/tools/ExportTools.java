@@ -81,8 +81,8 @@ public final class ExportTools {
             VideoCodec[] codecs = container.getSupportedVideoCodecs(transparent);
             VideoCodec codec = Arrays.asList(codecs).contains(config.videoCodec) ? config.videoCodec : codecs[0];
             String[] encoders = codec.getEncoders();
-            int encoderIndex = config.selectedVideoEncoder != null && config.selectedVideoEncoder.length > 0 ? config.selectedVideoEncoder[0] : 0;
-            String encoder = encoders.length == 0 ? null : encoders[Math.clamp(encoderIndex, 0, encoders.length - 1)];
+            String encoder = encoders.length == 0 ? null
+                    : Arrays.asList(encoders).contains(config.selectedVideoEncoder) ? config.selectedVideoEncoder : encoders[0];
             AudioCodec[] audioCodecs = container.getSupportedAudioCodecs();
             AudioCodec audio = args.bool("audio", false) && audioCodecs.length > 0
                     ? (Arrays.asList(audioCodecs).contains(config.audioCodec) ? config.audioCodec : audioCodecs[0]) : null;
