@@ -3,17 +3,17 @@ package ml.mypals.vectorthree.mc.shape.area;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.QuadInstance;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.fabricmc.fabric.api.client.renderer.v1.Renderer;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.fabricmc.fabric.api.client.renderer.v1.render.AltModelBlockRenderer;
 import net.minecraft.client.Minecraft;
 import ml.mypals.vectorthree.mc.compat.IrisCompat;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
-import net.minecraft.client.renderer.block.BlockQuadOutput;
 import net.minecraft.client.renderer.block.FluidRenderer;
-import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -34,7 +34,7 @@ final class AreaBaker implements AutoCloseable {
 
     record OutlineVertex(float x, float y, float z, float u, float v) {}
 
-    private final ModelBlockRenderer modelRenderer;
+    private final AltModelBlockRenderer modelRenderer;
     private final FluidRenderer fluidRenderer;
     private final ByteBufferBuilder solidBytes = new ByteBufferBuilder(2048);
     private final ByteBufferBuilder cutoutBytes = new ByteBufferBuilder(2048);
@@ -46,7 +46,7 @@ final class AreaBaker implements AutoCloseable {
     // On the main thread: Iris picks a BufferBuilder's vertex format when it is created, from main-thread state.
     AreaBaker() {
         Minecraft minecraft = Minecraft.getInstance();
-        this.modelRenderer = new ModelBlockRenderer(true, true, minecraft.getBlockColors());
+        this.modelRenderer = Renderer.get().altModelBlockRenderer(true, true, minecraft.getBlockColors());
         this.fluidRenderer = new FluidRenderer(minecraft.getModelManager().getFluidStateModelSet());
         solidBuilder = newBuilder(solidBytes, AreaRenderType.getSolid());
         cutoutBuilder = newBuilder(cutoutBytes, AreaRenderType.getCutout());
@@ -58,6 +58,10 @@ final class AreaBaker implements AutoCloseable {
         Output output = new Output(solidBuilder, cutoutBuilder, translucentBuilder);
         OutlineCapture outlineCapture = new OutlineCapture();
         Output outlineOutput = new Output(outlineCapture, outlineCapture, outlineCapture);
+        QuadEmitter emitter = Renderer.get().quadEmitter(quad -> {
+            quad.buffer(OverlayTexture.NO_OVERLAY, output.targetFor(quad.chunkLayer()));
+            quad.buffer(OverlayTexture.NO_OVERLAY, outlineCapture);
+        });
         List<BlockEntity> blockEntities = new ArrayList<>();
         int[] blockCount = {0};
 
@@ -82,8 +86,7 @@ final class AreaBaker implements AutoCloseable {
                         BlockState state = view.getBlockState(pos);
                         if (!state.isAir()) {
                             var model = Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state);
-                            modelRenderer.tesselateBlock(output, x, y, z, view, pos, state, model, pos.asLong());
-                            modelRenderer.tesselateBlock(outlineOutput, x, y, z, view, pos, state, model, pos.asLong());
+                            modelRenderer.tesselateBlock(emitter, x, y, z, view, pos, state, model, pos.asLong());
                             blockCount[0]++;
                         }
                         FluidState fluidState = view.getFluidState(pos);
@@ -118,7 +121,7 @@ final class AreaBaker implements AutoCloseable {
         translucentBytes.close();
     }
 
-    private static final class Output implements BlockQuadOutput, FluidRenderer.Output {
+    private static final class Output implements FluidRenderer.Output {
         private final VertexConsumer solidTarget;
         private final VertexConsumer cutoutTarget;
         private final VertexConsumer translucentTarget;
@@ -134,11 +137,6 @@ final class AreaBaker implements AutoCloseable {
             if (layer == ChunkSectionLayer.TRANSLUCENT) return translucentTarget;
             if (layer == ChunkSectionLayer.CUTOUT) return cutoutTarget;
             return solidTarget;
-        }
-
-        @Override
-        public void put(float x, float y, float z, BakedQuad quad, QuadInstance instance) {
-            targetFor(quad.materialInfo().layer()).putBlockBakedQuad(x, y, z, quad, instance);
         }
 
         @Override
