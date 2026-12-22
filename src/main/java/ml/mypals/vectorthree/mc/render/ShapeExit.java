@@ -4,11 +4,14 @@ import ml.mypals.exit.api.Exit;
 import ml.mypals.exit.api.ExitChannel;
 import ml.mypals.exit.api.ExitOptions;
 import ml.mypals.exit.api.PortalOverrides;
+import ml.mypals.ryansrenderingkit.shape.DrawScope;
 import ml.mypals.vectorthree.core.Mod;
 
 public final class ShapeExit {
     public static final String SHAPE_FLAG = "vector3:bypass_shaders";
     public static final PortalOverrides KEEP_FORMATS = PortalOverrides.DEFAULT.withSkipExtension(PortalOverrides.Switch.KEEP);
+
+    public static final DrawScope DRAW_SCOPE = (shape, draw) -> portal(draw);
 
     private static ExitChannel channel;
     private static int ownPortals;

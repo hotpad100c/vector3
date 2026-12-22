@@ -9,6 +9,7 @@ import ml.mypals.ryansrenderingkit.shape.minecraftBuiltIn.TextShape;
 import ml.mypals.vectorthree.mc.text.SdfFont;
 import ml.mypals.vectorthree.mc.text.SdfTextRenderer;
 import ml.mypals.vectorthree.mc.text.VanillaText;
+import ml.mypals.vectorthree.mc.render.ShapeExit;
 import ml.mypals.vectorthree.mc.render.TextGlow;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
@@ -56,7 +57,7 @@ public final class FontTextShape extends TextShape {
         if (sdf == null) {
             VanillaText.outlineWidth = outline ? outlineWidth : 1;
             try {
-                super.drawInternal(builder);
+                ShapeExit.portal(() -> super.drawInternal(builder));
                 drawVanillaGlow(builder);
             } finally {
                 VanillaText.outlineWidth = 1;

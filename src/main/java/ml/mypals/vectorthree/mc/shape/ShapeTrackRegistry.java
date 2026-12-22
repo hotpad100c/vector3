@@ -25,6 +25,9 @@ import ml.mypals.vectorthree.mc.shape.entity.ProjectedEntityShape;
 import ml.mypals.vectorthree.mc.shape.entity.ShapeEntities;
 import ml.mypals.vectorthree.mc.render.ScreenLayer;
 import ml.mypals.ryansrenderingkit.shape.round.SphereShape;
+import ml.mypals.ryansrenderingkit.shape.minecraftBuiltIn.BlockShape;
+import ml.mypals.ryansrenderingkit.shape.minecraftBuiltIn.EntityShape;
+import ml.mypals.ryansrenderingkit.shape.minecraftBuiltIn.ItemShape;
 import ml.mypals.ryansrenderingkit.shape.minecraftBuiltIn.TextShape;
 import ml.mypals.ryansrenderingkit.shape.model.ObjModelShape;
 import ml.mypals.ryansrenderingkit.shape.round.FaceCircleShape;
@@ -409,6 +412,8 @@ public final class ShapeTrackRegistry {
             textShape.colors.add(color);
         }
         if (usesBypassOption(state.shapeType())) shape.customData.put(ShapeExit.SHAPE_FLAG, state.bypassShaders());
+        if (shape instanceof ItemShape || shape instanceof BlockShape || shape instanceof EntityShape)
+            shape.setDrawScope(state.bypassShaders() ? ShapeExit.DRAW_SCOPE : null);
         shape.customData.put(ScreenLayer.SHAPE_FLAG, state.screen());
         if (state.visible() && !WireframeSettings.orDefault(state.wireframe()).hideFaces() && !editorOnlyHidden(state)) shape.enable();
         else shape.disable();
