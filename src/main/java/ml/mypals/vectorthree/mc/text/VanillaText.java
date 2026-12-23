@@ -14,6 +14,7 @@ import ml.mypals.vectorthree.mixin.minecraft.area.TextureBindingAccessor;
 import ml.mypals.vectorthree.mc.render.TextGlow;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.font.GlyphRenderTypes;
+import net.minecraft.client.gui.font.TextRenderable;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
@@ -80,8 +81,18 @@ public final class VanillaText {
 
     public static @Nullable RenderType glowType(GlyphRenderTypes types, Font.DisplayMode mode) {
         Identifier texture = texture(types.normal());
-        if (texture == null) return null;
-        boolean grayscale = types.guiPipeline() == RenderPipelines.GUI_TEXT_GRAYSCALE;
+        return texture == null ? null
+                : glowType(texture, types.guiPipeline() == RenderPipelines.GUI_TEXT_GRAYSCALE, mode);
+    }
+
+    // Mods that replace the font renderer (Modern UI) bring their own render types, which do not fit the glow buffer.
+    public static RenderType glowType(RenderType type, TextRenderable glyph, Font.DisplayMode mode) {
+        if (TextGlow.accepts(type.pipeline())) return type;
+        Identifier texture = texture(type);
+        return texture == null ? type : glowType(texture, glyph.textureView().texture().getFormat().componentCount() == 1, mode);
+    }
+
+    private static RenderType glowType(Identifier texture, boolean grayscale, Font.DisplayMode mode) {
         return GLOW_TYPES.computeIfAbsent(new Key(texture, grayscale, mode), key -> RenderType.create(
                 "vector3_text_glow",
                 RenderSetup.builder(pipeline(grayscale, mode))

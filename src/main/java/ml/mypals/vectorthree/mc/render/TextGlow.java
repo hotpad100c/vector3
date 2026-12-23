@@ -86,6 +86,10 @@ public final class TextGlow {
         }
     }
 
+    public static boolean accepts(RenderPipeline pipeline) {
+        return pipeline.getColorTargetStates().size() == 1 && pipeline.getColorTargetStates().getFirst().format() == FORMAT;
+    }
+
     public static RenderTarget prepareForDraw() {
         Layer layer = routing;
         ensureTargets(layer);

@@ -12,6 +12,8 @@
 		"minecraft.light.LevelRendererAlbedoMixin",
 		"minecraft.light.SubmitNodeCollectionAlbedoMixin",
 		"minecraft.GlyphRenderTypesGlowMixin",
+		"minecraft.TextFeatureRendererGlowMixin",
+		"minecraft.PreparedRenderTypeGlowMixin",
 		"minecraft.TextShapeMixin",
 		"minecraft.LanguageAccessor",
 		"minecraft.RenderSystemAccessor",
