@@ -51,9 +51,9 @@ dependencies {
 	flashbackBundle "maven.modrinth:4das1Fjq:${project.flashback_version}"
 	compileOnly files(layout.buildDirectory.file("generated/flashback-libs/META-INF/jars/lattice-2.2.0.jar"))
 	//Sodium
-	implementation "maven.modrinth:AANobbMI:v4PSXean"
+	implementation "maven.modrinth:AANobbMI:WpLMZKBh"
 	//Iris
-	implementation "maven.modrinth:YL57xq9U:bAdKrpw8"
+	implementation "maven.modrinth:YL57xq9U:fvZhQOqk"
 	implementation("com.github.Shader-Escape.emergency-exit:emergency_exit-fabric:${project.exit_version}") { transitive = false }
 	include("com.github.Shader-Escape.emergency-exit:emergency_exit-fabric:${project.exit_version}")
 	//GeckoLib (optional at runtime)
