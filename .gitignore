@@ -53,3 +53,6 @@ suggestion.md
 /AGENTS.md
 /CLAUDE.md
 /.claude/
+
+# local tests
+/src/test/
