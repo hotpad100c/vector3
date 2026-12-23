@@ -1,5 +1,6 @@
 package ml.mypals.vectorthree.mc.light;
 
+import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
@@ -9,9 +10,11 @@ import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import ml.mypals.vectorthree.core.Mod;
 import ml.mypals.vectorthree.core.light.Light;
@@ -35,6 +38,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
+import org.lwjgl.system.MemoryStack;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -51,6 +55,7 @@ final class BlockAlbedoCapture {
     private static final int MAX_LIGHTS = 4;
     private static final Map<Key, Cache> CACHES = new LinkedHashMap<>();
     private static RenderType solidType, cutoutType;
+    private static GpuBuffer boxes;
     private static ClientLevel world;
     private static int frame;
 
@@ -90,12 +95,35 @@ final class BlockAlbedoCapture {
             entry.getValue().close();
             return true;
         });
-        return CACHES.values().stream().anyMatch(Cache::hasGeometry);
+        if (CACHES.values().stream().noneMatch(Cache::hasGeometry)) return false;
+        writeBoxes(eye);
+        return true;
     }
 
     static void draw(RenderPass pass) {
         Vec3 eye = Minecraft.getInstance().gameRenderer.mainCamera().position();
+        pass.setUniform("AlbedoBoxes", boxes);
         for (Cache cache : CACHES.values()) cache.draw(pass, eye);
+    }
+
+    // Boxes of nearby lights overlap, and the same block drawn from two of them fights for depth. Every copy fades by
+    // all the boxes instead of its own, so it does not matter which one wins.
+    private static void writeBoxes(Vec3 eye) {
+        if (boxes == null) boxes = RenderSystem.getDevice().createBuffer(() -> "vector3_block_albedo_boxes",
+                GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, MAX_LIGHTS * 32);
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            Std140Builder data = Std140Builder.onStack(stack, MAX_LIGHTS * 32);
+            int count = 0;
+            for (Cache cache : CACHES.values()) {
+                if (!cache.hasGeometry()) continue;
+                Key key = cache.key;
+                data.putVec4((float) (key.minX - eye.x), (float) (key.minY - eye.y), (float) (key.minZ - eye.z), 1);
+                data.putVec4((float) (key.maxX + 1 - eye.x), (float) (key.maxY + 1 - eye.y), (float) (key.maxZ + 1 - eye.z), 0);
+                count++;
+            }
+            for (; count < MAX_LIGHTS; count++) data.putVec4(0, 0, 0, 0).putVec4(0, 0, 0, 0);
+            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(boxes.slice(), data.get());
+        }
     }
 
     static void invalidate(BlockPos pos) {
@@ -161,6 +189,7 @@ final class BlockAlbedoCapture {
                 .withLocation(Mod.id(cutout ? "pipeline/block_albedo_cutout" : "pipeline/block_albedo_solid"))
                 .withVertexShader(Mod.id("core/block_albedo"))
                 .withFragmentShader(Mod.id("core/block_albedo"))
+                .withBindGroupLayout(BindGroupLayout.builder().withUniform("AlbedoBoxes", UniformType.UNIFORM_BUFFER).build())
                 .build());
         RenderType result = RenderType.create(cutout ? "vector3_block_albedo_cutout" : "vector3_block_albedo_solid",
                 RenderSetup.builder(pipeline).withTexture("Sampler0", TextureAtlas.LOCATION_BLOCKS,
@@ -212,11 +241,10 @@ final class BlockAlbedoCapture {
 
         void draw(RenderPass pass, Vec3 eye) {
             if (!hasGeometry()) return;
-            Matrix4f transform = new Matrix4f(RenderSystem.getModelViewMatrixCopy())
-                    .translate((float) (key.minX - eye.x), (float) (key.minY - eye.y), (float) (key.minZ - eye.z));
-            GpuBufferSlice dynamic = RenderSystem.getDynamicUniforms().writeTransform(transform,
-                    new Vector4f(key.maxX - key.minX + 1, key.maxY - key.minY + 1, key.maxZ - key.minZ + 1, 1),
-                    new Vector3f(), new Matrix4f());
+            GpuBufferSlice dynamic = RenderSystem.getDynamicUniforms().writeTransform(
+                    new Matrix4f(RenderSystem.getModelViewMatrixCopy()), new Vector4f(1),
+                    new Vector3f((float) (key.minX - eye.x), (float) (key.minY - eye.y), (float) (key.minZ - eye.z)),
+                    new Matrix4f());
             solid.draw(pass, type(false), dynamic);
             cutout.draw(pass, type(true), dynamic);
         }
