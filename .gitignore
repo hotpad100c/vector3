@@ -45,3 +45,6 @@ HANDOFF.md
 suggestion.md
 /config/pmd.xml
 /PROMO_BRIEF.md
+
+# local tests
+/src/test/
