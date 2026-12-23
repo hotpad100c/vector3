@@ -34,8 +34,11 @@ uint pcg(uint v) {
     return (word >> 22u) ^ word;
 }
 
+// The window moves in whole sections; adding its corner in whole cells keeps the fog fixed to the world.
+const float FOG_CELLS = 2.0;
+
 float hashNoise(vec3 cell) {
-    uvec3 q = uvec3(ivec3(floor(cell)));
+    uvec3 q = uvec3(ivec3(floor(cell)) + VoxelMin.xyz * 16 * int(FOG_CELLS));
     return float(pcg(q.x ^ pcg(q.y ^ pcg(q.z)))) * (1.0 / 4294967295.0);
 }
 
@@ -278,10 +281,7 @@ void main() {
             radial = max(0.0, 1.0 - length(point - center) / radius);
         }
         if (shape <= 0.0 || radial <= 0.0) continue;
-        vec3 displacement = point - center;
-        vec3 local = vec3(dot(displacement, AreaRight.xyz),
-                dot(displacement, AreaUp.xyz), dot(displacement, LightDirectionType.xyz));
-        float variation = 0.85 + 0.3 * fogNoise(local * 2.0);
+        float variation = 0.85 + 0.3 * fogNoise(voxelFromView(point) * FOG_CELLS);
         float fraction = clamp((distanceAlong - start) / max(end - start, 1e-4), 0.0, 1.0);
         float anchorPosition = clamp(fraction * float(ANCHORS) - 0.5, 0.0, float(ANCHORS - 1));
         int anchor = min(int(floor(anchorPosition)), ANCHORS - 2);

@@ -101,7 +101,19 @@ vec3 shadowOcclusion(float depth) {
             total += weight;
         }
     }
-    return total > 1e-5 ? sum / total : nearest;
+    if (closest < scale) return sum / total;
+    // At an outline all four can lie on what is behind; look one further for one on this surface.
+    for (int y = -1; y < 3; y++) {
+        for (int x = -1; x < 3; x++) {
+            ivec2 samplePixel = clamp(base + ivec2(x, y), ivec2(0), size - 1);
+            float difference = abs(depth - texture(DistanceSampler, (vec2(samplePixel) + 0.5) / vec2(size)).r);
+            if (difference < closest) {
+                closest = difference;
+                nearest = texelFetch(ShadowSampler, samplePixel, 0).rgb;
+            }
+        }
+    }
+    return nearest;
 }
 
 // Smooth only the light's material response. The original scene remains sharp in the composite.
@@ -185,7 +197,8 @@ void main() {
     vec3 toLight = emitter - surface;
     float diffuse = max(dot(surfaceNormal(surface, depth),
             toLight / max(length(toLight), 0.001)), 0.0);
-    diffuse = 0.08 + 0.92 * diffuse;
+    // Nothing for a face turned away: the shadow is too coarse at outlines to hide a floor there.
+    diffuse = 0.08 * smoothstep(0.0, 0.1, diffuse) + 0.92 * diffuse;
     vec3 visibility = Effects.y > 0.001 ? 1.0 - Effects.y * shadowOcclusion(depth) : vec3(1.0);
     vec3 albedo = surfaceAlbedo(depth);
     fragColor = vec4(LightColorIntensity.rgb * LightColorIntensity.a * attenuation * shape

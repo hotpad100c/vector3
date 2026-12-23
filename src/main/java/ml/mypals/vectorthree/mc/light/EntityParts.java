@@ -6,6 +6,7 @@ import ml.mypals.vectorthree.mc.pose.EntityPoses;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.model.Model;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.MovingBlockRenderState;
@@ -61,6 +62,18 @@ final class EntityParts implements SubmitNodeCollector {
         return collector.parts;
     }
 
+    private void add(Matrix4f pose, ModelPart.Cube cube) {
+        // The cube's own bounds leave out how far layers such as sleeves and armour are puffed up.
+        Vector3f low = new Vector3f(Float.MAX_VALUE), high = new Vector3f(-Float.MAX_VALUE);
+        for (ModelPart.Polygon polygon : cube.polygons)
+            for (ModelPart.Vertex vertex : polygon.vertices()) {
+                Vector3f corner = new Vector3f(vertex.worldX(), vertex.worldY(), vertex.worldZ());
+                low.min(corner);
+                high.max(corner);
+            }
+        if (low.x <= high.x) add(pose, low, high);
+    }
+
     private void add(Matrix4f pose, Vector3f low, Vector3f high) {
         Vector3f size = new Vector3f(high).sub(low);
         size.max(new Vector3f(THIN));
@@ -78,9 +91,7 @@ final class EntityParts implements SubmitNodeCollector {
         if (!seen.add(model)) return;
         model.setupAnim(state);
         EntityPoses.afterSetupAnim(model, state, false);
-        model.root().visit(poseStack, (pose, path, index, cube) -> add(pose.pose(),
-                new Vector3f(cube.minX, cube.minY, cube.minZ).div(16),
-                new Vector3f(cube.maxX, cube.maxY, cube.maxZ).div(16)));
+        model.root().visit(poseStack, (pose, path, index, cube) -> add(pose.pose(), cube));
         EmfCompat.posed(model, null);
     }
 
