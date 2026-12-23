@@ -150,7 +150,7 @@ void main() {
         float angle = float(order) * 2.39996323;
         target = center + (first * cos(angle) + second * sin(angle)) * (radius * spread);
     }
-    float known = 0.0;
+    vec3 known = vec3(0.0);
     if (VoxelOrigin.w > 0.5) {
         vec3 from = voxelFromView(start);
         vec3 to = voxelFromView(target);
@@ -159,16 +159,16 @@ void main() {
             float length_ = length(path);
             bool unknown;
             // The last half block is left out, so a light set into a block is not shut in by it.
-            float transmit = voxelTransmit(from, path / max(length_, 1e-4), max(length_ - 0.5, 0.0), 160, unknown);
-            if (voxelEntityBlocked(from, to)) transmit = 0.0;
+            vec3 transmit = voxelTransmit(from, path / max(length_, 1e-4), max(length_ - 0.5, 0.0), 160, unknown);
+            if (voxelEntityBlocked(from, to)) transmit = vec3(0.0);
             known = 1.0 - transmit;
             // The voxel copy decides alone when it knew every section on the way; only a path through sections
             // that are not copied yet (or out of the window) is left to what the screen shows.
-            if (known > 0.99 || !unknown) {
-                fragColor = vec4(known, 0.0, 0.0, 1.0);
+            if (min(min(known.r, known.g), known.b) > 0.99 || !unknown) {
+                fragColor = vec4(known, 1.0);
                 return;
             }
         }
     }
-    fragColor = vec4(max(known, blocked(start, target, jitter, slope)), 0.0, 0.0, 1.0);
+    fragColor = vec4(max(known, vec3(blocked(start, target, jitter, slope))), 1.0);
 }

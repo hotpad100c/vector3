@@ -74,22 +74,22 @@ vec3 surfaceNormal(vec3 surface, float depth) {
     return normalize(mix(facing, normal, confidence));
 }
 
-float shadowOcclusion(float depth) {
+vec3 shadowOcclusion(float depth) {
     ivec2 size = textureSize(ShadowSampler, 0);
     vec2 pixel = texCoord * vec2(size) - 0.5;
     ivec2 base = ivec2(floor(pixel));
     vec2 fraction = fract(pixel);
     float scale = max(0.2, depth * 0.02);
-    float sum = 0.0;
+    vec3 sum = vec3(0.0);
     float total = 0.0;
     float closest = 1e30;
-    float nearest = 0.0;
+    vec3 nearest = vec3(0.0);
     for (int y = 0; y < 2; y++) {
         for (int x = 0; x < 2; x++) {
             ivec2 samplePixel = clamp(base + ivec2(x, y), ivec2(0), size - 1);
             vec2 sampleUv = (vec2(samplePixel) + 0.5) / vec2(size);
             float difference = abs(depth - texture(DistanceSampler, sampleUv).r);
-            float occlusion = texelFetch(ShadowSampler, samplePixel, 0).r;
+            vec3 occlusion = texelFetch(ShadowSampler, samplePixel, 0).rgb;
             if (difference < closest) {
                 closest = difference;
                 nearest = occlusion;
@@ -186,7 +186,7 @@ void main() {
     float diffuse = max(dot(surfaceNormal(surface, depth),
             toLight / max(length(toLight), 0.001)), 0.0);
     diffuse = 0.08 + 0.92 * diffuse;
-    float visibility = Effects.y > 0.001 ? 1.0 - Effects.y * shadowOcclusion(depth) : 1.0;
+    vec3 visibility = Effects.y > 0.001 ? 1.0 - Effects.y * shadowOcclusion(depth) : vec3(1.0);
     vec3 albedo = surfaceAlbedo(depth);
     fragColor = vec4(LightColorIntensity.rgb * LightColorIntensity.a * attenuation * shape
             * diffuse * visibility * albedo, 1.0);

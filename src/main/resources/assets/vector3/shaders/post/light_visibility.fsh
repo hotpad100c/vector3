@@ -44,8 +44,9 @@ void main() {
     } else {
         direction = octDecode(texCoord);
     }
-    float glassStart, glassTransmit;
-    float hit = voxelDistance(origin, direction, range, glassStart, glassTransmit);
-    hit = min(hit, voxelEntityDistance(origin, direction, hit));
-    fragColor = vec4(hit, min(glassStart, hit), glassTransmit, 1.0);
+    float glassStart;
+    vec3 tint;
+    float hit = voxelDistance(origin, direction, range, glassStart, tint);
+    hit = voxelEntityDistance(origin, direction, hit, voxelFromView(LightPositionRadius.xyz));
+    fragColor = vec4(hit, min(glassStart, hit), packTint(tint), 1.0);
 }

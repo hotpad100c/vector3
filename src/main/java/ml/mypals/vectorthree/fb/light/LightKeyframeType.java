@@ -75,7 +75,7 @@ public final class LightKeyframeType extends CustomKeyframeType<Light> {
         changed |= ImGui.dragFloat3(I18n.get("vector3.light.position"), position, 0.05f);
         changed |= ImGui.colorEdit3(I18n.get("vector3.light.color"), color);
         changed |= ImGui.dragFloat(I18n.get("vector3.light.intensity"), intensity, 0.02f, 0, Light.MAX_INTENSITY);
-        changed |= ImGui.dragFloat(I18n.get("vector3.light.radius"), radius, 0.05f, 0.1f, 128);
+        changed |= ImGui.dragFloat(I18n.get("vector3.light.radius"), radius, 0.05f, 0.1f, Light.MAX_RADIUS);
         Vec3 direction = value.direction();
         float[] angles = {(float) Math.toDegrees(Math.atan2(-direction.x, direction.z)),
                 (float) Math.toDegrees(Math.asin(Math.clamp(-direction.y, -1, 1)))};
@@ -91,7 +91,7 @@ public final class LightKeyframeType extends CustomKeyframeType<Light> {
         if (type == Light.Type.AREA) {
             changed |= ImGui.dragFloat(I18n.get("vector3.light.area_width"), width, 0.05f, 0.1f, 64);
             changed |= ImGui.dragFloat(I18n.get("vector3.light.area_height"), height, 0.05f, 0.1f, 64);
-            changed |= ImGui.dragFloat(I18n.get("vector3.light.area_reach"), reach, 0.05f, 0.1f, 128);
+            changed |= ImGui.dragFloat(I18n.get("vector3.light.area_reach"), reach, 0.05f, 0.1f, Light.MAX_RADIUS);
         } else if (type == Light.Type.SPOT) {
             changed |= ImGui.dragFloat(I18n.get("vector3.light.inner_angle"), inner, 0.5f, 0, 89);
             changed |= ImGui.dragFloat(I18n.get("vector3.light.outer_angle"), outer, 0.5f, 1, 89);

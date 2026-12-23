@@ -73,11 +73,11 @@ Vector3 is an extension mod for [Flashback](https://modrinth.com/mod/flashback) 
 
 ## Light
 
-- **Light Types & Properties**: Dedicated track supporting `PointLight`, `AreaLight` (configurable width, height, and range), and `SpotLight` (configurable inner/outer cone angles and length). Interpolates position, color, intensity (0–100), radius, volumetric fog, and shadow strength; position supports expressions.
+- **Light Types & Properties**: Dedicated track supporting `PointLight`, `AreaLight` (configurable width, height, and range), and `SpotLight` (configurable inner/outer cone angles and length). Interpolates position, color, intensity (0–100), radius (up to 256 blocks), volumetric fog, and shadow strength; position supports expressions.
 - **Parenting**: Can be parented to any shape to inherit transforms (automatically recalculating local coordinates upon reparenting) and hide when a mounted entity disappears.
 - **Voxel Lighting & Occlusion Pipeline**:
   - Surface lighting reconstructs normals from depth and samples an unshaded albedo buffer for accurate reflection without tinting black surfaces; multiple lights accumulate in a high-precision buffer with dithering to prevent banding.
-  - Dynamically voxelizes blocks within `±190` blocks horizontally (`±96` vertically) around the camera into VRAM (including translucent attenuation and nearby entity hitboxes) and bakes octahedral / hemispherical-octahedral visibility maps per frame. Provides off-screen, screen-space-independent voxel shadows and volumetric fog occlusion, falling back to screen-space estimation only outside the loaded voxel window.
+  - Dynamically voxelizes blocks within `±190` blocks horizontally (`±96` vertically) around the camera into VRAM (slabs, stairs, fences and the like cast the shape of their model, stained glass tints the light that passes, and entities cast the parts of their posed model) and bakes octahedral / hemispherical-octahedral visibility maps, reused while the light and its surroundings stay the same. Provides off-screen, screen-space-independent voxel shadows and volumetric fog occlusion, falling back to screen-space estimation only outside the loaded voxel window.
   - Compensates for View Bobbing matrices to prevent light drift during movement.
 - **Viewport Gizmos**: Direct in-world handles for position, direction, radius, AreaLight dimensions/distance, and SpotLight cone angles.
 
