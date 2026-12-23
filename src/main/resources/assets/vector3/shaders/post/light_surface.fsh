@@ -116,6 +116,17 @@ vec3 shadowOcclusion(float depth) {
     return nearest;
 }
 
+float slopeAlong(float depth, vec2 offset) {
+    float ahead = abs(texture(DistanceSampler, texCoord + offset).r - depth);
+    float behind = abs(texture(DistanceSampler, texCoord - offset).r - depth);
+    return min(ahead, behind);
+}
+
+// TAA shader packs shift the scene by part of a pixel, which on ground seen at a low angle moves the depth a lot.
+float pixelSlope(float depth) {
+    return slopeAlong(depth, vec2(Projection.z, 0.0)) + slopeAlong(depth, vec2(0.0, Projection.w));
+}
+
 // Smooth only the light's material response. The original scene remains sharp in the composite.
 vec3 surfaceAlbedo(float depth) {
     vec4 material = vec4(0.0);
@@ -127,7 +138,8 @@ vec3 surfaceAlbedo(float depth) {
             float denominator = ndc * ProjectionMatrix[2][3] - ProjectionMatrix[2][2];
             float materialDepth = abs(denominator) < 1e-7 ? 60000.0
                     : (ndc * ProjectionMatrix[3][3] - ProjectionMatrix[3][2]) / denominator;
-            if (abs(materialDepth - depth) >= max(0.05, depth * 0.01)) material.a = 0.0;
+            float tolerance = max(0.05, depth * 0.01) + 2.0 * pixelSlope(depth);
+            material.a *= 1.0 - smoothstep(tolerance, tolerance * 2.0, abs(materialDepth - depth));
             if (material.a >= 1.0) return material.rgb;
         }
     }

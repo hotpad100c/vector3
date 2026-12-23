@@ -49,6 +49,12 @@ vec3 snapToBlockAxes(vec3 n) {
     return n;
 }
 
+// 1/z is affine across a plane in screen space, however steeply the plane is seen.
+bool flatAcross(float before, float here, float after) {
+    return before > 0.01 && after > 0.01 && before < 50000.0 && after < 50000.0
+            && abs(here / before + here / after - 2.0) < 0.004;
+}
+
 vec3 surfaceNormal(vec3 surface, float depth, ivec2 pixel) {
     ivec2 size = textureSize(DistanceSampler, 0);
     ivec2 left = max(pixel - ivec2(1, 0), ivec2(0));
@@ -64,7 +70,8 @@ vec3 surfaceNormal(vec3 surface, float depth, ivec2 pixel) {
     float ed = dd > 0.01 && dd < 50000.0 ? abs(dd - depth) : 1e20;
     float eu = du > 0.01 && du < 50000.0 ? abs(du - depth) : 1e20;
     vec3 facing = normalize(-surface);
-    if (min(el, er) > depth * 0.08 || min(ed, eu) > depth * 0.08)
+    bool plane = flatAcross(dl, depth, dr) && flatAcross(dd, depth, du);
+    if (!plane && (min(el, er) > depth * 0.08 || min(ed, eu) > depth * 0.08))
         return facing;
     vec3 dx = er <= el
             ? viewPosition((vec2(right) + 0.5) / vec2(size), dr) - surface
@@ -77,6 +84,7 @@ vec3 surfaceNormal(vec3 surface, float depth, ivec2 pixel) {
     normal = normalize(normal);
     if (dot(normal, facing) < 0.0) normal = -normal;
     normal = snapToBlockAxes(normal);
+    if (plane) return normal;
     float edge = max(min(el, er), min(ed, eu)) / max(depth, 0.25);
     float confidence = 1.0 - smoothstep(0.015, 0.08, edge);
     return normalize(mix(facing, normal, confidence));
@@ -126,7 +134,7 @@ void main() {
     }
     vec3 normal = surfaceNormal(surface, depth, pixel);
     float slope = max(abs(dot(normal, normalize(-surface))), 0.15);
-    vec3 start = surface + normal * (0.03 + 0.002 * depth);
+    vec3 start = surface + normal * (0.03 + 0.002 * depth + footprint(depth));
 
     // One ray per pixel to one point of the light; the 16 pixels of a 4x4 tile take 16 different points and
     // different march offsets, and the blur that follows averages them back into one soft shadow.

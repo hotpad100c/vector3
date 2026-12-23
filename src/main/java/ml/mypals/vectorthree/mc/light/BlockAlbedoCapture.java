@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.QuadInstance;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
@@ -162,7 +163,8 @@ final class BlockAlbedoCapture {
                 .withFragmentShader(Mod.id("core/block_albedo"))
                 .build());
         RenderType result = RenderType.create(cutout ? "vector3_block_albedo_cutout" : "vector3_block_albedo_solid",
-                RenderSetup.builder(pipeline).withTexture("Sampler0", TextureAtlas.LOCATION_BLOCKS)
+                RenderSetup.builder(pipeline).withTexture("Sampler0", TextureAtlas.LOCATION_BLOCKS,
+                                () -> RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST, true))
                         .useLightmap().createRenderSetup());
         if (cutout) cutoutType = result;
         else solidType = result;
