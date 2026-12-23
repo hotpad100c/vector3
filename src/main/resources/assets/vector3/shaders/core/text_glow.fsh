@@ -13,7 +13,9 @@ layout(location = 0) out vec4 fragColor;
 
 void main() {
 #ifdef GRAYSCALE
-    vec4 color = texture(Sampler0, texCoord0).rrrr * vertexColor * ColorModulator;
+    // The glyph is in red, or in alpha where a mod swizzles its atlas; the other one is then 1.
+    vec4 glyph = texture(Sampler0, texCoord0);
+    vec4 color = vec4(min(glyph.r, glyph.a)) * vertexColor * ColorModulator;
 #else
     vec4 color = texture(Sampler0, texCoord0) * vertexColor * ColorModulator;
 #endif
