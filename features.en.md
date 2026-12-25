@@ -155,6 +155,7 @@ Vector3 is an extension mod for [Flashback](https://modrinth.com/mod/flashback) 
   - **History Window**: Interactive undo/redo stack list allowing direct jumps to any state.
   - **Help Menu**: Press `?` to open a searchable, live-updated keybind reference and daily tips list.
   - **Preferences Migration**: Global editor toggles (Editor Mode, Instant Preview, Auto Keyframe) moved to `Flashback Preferences → Vector3`.
+  - **AI Control (MCP)**: Turn the built-in MCP server on or off in Preferences → Vector3, change its port, and copy its address or ready-made instructions for your AI, so AI tools on this computer can operate the editor.
 
 ## Compatibility & Miscellaneous
 
