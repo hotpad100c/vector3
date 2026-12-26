@@ -17,7 +17,7 @@ import imgui.moulberry90.ImGui;
 import imgui.moulberry90.flag.ImGuiHoveredFlags;
 import ml.mypals.vectorthree.fb.clips.ProjectMarkers;
 import ml.mypals.vectorthree.fb.editor.PropertiesWindow;
-import ml.mypals.vectorthree.fb.shape.ShapeManagerWindow;
+import ml.mypals.vectorthree.fb.editor.EditorPreferences;
 import ml.mypals.vectorthree.fb.timeline.ChannelTimeline;
 import ml.mypals.vectorthree.fb.timeline.ClipTimeline;
 import ml.mypals.vectorthree.fb.timeline.PropertiesPanel;
@@ -89,7 +89,7 @@ public abstract class TimelineWindowMixin {
     @WrapOperation(method = "renderInner", at = @At(value = "INVOKE",
             target = "Lcom/moulberry/flashback/utils/InputHelper;isCtrlDownRaw()Z"))
     private static boolean vector3$scrubWithKeyframes(Operation<Boolean> original) {
-        return original.call() || ShapeManagerWindow.isInstantPreview();
+        return original.call() || EditorPreferences.isInstantPreview();
     }
 
     // Flashback's keyframe popup becomes the Properties window: begin/end are swapped for the window's, and

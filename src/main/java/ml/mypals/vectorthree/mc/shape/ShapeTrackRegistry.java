@@ -166,14 +166,20 @@ public final class ShapeTrackRegistry {
 
     public static String displayName(String shapeId) {
         if (shapeId == null) return "";
-        ShapeState state = LAST_STATES.get(shapeId);
+        return displayName(shapeId, LAST_STATES.get(shapeId));
+    }
+
+    public static String displayName(String shapeId, ShapeState state) {
         String name = state != null ? state.name() : null;
         if (name != null && !name.isBlank()) return name;
+        return typeLabel(shapeId, state) + " (" + shortId(shapeId) + ")";
+    }
+
+    public static String typeLabel(String shapeId, ShapeState state) {
         String type = state != null ? state.shapeType() : SHAPE_TYPES.get(shapeId);
         Definition definition = type != null ? TYPES.get(type) : null;
-        String label = definition != null ? I18n.get(definition.name())
+        return definition != null ? I18n.get(definition.name())
                 : type != null ? type : I18n.get("vector3.shape.unknown");
-        return label + " (" + shortId(shapeId) + ")";
     }
 
     private static String shortId(String shapeId) {

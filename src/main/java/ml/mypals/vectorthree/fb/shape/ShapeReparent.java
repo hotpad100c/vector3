@@ -1,6 +1,7 @@
 package ml.mypals.vectorthree.fb.shape;
 
 import ml.mypals.vectorthree.core.shape.ShapeState;
+import ml.mypals.vectorthree.core.shape.ShapeTree;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
 
 import com.moulberry.flashback.keyframe.Keyframe;
@@ -17,6 +18,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -37,10 +39,11 @@ public final class ShapeReparent {
 
     public static void reparent(EditorState editorState, String shapeId, @Nullable String newParentId) {
         String target = newParentId == null ? "" : newParentId;
-        if (!canParent(shapeId, target)) return;
         long stamp = editorState.acquireWrite();
         try {
             EditorScene scene = editorState.getCurrentScene(stamp);
+            if (createsCycle(scene, shapeId, target)) return;
+            String name = ShapeTrackRegistry.displayName(shapeId);
             List<EditorSceneHistoryAction> undo = new ArrayList<>(), redo = new ArrayList<>();
             for (int index = 0; index < scene.keyframeTracks.size(); index++) {
                 KeyframeTrack track = scene.keyframeTracks.get(index);
@@ -48,6 +51,7 @@ public final class ShapeReparent {
                 for (Map.Entry<Integer, Keyframe> entry : track.keyframesByTick.entrySet()) {
                     if (!(entry.getValue() instanceof ShapeKeyframe keyframe) || !keyframe.value.shapeId().equals(shapeId)) continue;
                     ShapeState state = keyframe.value;
+                    name = ShapeTrackRegistry.displayName(shapeId, state);
                     if (state.mount() == null && Objects.equals(emptyToNull(state.parentShapeId()), emptyToNull(target))) continue;
                     int tick = entry.getKey();
                     // A mount's entity pose at other ticks isn't known, so mounted keyframes convert from its pose now.
@@ -67,11 +71,24 @@ public final class ShapeReparent {
             }
             if (redo.isEmpty()) return;
             scene.push(new EditorSceneHistoryEntry(undo, redo,
-                    I18n.get("vector3.history.reparent", ShapeTrackRegistry.displayName(shapeId))));
+                    I18n.get("vector3.history.reparent", name)));
         } finally {
             editorState.release(stamp);
         }
         editorState.markDirty();
+    }
+
+    // Keyframes of one shape can name different parents, so every one of them counts.
+    private static boolean createsCycle(EditorScene scene, String child, String parent) {
+        Map<String, Set<String>> parents = new HashMap<>();
+        for (KeyframeTrack track : scene.keyframeTracks) {
+            if (track.keyframeType != ShapeKeyframeType.INSTANCE) continue;
+            for (Keyframe keyframe : track.keyframesByTick.values()) {
+                if (!(keyframe instanceof ShapeKeyframe shape) || emptyToNull(shape.value.parentShapeId()) == null) continue;
+                parents.computeIfAbsent(shape.value.shapeId(), id -> new HashSet<>()).add(shape.value.parentShapeId());
+            }
+        }
+        return ShapeTree.reaches(parent, child, id -> parents.getOrDefault(id, Set.of()));
     }
 
     private static Matrix4f worldAt(EditorScene scene, @Nullable String shapeId, int tick, Set<String> visited) {

@@ -1,21 +1,24 @@
 package ml.mypals.vectorthree.fb.editor;
 
 import com.moulberry.flashback.editor.ui.ReplayUI;
-import com.moulberry.flashback.keyframe.Keyframe;
+import com.moulberry.flashback.editor.ui.windows.TimelineWindow;
 import com.moulberry.flashback.state.EditorScene;
 import com.moulberry.flashback.state.EditorState;
 import com.moulberry.flashback.state.EditorStateManager;
 import com.moulberry.flashback.state.KeyframeTrack;
 import imgui.moulberry90.ImGui;
 import imgui.moulberry90.flag.ImGuiCond;
+import imgui.moulberry90.flag.ImGuiHoveredFlags;
 import imgui.moulberry90.flag.ImGuiTreeNodeFlags;
 import imgui.moulberry90.type.ImString;
 import ml.mypals.vectorthree.core.shape.ShapeState;
 import ml.mypals.vectorthree.core.shape.ShapeTimelineSelection;
+import ml.mypals.vectorthree.core.shape.ShapeTree;
 import ml.mypals.vectorthree.fb.Editors;
 import ml.mypals.vectorthree.fb.shape.ShapeCommands;
 import ml.mypals.vectorthree.fb.shape.ShapeKeyframe;
 import ml.mypals.vectorthree.fb.shape.ShapeKeyframeType;
+import ml.mypals.vectorthree.fb.shape.ShapeReparent;
 import ml.mypals.vectorthree.fb.timeline.Timeline;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
 import ml.mypals.vectorthree.mc.shape.entity.ShapeEntities;
@@ -28,6 +31,7 @@ import net.minecraft.world.entity.Entity;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -39,17 +43,27 @@ public final class SceneWindow {
     private static final ImString search = new ImString("", 128);
     private static boolean terrainSelected;
     private static String pendingDuplicate;
+    private static final String DRAG_PAYLOAD = "vector3_shape";
+    private static String pressedShape;
+    private static Reparent pendingReparent;
+    private static boolean hovered;
+
+    private record Reparent(String child, String parent) {}
 
     private SceneWindow() {}
+
+    public static boolean isHovered() { return hovered; }
 
     public static void renderMenuItem() {
         if (ImGui.menuItem(I18n.get("vector3.scene.title"), "", WINDOW.isOpen())) WINDOW.toggle();
     }
 
     public static void render() {
+        hovered = false;
         if (!WINDOW.isOpen()) return;
         ImGui.setNextWindowSize(320, 480, ImGuiCond.FirstUseEver);
         if (ImGui.begin(WINDOW.title(I18n.get("vector3.scene.title")), WINDOW.open())) {
+            hovered = ImGui.isWindowHovered(ImGuiHoveredFlags.RootAndChildWindows);
             ImGui.setNextItemWidth(-1);
             ImGui.inputTextWithHint("##scene_search", I18n.get("vector3.scene.search"), search);
             if (ImGui.beginChild("##scene_tree", 0, 0, true)) {
@@ -97,27 +111,98 @@ public final class SceneWindow {
     }
 
     private static void renderShapes(String filter) {
-        Map<String, String> shapes = new LinkedHashMap<>();
-        for (Map.Entry<String, ShapeState> entry : sceneShapes().entrySet()) {
-            String label = shapeLabel(entry.getKey(), entry.getValue());
-            if (matches(label, filter) || entry.getKey().toLowerCase(Locale.ROOT).contains(filter)) shapes.put(entry.getKey(), label);
-        }
-        String header = I18n.get("vector3.scene.group.shapes", shapes.size()) + "###scene_shapes";
-        if (!ImGui.collapsingHeader(header, ImGuiTreeNodeFlags.DefaultOpen)) return;
-        if (shapes.isEmpty()) ImGui.textDisabled(I18n.get("vector3.scene.none"));
-        String selectedShape = Editors.GIZMO_EDITOR.selectedShapeId();
-        shapes.forEach((shapeId, label) -> {
-            if (ImGui.selectable(label + "###" + shapeId, shapeId.equals(selectedShape))) selectShape(shapeId);
-            if (ImGui.isItemHovered()) ImGui.setTooltip(shapeId);
-            if (ImGui.beginPopupContextItem("##shape_menu_" + shapeId)) {
-                if (ImGui.menuItem(I18n.get("vector3.scene.duplicate"))) pendingDuplicate = shapeId;
-                ImGui.endPopup();
-            }
+        Set<String> selected = new HashSet<>();
+        Map<String, ShapeState> shapes = sceneShapes(selected);
+        String active = Editors.GIZMO_EDITOR.selectedShapeId();
+        if (active != null) selected.add(active);
+
+        Map<String, String> parents = new LinkedHashMap<>();
+        shapes.forEach((id, state) -> parents.put(id, state == null || state.mount() != null ? null : state.parentShapeId()));
+        ShapeTree tree = new ShapeTree(parents);
+        Set<String> matching = new HashSet<>();
+        shapes.forEach((id, state) -> {
+            if (matches(ShapeTrackRegistry.displayName(id, state), filter) || matches(ShapeTrackRegistry.typeLabel(id, state), filter)
+                    || matches(id, filter)) matching.add(id);
         });
-        if (pendingDuplicate != null) {
-            duplicate(pendingDuplicate);
-            pendingDuplicate = null;
+
+        String header = I18n.get("vector3.scene.group.shapes", matching.size()) + "###scene_shapes";
+        boolean open = ImGui.collapsingHeader(header, ImGuiTreeNodeFlags.DefaultOpen);
+        unparentTarget();
+        if (open) {
+            if (matching.isEmpty()) ImGui.textDisabled(I18n.get("vector3.scene.none"));
+            ShapeRows rows = new ShapeRows(shapes, tree, tree.withAncestors(matching::contains), selected, !filter.isEmpty());
+            for (String root : tree.roots()) renderShape(root, rows);
+            if (ImGui.getDragDropPayload(DRAG_PAYLOAD) != null) ImGui.textDisabled(I18n.get("vector3.scene.drop_to_unparent"));
+            ImGui.dummy(Math.max(1, ImGui.getContentRegionAvailX()), Math.max(24, ImGui.getContentRegionAvailY()));
+            unparentTarget();
         }
+        if (!ImGui.isMouseDown(0)) pressedShape = null;
+        applyPending();
+    }
+
+    private record ShapeRows(Map<String, ShapeState> shapes, ShapeTree tree, Set<String> shown, Set<String> selected, boolean searching) {}
+
+    private static void renderShape(String shapeId, ShapeRows rows) {
+        if (!rows.shown.contains(shapeId)) return;
+        ShapeState state = rows.shapes.get(shapeId);
+        List<String> children = rows.tree.children(shapeId).stream().filter(rows.shown::contains).toList();
+        String type = state != null ? state.shapeType() : ShapeTrackRegistry.typeOf(shapeId);
+        String label = VectorIcons.withShapeIcon(type, ShapeTrackRegistry.displayName(shapeId, state));
+        int flags = ImGuiTreeNodeFlags.OpenOnArrow | ImGuiTreeNodeFlags.OpenOnDoubleClick
+                | ImGuiTreeNodeFlags.SpanAvailWidth | ImGuiTreeNodeFlags.DefaultOpen;
+        if (children.isEmpty()) flags |= ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
+        if (rows.selected.contains(shapeId)) flags |= ImGuiTreeNodeFlags.Selected;
+
+        ImGui.pushID(shapeId);
+        // Searching uses its own open state, so a collapsed parent can't hide a match.
+        boolean open = ImGui.treeNodeEx(label + (rows.searching ? "###match" : "###node"), flags);
+        // Selecting focuses the Properties window, which would cancel a drag, so it waits for the release.
+        if (ImGui.isItemClicked(0) && !ImGui.isItemToggledOpen()) pressedShape = shapeId;
+        if (ImGui.isItemHovered()) {
+            if (ImGui.isMouseReleased(0) && shapeId.equals(pressedShape)) selectShape(shapeId);
+            if (ImGui.isItemClicked(2)) ImGui.setClipboardText(shapeId);
+            ImGui.setTooltip(shapeId + "\n" + I18n.get("vector3.scene.shape_hint"));
+        }
+        if (ImGui.beginPopupContextItem("##shape_menu")) {
+            if (ImGui.menuItem(I18n.get("vector3.scene.duplicate"))) pendingDuplicate = shapeId;
+            if (ImGui.menuItem(I18n.get("vector3.scene.copy_id"))) ImGui.setClipboardText(shapeId);
+            ImGui.endPopup();
+        }
+        if (ImGui.beginDragDropSource()) {
+            pressedShape = null;
+            ImGui.setDragDropPayload(DRAG_PAYLOAD, shapeId);
+            ImGui.text(label);
+            ImGui.endDragDropSource();
+        }
+        if (canDrop(shapeId, rows) && ImGui.beginDragDropTarget()) {
+            if (ImGui.acceptDragDropPayload(DRAG_PAYLOAD) instanceof String dragged) pendingReparent = new Reparent(dragged, shapeId);
+            ImGui.endDragDropTarget();
+        }
+        if (!children.isEmpty() && open) {
+            for (String child : children) renderShape(child, rows);
+            ImGui.treePop();
+        }
+        ImGui.popID();
+    }
+
+    private static boolean canDrop(String shapeId, ShapeRows rows) {
+        if (!(ImGui.getDragDropPayload(DRAG_PAYLOAD) instanceof String dragged)) return false;
+        ShapeState child = rows.shapes.get(dragged), parent = rows.shapes.get(shapeId);
+        return child != null && parent != null && child.screen() == parent.screen() && rows.tree.canParent(dragged, shapeId);
+    }
+
+    private static void unparentTarget() {
+        if (!ImGui.beginDragDropTarget()) return;
+        if (ImGui.acceptDragDropPayload(DRAG_PAYLOAD) instanceof String dragged) pendingReparent = new Reparent(dragged, null);
+        ImGui.endDragDropTarget();
+    }
+
+    private static void applyPending() {
+        if (pendingDuplicate != null) duplicate(pendingDuplicate);
+        pendingDuplicate = null;
+        EditorState state = EditorStateManager.getCurrent();
+        if (pendingReparent != null && state != null) ShapeReparent.reparent(state, pendingReparent.child, pendingReparent.parent);
+        pendingReparent = null;
     }
 
     private static void duplicate(String shapeId) {
@@ -142,20 +227,24 @@ public final class SceneWindow {
     }
 
     // Shapes come from the keyframes, so ones that aren't active at the playhead are listed too.
-    private static Map<String, ShapeState> sceneShapes() {
+    private static Map<String, ShapeState> sceneShapes(Set<String> selected) {
         Map<String, ShapeState> shapes = new LinkedHashMap<>();
         EditorState state = EditorStateManager.getCurrent();
         if (state != null) {
+            int cursor = TimelineWindow.getCursorTick();
             long stamp = state.acquireRead();
             try {
                 EditorScene scene = state.getCurrentScene(stamp);
+                selected.addAll(ShapeCommands.shapesIn(scene, Timeline.selected()));
                 for (KeyframeTrack track : scene.keyframeTracks) {
                     if (track.keyframeType != ShapeKeyframeType.INSTANCE) continue;
-                    for (Keyframe keyframe : track.keyframesByTick.values()) {
-                        if (keyframe instanceof ShapeKeyframe shape && shape.value != null) {
-                            shapes.putIfAbsent(shape.value.shapeId(), shape.value);
-                        }
-                    }
+                    Map<String, ShapeState> onTrack = new LinkedHashMap<>();
+                    track.keyframesByTick.forEach((tick, keyframe) -> {
+                        if (!(keyframe instanceof ShapeKeyframe shape) || shape.value == null) return;
+                        if (tick <= cursor) onTrack.put(shape.value.shapeId(), shape.value);
+                        else onTrack.putIfAbsent(shape.value.shapeId(), shape.value);
+                    });
+                    onTrack.forEach(shapes::putIfAbsent);
                 }
             } finally {
                 state.release(stamp);
@@ -163,21 +252,6 @@ public final class SceneWindow {
         }
         for (String shapeId : ShapeTrackRegistry.shapeIds()) shapes.putIfAbsent(shapeId, ShapeTrackRegistry.state(shapeId));
         return shapes;
-    }
-
-    private static String shapeLabel(String shapeId, ShapeState keyframed) {
-        ShapeState live = ShapeTrackRegistry.state(shapeId);
-        ShapeState state = live != null ? live : keyframed;
-        String type = state != null ? state.shapeType() : ShapeTrackRegistry.typeOf(shapeId);
-        String name = state != null ? state.name() : null;
-        if (name == null || name.isBlank()) {
-            ShapeTrackRegistry.Definition definition = type != null ? ShapeTrackRegistry.definition(type) : null;
-            String typeLabel = definition != null ? I18n.get(definition.name()) : type != null ? type : I18n.get("vector3.shape.unknown");
-            int slash = shapeId.lastIndexOf('/');
-            String shortId = slash >= 0 ? shapeId.substring(slash + 1) : shapeId;
-            name = typeLabel + " (" + (shortId.length() > 8 ? shortId.substring(0, 8) : shortId) + ")";
-        }
-        return VectorIcons.withShapeIcon(type, name);
     }
 
     private static String describe(Entity entity) {
