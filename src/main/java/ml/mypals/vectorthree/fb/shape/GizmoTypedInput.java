@@ -5,16 +5,17 @@ import com.mojang.blaze3d.platform.InputConstants;
 import imgui.moulberry90.flag.ImGuiKey;
 import net.minecraft.client.resources.language.I18n;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.sdl.SDLScancode;
 
 import java.util.ArrayDeque;
 
 public final class GizmoTypedInput {
-    // GLFW's key codes (LWJGL's GLFW class is not on the compile classpath).
-    private static final class GLFW {
-        static final int GLFW_KEY_X = 88, GLFW_KEY_Y = 89, GLFW_KEY_Z = 90, GLFW_KEY_0 = 48, GLFW_KEY_KP_0 = 320,
-                GLFW_KEY_PERIOD = 46, GLFW_KEY_KP_DECIMAL = 330, GLFW_KEY_MINUS = 45, GLFW_KEY_KP_SUBTRACT = 333,
-                GLFW_KEY_BACKSPACE = 259, GLFW_KEY_ESCAPE = 256, GLFW_KEY_ENTER = 257, GLFW_KEY_KP_ENTER = 335;
-    }
+    static final int[] DIGITS = {InputConstants.KEY_0, InputConstants.KEY_1, InputConstants.KEY_2, InputConstants.KEY_3,
+            InputConstants.KEY_4, InputConstants.KEY_5, InputConstants.KEY_6, InputConstants.KEY_7, InputConstants.KEY_8,
+            InputConstants.KEY_9};
+    static final int[] PAD_DIGITS = {InputConstants.KEY_NUMPAD0, InputConstants.KEY_NUMPAD1, InputConstants.KEY_NUMPAD2,
+            InputConstants.KEY_NUMPAD3, InputConstants.KEY_NUMPAD4, InputConstants.KEY_NUMPAD5, InputConstants.KEY_NUMPAD6,
+            InputConstants.KEY_NUMPAD7, InputConstants.KEY_NUMPAD8, InputConstants.KEY_NUMPAD9};
 
     public enum Axis { NONE, X, Y, Z }
 
@@ -32,7 +33,7 @@ public final class GizmoTypedInput {
 
     private static final java.util.Set<Integer> HELD = new java.util.HashSet<>();
 
-    // Read from GLFW directly, like the G / R / B keys: ImGui is only fed the keyboard while one of its own windows
+    // Read from the keyboard directly, like the G / R / B keys: ImGui is only fed the keyboard while one of its own windows
     // has focus, so it misses keys pressed right after clicking the viewport.
     private static boolean pressed(int key) {
         boolean down = InputConstants.isKeyDown(key);
@@ -75,8 +76,8 @@ public final class GizmoTypedInput {
             return;
         }
         boolean changed = keys();
-        boolean escape = pressed(GLFW.GLFW_KEY_ESCAPE);
-        boolean enter = pressed(GLFW.GLFW_KEY_ENTER) | pressed(GLFW.GLFW_KEY_KP_ENTER);
+        boolean escape = pressed(InputConstants.KEY_ESCAPE);
+        boolean enter = pressed(InputConstants.KEY_RETURN) | pressed(InputConstants.KEY_NUMPADENTER);
         if (escape || ImGui.isMouseClicked(1)) {
             end(false);
             return;
@@ -91,34 +92,34 @@ public final class GizmoTypedInput {
 
     private boolean keys() {
         boolean changed = false;
-        Axis picked = pressed(GLFW.GLFW_KEY_X) ? Axis.X : pressed(GLFW.GLFW_KEY_Y) ? Axis.Y
-                : pressed(GLFW.GLFW_KEY_Z) ? Axis.Z : null;
+        Axis picked = pressed(InputConstants.KEY_X) ? Axis.X : pressed(InputConstants.KEY_Y) ? Axis.Y
+                : pressed(InputConstants.KEY_Z) ? Axis.Z : null;
         if (picked != null && picked != axis) {
             history.push(axis);
             axis = picked;
             changed = true;
         }
         for (int digit = 0; digit < 10; digit++) {
-            boolean row = pressed(GLFW.GLFW_KEY_0 + digit), pad = pressed(GLFW.GLFW_KEY_KP_0 + digit);
+            boolean row = pressed(DIGITS[digit]), pad = pressed(PAD_DIGITS[digit]);
             if (row || pad) {
                 text.append(digit);
                 history.push('c');
                 changed = true;
             }
         }
-        boolean point = pressed(GLFW.GLFW_KEY_PERIOD) | pressed(GLFW.GLFW_KEY_KP_DECIMAL);
+        boolean point = pressed(InputConstants.KEY_PERIOD) | pressed(SDLScancode.SDL_SCANCODE_KP_PERIOD);
         if (point && text.indexOf(".") < 0) {
             boolean lead = text.isEmpty() || text.toString().equals("-");
             text.append(lead ? "0." : ".");
             history.push(lead ? "0." : ".");
             changed = true;
         }
-        if (pressed(GLFW.GLFW_KEY_MINUS) | pressed(GLFW.GLFW_KEY_KP_SUBTRACT)) {
+        if (pressed(InputConstants.KEY_MINUS) | pressed(SDLScancode.SDL_SCANCODE_KP_MINUS)) {
             toggleMinus();
             history.push('-');
             changed = true;
         }
-        if (pressed(GLFW.GLFW_KEY_BACKSPACE) && !history.isEmpty()) {
+        if (pressed(InputConstants.KEY_BACKSPACE) && !history.isEmpty()) {
             Object last = history.pop();
             if (last instanceof Axis before) axis = before;
             else if (last.equals('-')) toggleMinus();
@@ -131,13 +132,13 @@ public final class GizmoTypedInput {
 
     // Reads every key the input uses, so edges seen while typing is blocked are not replayed later.
     private static void drain() {
-        int[] keys = {GLFW.GLFW_KEY_X, GLFW.GLFW_KEY_Y, GLFW.GLFW_KEY_Z, GLFW.GLFW_KEY_PERIOD, GLFW.GLFW_KEY_KP_DECIMAL,
-                GLFW.GLFW_KEY_MINUS, GLFW.GLFW_KEY_KP_SUBTRACT, GLFW.GLFW_KEY_BACKSPACE, GLFW.GLFW_KEY_ESCAPE,
-                GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER};
+        int[] keys = {InputConstants.KEY_X, InputConstants.KEY_Y, InputConstants.KEY_Z, InputConstants.KEY_PERIOD, SDLScancode.SDL_SCANCODE_KP_PERIOD,
+                InputConstants.KEY_MINUS, SDLScancode.SDL_SCANCODE_KP_MINUS, InputConstants.KEY_BACKSPACE, InputConstants.KEY_ESCAPE,
+                InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER};
         for (int key : keys) pressed(key);
         for (int digit = 0; digit < 10; digit++) {
-            pressed(GLFW.GLFW_KEY_0 + digit);
-            pressed(GLFW.GLFW_KEY_KP_0 + digit);
+            pressed(DIGITS[digit]);
+            pressed(PAD_DIGITS[digit]);
         }
     }
 
