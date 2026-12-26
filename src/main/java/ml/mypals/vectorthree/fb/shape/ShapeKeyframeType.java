@@ -2,6 +2,7 @@ package ml.mypals.vectorthree.fb.shape;
 
 import ml.mypals.vectorthree.fb.editor.VectorIcons;
 
+import com.google.gson.JsonObject;
 import com.moulberry.flashback.keyframe.change.KeyframeChange;
 import com.moulberry.flashback.keyframe.handler.KeyframeHandler;
 import com.moulberry.flashback.keyframe.handler.MinecraftKeyframeHandler;
@@ -48,6 +49,8 @@ public final class ShapeKeyframeType extends CustomKeyframeType<ShapeState> {
     }
     @Override public String icon() { return VectorIcons.icon(VectorIcons.SHAPE_TRACK, "\ue40a"); }
     @Override protected String valueField() { return "shape"; }
+    @Override protected void written(JsonObject keyframe) { LegacyLines.mark(keyframe); }
+    @Override protected JsonObject upgrade(JsonObject keyframe) { return LegacyLines.upgrade(keyframe); }
 
     @Override
     protected CustomKeyframe<ShapeState> newKeyframe(ShapeState value, InterpolationType interpolation) {

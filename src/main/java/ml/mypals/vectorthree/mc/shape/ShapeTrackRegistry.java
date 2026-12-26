@@ -37,6 +37,8 @@ import ml.mypals.ryansrenderingkit.shapeManagers.VertexBuilderGetter;
 import ml.mypals.ryansrenderingkit.collision.RayModelIntersection;
 import ml.mypals.vectorthree.mc.shape.area.AreaShape;
 import ml.mypals.vectorthree.mc.shape.arrow.ArrowShape;
+import ml.mypals.vectorthree.mc.shape.line.LocalLineShape;
+import ml.mypals.vectorthree.mc.shape.line.LocalStripLineShape;
 import ml.mypals.vectorthree.mc.shape.media.ImageShape;
 import ml.mypals.vectorthree.mc.shape.media.VideoShape;
 import ml.mypals.vectorthree.mc.shape.model.TexturedObjShape;
@@ -120,12 +122,10 @@ public final class ShapeTrackRegistry {
         register("cone", "vector3.shape.cone", state -> ShapeGenerator.generateCone()
                 .radius((float) state.sizeX() / 2).height((float) state.sizeY()).segments(state.segments())
                 .color(new Color(state.color(), true)).seeThrough(state.seeThrough()).build(Shape.RenderingType.BATCH));
-        register("line", "vector3.shape.line", state -> ShapeGenerator.generateLine()
-                .start(point(state, 0)).end(point(state, 1)).lineWidth(state.lineWidth()).color(new Color(state.color(), true))
-                .seeThrough(state.seeThrough()).build(Shape.RenderingType.BATCH));
-        register("line_strip", "vector3.shape.line_strip", state -> ShapeGenerator.generateStripLine()
-                .vertexes(points(state)).lineWidth(state.lineWidth()).color(new Color(state.color(), true))
-                .seeThrough(state.seeThrough()).build(Shape.RenderingType.BATCH));
+        register("line", "vector3.shape.line", state -> new LocalLineShape(point(state, 0), point(state, 1),
+                new Color(state.color(), true), state.lineWidth(), state.seeThrough()));
+        register("line_strip", "vector3.shape.line_strip", state -> new LocalStripLineShape(points(state),
+                state.lineWidth(), new Color(state.color(), true), state.seeThrough()));
         register("text", "vector3.shape.text", state -> {
             TextSettings settings = state.text() == null ? TextSettings.defaults() : state.text();
             return new FontTextShape(settings, new Color(state.color(), true), state.seeThrough());
