@@ -682,6 +682,7 @@
   "vector3.shortcuts.trim": "Drag a clip or audio edge|Trim",
   "vector3.shortcuts.alt_copy": "Alt + drag keyframes|Copy instead of move",
   "vector3.shortcuts.ripple": "Ctrl+Delete|Ripple delete: delete and close the gap on every track",
+  "vector3.shortcuts.track_scroll": "Wheel over the track names / Alt + wheel over the keyframes|Scroll the tracks up and down",
   "vector3.shortcuts.track_select": "Click / Ctrl-click / Shift-click a track name|Select tracks",
   "vector3.shortcuts.track_box": "Drag in the track list|Box-select tracks",
   "vector3.shortcuts.track_copy": "Alt + drag a track handle|Copy the track",

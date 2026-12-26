@@ -119,6 +119,7 @@ Vector3 is an extension mod for [Flashback](https://modrinth.com/mod/flashback) 
   - **Distribute Evenly**: Spaces selected keyframes evenly across a specified tick duration.
   - **Multi-Keyframe Editing**: Displays shared and type-specific properties across multi-selections; mixed values show `-` and unlock with `Ctrl` for batch overrides (recorded as a single undo step).
   - **Property Copy/Paste**: `Ctrl+Right-Click` or drag-select properties in the Properties panel (`Ctrl+C` / `Ctrl+V`) to paste matching property names across keyframes or different shape types; persists in `config/vector3/property_clipboard.json`.
+  - **Wheel Scrolling**: When the tracks overflow the window, use the wheel over the track names, or `Alt` + wheel over the keyframes, to scroll them up and down.
   - **Track Management**: Multi-select tracks to reorder or delete; supports Track Lock, same-type Solo, and a dedicated "Track Manager" window.
 - **Playback & Export Fixes**: Real-time scrubbing preview, In/Out (`I`/`O`) loop playback, fixed marquee selection offset and click-through windows, frame-accurate video texture decoding during export, and aligned start offsets for partial-range exports.
 

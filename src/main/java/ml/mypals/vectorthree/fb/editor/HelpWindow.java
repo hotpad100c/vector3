@@ -29,7 +29,7 @@ public final class HelpWindow {
                     "gizmo_snap", "select_shape", "place", "place_face", "duplicate", "delete_shape")),
             new Section("vector3.shortcuts.editor_camera", List.of("orbit", "pan", "dolly", "focus")),
             new Section("vector3.shortcuts.timeline", List.of("split", "blade", "trim", "alt_copy", "ripple",
-                    "track_select", "track_box", "track_copy", "track_delete")),
+                    "track_scroll", "track_select", "track_box", "track_copy", "track_delete")),
             new Section("vector3.shortcuts.properties", List.of("row_copy", "row_paste", "row_clear")),
             new Section("vector3.shortcuts.general", List.of("sheet")));
 

@@ -682,6 +682,7 @@
   "vector3.shortcuts.trim": "拖动片段或音频边缘|裁剪",
   "vector3.shortcuts.alt_copy": "Alt + 拖动关键帧|复制而不是移动",
   "vector3.shortcuts.ripple": "Ctrl+Delete|波纹删除：删除并收拢所有轨道上的空隙",
+  "vector3.shortcuts.track_scroll": "在轨道名称上滚轮 / 在关键帧区域 Alt + 滚轮|上下滚动轨道",
   "vector3.shortcuts.track_select": "单击 / Ctrl 单击 / Shift 单击轨道名|选择轨道",
   "vector3.shortcuts.track_box": "在轨道列表里拖动|框选轨道",
   "vector3.shortcuts.track_copy": "Alt + 拖动轨道手柄|复制轨道",

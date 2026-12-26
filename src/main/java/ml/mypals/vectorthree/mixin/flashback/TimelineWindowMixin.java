@@ -23,6 +23,7 @@ import ml.mypals.vectorthree.fb.timeline.ClipTimeline;
 import ml.mypals.vectorthree.fb.timeline.PropertiesPanel;
 import ml.mypals.vectorthree.fb.timeline.ShapeTimeline;
 import ml.mypals.vectorthree.fb.timeline.Timeline;
+import ml.mypals.vectorthree.fb.timeline.TrackScroll;
 import ml.mypals.vectorthree.fb.timeline.TrackTimeline;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
@@ -46,6 +47,11 @@ public abstract class TimelineWindowMixin {
             shift = At.Shift.BEFORE))
     private static void vector3$selectClickedShape(CallbackInfo ci) {
         ShapeTimeline.frame();
+    }
+
+    @Inject(method = "renderInner", at = @At(value = "INVOKE", target = "Limgui/moulberry90/ImGui;getScrollY()F"))
+    private static void vector3$scrollTracks(CallbackInfo ci, @Local(name = "showTrackScroll") boolean showTrackScroll) {
+        TrackScroll.frame(showTrackScroll);
     }
 
     // Every track row is laid out from contentY, so moving it down frees a band above the top track for the Clips track.
