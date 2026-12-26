@@ -35,14 +35,16 @@ public final class McpConfig {
             config.token = HexFormat.of().formatHex(bytes);
             changed = true;
         }
-        if (changed) {
-            try {
-                Files.createDirectories(FILE.getParent());
-                Files.writeString(FILE, GSON.toJson(config), StandardCharsets.UTF_8);
-            } catch (IOException exception) {
-                Mod.LOGGER.warn("Could not write {}", FILE, exception);
-            }
-        }
+        if (changed) config.save();
         return config;
+    }
+
+    public void save() {
+        try {
+            Files.createDirectories(FILE.getParent());
+            Files.writeString(FILE, GSON.toJson(this), StandardCharsets.UTF_8);
+        } catch (IOException exception) {
+            Mod.LOGGER.warn("Could not write {}", FILE, exception);
+        }
     }
 }

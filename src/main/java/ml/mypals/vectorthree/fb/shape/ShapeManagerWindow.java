@@ -1,6 +1,7 @@
 package ml.mypals.vectorthree.fb.shape;
 
 import ml.mypals.vectorthree.fb.editor.PersistentWindow;
+import ml.mypals.vectorthree.fb.editor.PreferenceSections;
 import ml.mypals.vectorthree.fb.editor.Preferences;
 import ml.mypals.vectorthree.fb.editor.VectorIcons;
 import ml.mypals.vectorthree.fb.timeline.PlaybackRange;
@@ -87,6 +88,7 @@ public final class ShapeManagerWindow {
 
         ImGui.separatorText(I18n.get("vector3.preferences.playback"));
         renderPlaybackLoop();
+        PreferenceSections.render();
         ImGui.unindent();
     }
 

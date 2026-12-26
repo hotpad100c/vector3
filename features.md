@@ -155,6 +155,7 @@ Vector3 是 [Flashback](https://modrinth.com/mod/flashback) 的扩展模组，�
   - **历史窗口**：可视化撤销历史列表，点击直接跳转至任意历史状态。
   - **帮助菜单**：按 `?` 打开可搜索的实时快捷键面板及每日提示列表。
   - **Preferences 迁移**：编辑器模式、即时预览、自动关键帧等全局偏好移至 Flashback Preferences → Vector3 分区。
+  - **AI 控制（MCP）**：在 Preferences → Vector3 分区里开关内置的 MCP 服务、修改端口，并一键复制地址或给 AI 的接入指令，让本机的 AI 工具直接操作编辑器。
 
 ## 兼容性与杂项
 
