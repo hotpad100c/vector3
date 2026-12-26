@@ -93,6 +93,7 @@
 		"flashback.KeyframeTrackRepeatMixin",
 		"flashback.KeyframeTrackExpressionMixin",
 		"flashback.EditorStateExpressionMixin",
+		"flashback.EditorStateShapeMixin",
 		"flashback.EditorStateAccessor",
 		"flashback.KeyframeTrackFreezeMixin",
 		"flashback.KeyframeTrackHoldMixin",

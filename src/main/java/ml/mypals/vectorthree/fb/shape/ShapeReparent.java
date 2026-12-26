@@ -93,7 +93,7 @@ public final class ShapeReparent {
 
     private static Matrix4f worldAt(EditorScene scene, @Nullable String shapeId, int tick, Set<String> visited) {
         if (shapeId == null || shapeId.isEmpty() || !visited.add(shapeId)) return new Matrix4f();
-        ShapeState state = stateAt(scene, shapeId, tick);
+        ShapeState state = shownAt(scene, shapeId, tick);
         if (state == null) return new Matrix4f();
         if (state.mount() != null) return ShapeTrackRegistry.parentTransform(state).mul(local(state));
         return worldAt(scene, state.parentShapeId(), tick, visited).mul(local(state));
@@ -106,6 +106,17 @@ public final class ShapeReparent {
                     || !first.value.shapeId().equals(shapeId)) continue;
             if (track.createKeyframeChange(tick, null) instanceof CustomKeyframeChange change
                     && change.value() instanceof ShapeState state) return state;
+        }
+        return null;
+    }
+
+    private static @Nullable ShapeState shownAt(EditorScene scene, String shapeId, int tick) {
+        ShapeState state = stateAt(scene, shapeId, tick);
+        if (state != null) return state;
+        Map<String, List<KeyframeTrack>> tracks = ShapeHold.tracksByShape(scene);
+        for (KeyframeTrack track : tracks.getOrDefault(shapeId, List.of())) {
+            if (ShapeHold.change(track, tracks, tick, null) instanceof CustomKeyframeChange change
+                    && change.value() instanceof ShapeState held) return held;
         }
         return null;
     }
