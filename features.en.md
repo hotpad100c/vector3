@@ -24,7 +24,7 @@ Vector3 is an extension mod for [Flashback](https://modrinth.com/mod/flashback) 
 - **OBJ Models**:
   - Imports external `.obj` files with solid color, single texture, or `.mtl` multi-material support (per-material color, opacity, texture, plus global tint; falls back to solid color if `.mtl` is missing).
   - Static meshes are cached on the GPU. Supports directional face lighting (matching vanilla entity lighting) or full shader integration (supports MTL and LabPBR normal/specular maps) with a "Bypass Shaders" toggle.
-- **Parent-Child Hierarchy**: Drag and drop in the Shape Manager to parent or unparent shapes. Child shapes inherit translation, rotation, and scale; reparenting automatically recalculates all keyframes to preserve world-space transforms.
+- **Parent-Child Hierarchy**: Drag and drop in the Scene window to parent or unparent shapes. Child shapes inherit translation, rotation, and scale; reparenting automatically recalculates all keyframes to preserve world-space transforms.
 - **Entity Mounting**: Mount shapes to entities (feet, body, or eye anchor with optional rotation inheritance) or specific model parts (e.g., head, hand; supports all modeled entities including the Ender Dragon). Shapes and children hide automatically if the target entity despawns. Mutually exclusive with shape parenting.
 - **Text Rendering & Transitions**:
   - Supports JSON and `§` formatting codes, custom `.ttf`/`.otf` fonts (SDF rendering), drop shadows, keyframeable outline width, billboard modes, and true Bloom glow.
@@ -88,7 +88,7 @@ Vector3 is an extension mod for [Flashback](https://modrinth.com/mod/flashback) 
 - **Shortcuts & Workflow**:
   - Right-click any shape to jump to and edit its nearest keyframe (suppresses Flashback's entity menu); enable "Auto Keyframe" to automatically record edits at the playhead.
   - Middle-click with a shape selected to snap it onto the targeted block surface or entity (hold `Ctrl` to center on the block).
-  - Hovering the viewport or Shape Manager: `Ctrl+D` duplicates selected shapes with all keyframes to new tracks (remapping internal parent-child links), and `Del` removes them across all tracks.
+  - Hovering the viewport or Scene window: `Ctrl+D` duplicates selected shapes with all keyframes to new tracks (remapping internal parent-child links), and `Del` removes them across all tracks.
   - All gizmos, paths, bounds, and helper overlays hide automatically during video export.
 
 ## Camera
@@ -152,7 +152,7 @@ Vector3 is an extension mod for [Flashback](https://modrinth.com/mod/flashback) 
 
 - **Consolidated Menus & Dockable Windows**: Top-bar toggles consolidated into a "Window" dropdown; keyframe editing converted into a dockable "Properties" window. All custom windows remember open states and docking layouts across sessions.
 - **Core Panels**:
-  - **Shape Manager**: Hierarchical shape tree with search, renaming, right-click editing, and middle-click ID copying.
+  - **Scene Window**: Lists the terrain, entities and every shape, including ones not active at the playhead. Shapes form a parent-child tree with search, click to edit, drag to reparent, a right-click menu, and middle-click ID copying.
   - **History Window**: Interactive undo/redo stack list allowing direct jumps to any state.
   - **Help Menu**: Press `?` to open a searchable, live-updated keybind reference and daily tips list.
   - **Preferences Migration**: Global editor toggles (Editor Mode, Instant Preview, Auto Keyframe) moved to `Flashback Preferences → Vector3`.

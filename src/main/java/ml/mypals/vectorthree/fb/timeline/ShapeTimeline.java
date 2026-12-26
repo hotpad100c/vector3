@@ -32,8 +32,10 @@ import ml.mypals.vectorthree.fb.Editors;
 import ml.mypals.vectorthree.fb.channel.ChannelMasks;
 import ml.mypals.vectorthree.fb.clips.ClipsWindow;
 import ml.mypals.vectorthree.fb.custom.CustomKeyframe;
+import ml.mypals.vectorthree.fb.editor.EditorPreferences;
 import ml.mypals.vectorthree.fb.editor.Eyedropper;
 import ml.mypals.vectorthree.fb.editor.PropertiesWindow;
+import ml.mypals.vectorthree.fb.editor.SceneWindow;
 import ml.mypals.vectorthree.fb.expression.ExpressionEditor;
 import ml.mypals.vectorthree.fb.fade.ScreenVFXKeyframeType;
 import ml.mypals.vectorthree.fb.light.LightKeyframeType;
@@ -46,7 +48,6 @@ import ml.mypals.vectorthree.fb.shape.ShapeCommands;
 import ml.mypals.vectorthree.fb.shape.ShapeGizmoEditor;
 import ml.mypals.vectorthree.fb.shape.ShapeKeyframe;
 import ml.mypals.vectorthree.fb.shape.ShapeKeyframeType;
-import ml.mypals.vectorthree.fb.shape.ShapeManagerWindow;
 import ml.mypals.vectorthree.fb.shape.ShapeReparent;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
 import ml.mypals.vectorthree.mixin.flashback.GrabMovementInfoAccessor;
@@ -89,12 +90,10 @@ public final class ShapeTimeline {
         Editors.GIZMO_EDITOR.frame();
         ml.mypals.vectorthree.fb.camera.MotionPaths.frame();
         TrackTimeline.handlePrefabs();
-        if (ShapeManagerWindow.isEditorMode()) Editors.EDITOR_CAMERA.frame();
+        if (EditorPreferences.isEditorMode()) Editors.EDITOR_CAMERA.frame();
         followPlayhead();
         String shapeId = ShapeTimelineSelection.consume();
-        if (shapeId != null && ShapeManagerWindow.isAutoKey()) {
-            beginAutoKey(shapeId);
-        } else if (shapeId != null) {
+        if (shapeId != null && !(EditorPreferences.isAutoKey() && beginAutoKey(shapeId))) {
             int cursor = TimelineWindow.getCursorTick();
             int bestTrack = -1;
             int bestTick = -1;
@@ -133,7 +132,7 @@ public final class ShapeTimeline {
     public static void previewDrag() {
         GrabMovementInfoAccessor movement = liveGrab;
         liveGrab = null;
-        if (!ShapeManagerWindow.isInstantPreview() || !Timeline.grabbedKeyframe() || movement == null || !ImGui.isMouseDown(0)) {
+        if (!EditorPreferences.isInstantPreview() || !Timeline.grabbedKeyframe() || movement == null || !ImGui.isMouseDown(0)) {
             if (previewedDrag) {
                 previewedDrag = false;
                 ((MinecraftExt) Minecraft.getInstance()).flashback$applyKeyframes();
@@ -178,8 +177,7 @@ public final class ShapeTimeline {
 
     public static void afterRender() {
         Eyedropper.endFrame();
-        ml.mypals.vectorthree.fb.editor.SceneWindow.render();
-        ShapeManagerWindow.render();
+        SceneWindow.render();
         PrefabBasketWindow.render(!Timeline.selected().isEmpty());
         ClipsWindow.render(ClipTimeline.clipsDirty);
         ClipsWindow.renderProgress();
@@ -225,7 +223,7 @@ public final class ShapeTimeline {
     static int autoKeyTrack;
     static String autoKeyShape;
 
-    public static void beginAutoKey(String shapeId) {
+    public static boolean beginAutoKey(String shapeId) {
         int cursor = TimelineWindow.getCursorTick();
         int trackIndex = -1;
         for (int i = 0; i < Timeline.scene().keyframeTracks.size(); i++) {
@@ -237,19 +235,20 @@ public final class ShapeTimeline {
                 break;
             }
         }
-        if (trackIndex < 0) return;
+        if (trackIndex < 0) return false;
         if (Timeline.scene().keyframeTracks.get(trackIndex).keyframesByTick.containsKey(cursor)) {
             autoKeyframe = null;
             selectKeyframe(trackIndex, cursor);
-            return;
+            return true;
         }
         ShapeState state = ShapeReparent.stateAt(Timeline.scene(), shapeId, cursor);
-        if (state == null) return;
+        if (state == null) return false;
         Timeline.selected().clear();
         autoKeyframe = new ShapeKeyframe(state);
         autoKeyTrack = trackIndex;
         autoKeyShape = shapeId;
         Editors.GIZMO_EDITOR.select(autoKeyframe, ShapeTimeline::commitAutoKey);
+        return true;
     }
 
     public static void followPlayhead() {
@@ -290,15 +289,15 @@ public final class ShapeTimeline {
     }
 
     public static void shapeShortcuts() {
-        shapeShortcutsReady = !ImGui.getIO().getWantTextInput() && !Timeline.selected().isEmpty()
+        shapeShortcutsReady = !ImGui.getIO().getWantTextInput()
                 && !Editors.GIZMO_EDITOR.isDragging() && !Editors.CAMERA_GIZMO.isDragging()
-                && (ShapeGizmoEditor.mouseInViewport() || ShapeManagerWindow.isHovered())
-                && !ShapeCommands.shapesIn(Timeline.scene(), Timeline.selected()).isEmpty();
+                && (ShapeGizmoEditor.mouseInViewport() || SceneWindow.isHovered())
+                && !selectedShapes().isEmpty();
         if (!shapeShortcutsReady) return;
         boolean duplicate = ImGui.getIO().getKeyCtrl() && ImGui.isKeyPressed(ImGuiKey.D, false);
         boolean delete = ImGui.isKeyPressed(ImGuiKey.Delete, false);
         if (!duplicate && !delete) return;
-        Set<String> shapes = ShapeCommands.shapesIn(Timeline.scene(), Timeline.selected());
+        Set<String> shapes = selectedShapes();
         Timeline.upgradeToSceneWrite();
         if (duplicate) {
             ShapeCommands.Duplicate copy = ShapeCommands.duplicate(Timeline.scene(), shapes);
@@ -311,11 +310,17 @@ public final class ShapeTimeline {
             EditorSceneHistoryEntry removal = ShapeCommands.delete(Timeline.scene(), shapes);
             if (removal == null) return;
             Timeline.scene().push(removal);
+            autoKeyframe = null;
             Timeline.selected().clear();
             Timeline.setEditingTrack(-1);
             Timeline.setEditingTick(-1);
         }
         Timeline.keyframesChanged();
+    }
+
+    private static Set<String> selectedShapes() {
+        if (Timeline.selected().isEmpty() && autoKeyframe != null) return Set.of(autoKeyShape);
+        return ShapeCommands.shapesIn(Timeline.scene(), Timeline.selected());
     }
 
     public static void selectShapeGroup() {
@@ -354,7 +359,7 @@ public final class ShapeTimeline {
         }
         syncFocusPlaneSelection();
         if (autoKeyframe != null) {
-            boolean cancelled = !ShapeManagerWindow.isAutoKey()
+            boolean cancelled = !EditorPreferences.isAutoKey()
                     || ImGui.isKeyPressed(ImGuiKey.Escape) && !ImGui.getIO().getWantTextInput();
             if (!cancelled && Timeline.selected().isEmpty()) {
                 Editors.LIGHT_GIZMO.clearSelection();

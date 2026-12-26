@@ -189,7 +189,7 @@ public final class DualLayout {
         imgui.moulberry90.internal.ImGui.dockBuilderSplitNode(dock, 1, 0.3f, right, left);
         imgui.moulberry90.internal.ImGui.dockBuilderDockWindow("###Timeline", left.get());
         imgui.moulberry90.internal.ImGui.dockBuilderDockWindow("###vector3_properties", right.get());
-        imgui.moulberry90.internal.ImGui.dockBuilderDockWindow("###vector3_shape_manager", right.get());
+        imgui.moulberry90.internal.ImGui.dockBuilderDockWindow("###vector3_scene", right.get());
         imgui.moulberry90.internal.ImGui.dockBuilderFinish(dock);
     }
 

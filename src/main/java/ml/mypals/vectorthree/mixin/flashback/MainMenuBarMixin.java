@@ -10,7 +10,6 @@ import ml.mypals.vectorthree.fb.editor.HelpWindow;
 import ml.mypals.vectorthree.fb.editor.HistoryWindow;
 import ml.mypals.vectorthree.fb.editor.TrackManagerWindow;
 import ml.mypals.vectorthree.fb.camera.CameraPreview;
-import ml.mypals.vectorthree.fb.shape.ShapeManagerWindow;
 import ml.mypals.vectorthree.fb.prefab.PrefabBasketWindow;
 import net.minecraft.client.resources.language.I18n;
 import org.spongepowered.asm.mixin.Mixin;
@@ -44,7 +43,6 @@ public class MainMenuBarMixin {
         ImGui.separator();
         PropertiesWindow.renderMenuItem();
         ml.mypals.vectorthree.fb.editor.SceneWindow.renderMenuItem();
-        ShapeManagerWindow.renderMenuItem();
         PrefabBasketWindow.renderMenuItem();
         ClipsWindow.renderMenuItem();
         CameraPreview.renderMenuItem();
