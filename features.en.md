@@ -162,4 +162,4 @@ Vector3 is an extension mod for [Flashback](https://modrinth.com/mod/flashback) 
 
 - **Force Compatibility Mode**: Enabled by default; skips unreadable packets (e.g., `minecraft:transfer`), broken actions, or mismatched replay versions during playback, logging each issue type once.
 - **Shader & Optimization Support**: Allows vanilla elements to bypass Iris shaders to prevent rendering artifacts; hides shader skies when Replay Visuals sky is disabled; integrates AreaShape baking with Sodium's chunk builder.
-- **Additional Tools**: Top search filter in Properties; top-bar "Motion Paths" overlay displaying camera and shape trajectories (right-click keyframe nodes to edit directly with Gizmos); audio fade-in/fade-out and automatic "Detect Beats" with keyframe snapping.
+- **Additional Tools**: Top search filter in Properties; top-bar "Motion Paths" overlay displaying camera and shape trajectories (off by default, choices are remembered across restarts; right-click keyframe nodes to edit directly with Gizmos); audio fade-in/fade-out and automatic "Detect Beats" with keyframe snapping.

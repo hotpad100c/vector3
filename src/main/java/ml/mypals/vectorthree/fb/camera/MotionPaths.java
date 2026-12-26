@@ -19,6 +19,7 @@ import ml.mypals.ryansrenderingkit.shapeManagers.ShapeManagers;
 import ml.mypals.vectorthree.core.Mod;
 import ml.mypals.vectorthree.core.shape.ShapeState;
 import ml.mypals.vectorthree.fb.Editors;
+import ml.mypals.vectorthree.fb.editor.Preferences;
 import ml.mypals.vectorthree.fb.editor.PropertiesWindow;
 import ml.mypals.vectorthree.fb.shape.ShapeGizmoEditor;
 import ml.mypals.vectorthree.fb.shape.ShapeKeyframe;
@@ -46,8 +47,11 @@ public final class MotionPaths {
 
     private record Dot(Vec3 position, boolean keyframe, Color color, int track, int tick, ObjModelShape shape) {}
 
-    private static boolean show = true, cameras = true, shapes = true;
-    private static final int[] INTERVAL = {5};
+    private static final int DEFAULT_INTERVAL = 5, MAX_INTERVAL = 40;
+    private static boolean show = Preferences.get("motion_path_show", false);
+    private static boolean cameras = Preferences.get("motion_path_cameras", true);
+    private static boolean shapes = Preferences.get("motion_path_shapes", true);
+    private static final int[] INTERVAL = {savedInterval()};
     private static final String SESSION = UUID.randomUUID().toString();
     private static final List<Dot> dots = new ArrayList<>();
     private static final List<Shape> lines = new ArrayList<>();
@@ -61,13 +65,29 @@ public final class MotionPaths {
     }
 
     public static void renderMenu() {
-        if (!ImGui.beginMenu(I18n.get("vector3.motion_path.title"))) return;
-        if (ImGui.menuItem(I18n.get("vector3.motion_path.show"), "", show)) show = !show;
-        if (ImGui.menuItem(I18n.get("vector3.motion_path.cameras"), "", cameras)) cameras = !cameras;
-        if (ImGui.menuItem(I18n.get("vector3.motion_path.shapes"), "", shapes)) shapes = !shapes;
+        if (!ImGui.beginMenu(I18n.get("vector3.motion_path.title"))) {
+            saveInterval();
+            return;
+        }
+        if (ImGui.menuItem(I18n.get("vector3.motion_path.show"), "", show))
+            Preferences.set("motion_path_show", show = !show);
+        if (ImGui.menuItem(I18n.get("vector3.motion_path.cameras"), "", cameras))
+            Preferences.set("motion_path_cameras", cameras = !cameras);
+        if (ImGui.menuItem(I18n.get("vector3.motion_path.shapes"), "", shapes))
+            Preferences.set("motion_path_shapes", shapes = !shapes);
         ImGui.setNextItemWidth(120);
-        ImGui.sliderInt(I18n.get("vector3.motion_path.interval"), INTERVAL, 1, 40);
+        ImGui.sliderInt(I18n.get("vector3.motion_path.interval"), INTERVAL, 1, MAX_INTERVAL);
+        if (!ImGui.isItemActive()) saveInterval();
         ImGui.endMenu();
+    }
+
+    private static int savedInterval() {
+        return Preferences.get("motion_path_interval", DEFAULT_INTERVAL, 1, MAX_INTERVAL);
+    }
+
+    private static void saveInterval() {
+        INTERVAL[0] = Math.clamp(INTERVAL[0], 1, MAX_INTERVAL);
+        if (INTERVAL[0] != savedInterval()) Preferences.set("motion_path_interval", INTERVAL[0]);
     }
 
     public static void clear() {
