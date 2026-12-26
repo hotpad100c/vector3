@@ -14,7 +14,7 @@ public final class FreezeBands {
         Holds holds = FreezePairs.holds(Timeline.scene());
         if (holds.isEmpty()) return;
         float top = rowsY + 2 - ClipProject.band();
-        float bottom = Math.max(rowsY + 2 + Timeline.scene().keyframeTracks.size() * lineHeight, Timeline.y() + Timeline.height());
+        float bottom = Math.max(rowsY + 2 + TrackGroups.rows(Timeline.scene()).count() * lineHeight, Timeline.y() + Timeline.height());
         float right = x + Timeline.width();
         for (Holds.Hold hold : holds.list()) {
             float start = Math.max(x, x + Timeline.xOf(hold.start()));

@@ -56,6 +56,8 @@ public final class Timeline {
 
     public static float dragStartMouseY() { return TimelineWindowAccessor.vector3$dragStartMouseY(); }
 
+    public static void setDragStartMouseY(float y) { TimelineWindowAccessor.vector3$setDragStartMouseY(y); }
+
     public static boolean grabbedKeyframe() { return TimelineWindowAccessor.vector3$grabbedKeyframe(); }
 
     public static int grabbedTrack() { return TimelineWindowAccessor.vector3$grabbedTrack(); }

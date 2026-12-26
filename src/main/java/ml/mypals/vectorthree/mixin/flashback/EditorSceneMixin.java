@@ -9,7 +9,9 @@ import com.moulberry.flashback.state.KeyframeTrack;
 import ml.mypals.vectorthree.core.expression.GlobalVariable;
 import ml.mypals.vectorthree.fb.expression.Globals;
 import ml.mypals.vectorthree.fb.editor.HistoryWindow;
+import ml.mypals.vectorthree.core.timeline.TrackGroup;
 import ml.mypals.vectorthree.fb.timeline.PlaybackRange;
+import ml.mypals.vectorthree.fb.timeline.TrackGroups;
 import ml.mypals.vectorthree.fb.shape.ShapeKeyframe;
 import ml.mypals.vectorthree.fb.prefab.PrefabGroupStore;
 import ml.mypals.vectorthree.fb.prefab.PrefabGroupHolder;
@@ -28,7 +30,7 @@ import java.util.function.Consumer;
 
 @Mixin(EditorScene.class)
 public class EditorSceneMixin implements PrefabGroupHolder.Scene, ClipProject.ClearableHistory,
-        HistoryWindow.SceneHistory, PlaybackRange.Holder,
+        HistoryWindow.SceneHistory, PlaybackRange.Holder, TrackGroups.SceneHolder,
         Globals.Holder, ml.mypals.vectorthree.fb.clips.ProjectLength.Holder {
     @Final
     @Shadow public List<KeyframeTrack> keyframeTracks;
@@ -37,9 +39,12 @@ public class EditorSceneMixin implements PrefabGroupHolder.Scene, ClipProject.Cl
     @Unique private int vector3$projectLength;
     // Saved with the scene by Flashback's reflective Gson.
     @Unique private GlobalVariable[] vector3$globals;
+    @Unique private TrackGroup[] vector3$trackGroups;
 
     @Override public GlobalVariable[] vector3$globals() { return vector3$globals; }
     @Override public void vector3$setGlobals(GlobalVariable[] globals) { vector3$globals = globals; }
+    @Override public TrackGroup[] vector3$trackGroups() { return vector3$trackGroups; }
+    @Override public void vector3$setTrackGroups(TrackGroup[] groups) { vector3$trackGroups = groups; }
     @Shadow @Final private EditorSceneHistory history;
 
     @Override

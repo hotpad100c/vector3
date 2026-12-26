@@ -4,6 +4,7 @@ import com.moulberry.flashback.state.EditorScene;
 import com.moulberry.flashback.state.EditorSceneHistoryEntry;
 import com.moulberry.flashback.state.KeyframeTrack;
 import ml.mypals.vectorthree.fb.editor.HistoryWindow;
+import ml.mypals.vectorthree.fb.timeline.TrackGroups;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -15,18 +16,19 @@ import java.util.Set;
 
 /**
  * History actions only rebuild tracks and keyframes, so a track an undo or redo brings back loses its
- * name and colour. Each push remembers those for the tracks it removes and adds; undo puts back
+ * name, colour and track group. Each push remembers those for the tracks it removes and adds; undo puts back
  * the removed ones, redo the added ones. Tracks the entry left alone keep their own fields untouched.
  */
 public final class PrefabHistory {
-    public record Meta(@Nullable String name, int colour) {
+    public record Meta(@Nullable String name, int colour, @Nullable String trackGroup) {
         static Meta of(KeyframeTrack track) {
-            return new Meta(track.customName, track.customColour);
+            return new Meta(track.customName, track.customColour, TrackGroups.tag(track));
         }
 
         void applyTo(KeyframeTrack track) {
             track.customName = name;
             track.customColour = colour;
+            TrackGroups.setTag(track, trackGroup);
         }
     }
 
@@ -66,7 +68,16 @@ public final class PrefabHistory {
     public static void refreshAdded(EditorScene scene, EditorSceneHistoryEntry entry) {
         Change change = changes(scene).get(entry);
         if (change == null) return;
-        change.added().replaceAll((index, meta) -> index < scene.keyframeTracks.size()
+        refresh(scene, change.added());
+    }
+
+    public static void refreshRemoved(EditorScene scene, EditorSceneHistoryEntry entry) {
+        Change change = changes(scene).get(entry);
+        if (change != null) refresh(scene, change.removed());
+    }
+
+    private static void refresh(EditorScene scene, Map<Integer, Meta> metas) {
+        metas.replaceAll((index, meta) -> index < scene.keyframeTracks.size()
                 ? Meta.of(scene.keyframeTracks.get(index)) : meta);
     }
 

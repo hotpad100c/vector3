@@ -51,6 +51,8 @@ public interface TimelineWindowAccessor {
 
     @Accessor("dragStartMouseY") static float vector3$dragStartMouseY() { throw new AssertionError(); }
 
+    @Accessor("dragStartMouseY") static void vector3$setDragStartMouseY(float y) { throw new AssertionError(); }
+
     @Accessor("grabbedKeyframe") static boolean vector3$grabbedKeyframe() { throw new AssertionError(); }
 
     @Accessor("grabbedKeyframeTrack") static int vector3$grabbedTrack() { throw new AssertionError(); }

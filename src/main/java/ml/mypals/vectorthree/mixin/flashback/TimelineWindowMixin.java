@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.ref.LocalIntRef;
 import com.moulberry.flashback.editor.ui.windows.TimelineWindow;
 import com.moulberry.flashback.keyframe.KeyframeType;
 import com.moulberry.flashback.playback.ReplayServer;
@@ -23,6 +24,7 @@ import ml.mypals.vectorthree.fb.timeline.ClipTimeline;
 import ml.mypals.vectorthree.fb.timeline.PropertiesPanel;
 import ml.mypals.vectorthree.fb.timeline.ShapeTimeline;
 import ml.mypals.vectorthree.fb.timeline.Timeline;
+import ml.mypals.vectorthree.fb.timeline.TrackLayout;
 import ml.mypals.vectorthree.fb.timeline.TrackScroll;
 import ml.mypals.vectorthree.fb.timeline.TrackTimeline;
 import org.objectweb.asm.Opcodes;
@@ -38,6 +40,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 
+import java.util.List;
 import java.util.TreeMap;
 
 @Mixin(value = TimelineWindow.class, remap = false)
@@ -207,17 +210,67 @@ public abstract class TimelineWindowMixin {
         TrackTimeline.copyDraggedTrack();
     }
 
-    // Flashback moves a dragged track up while its index is above 0; with the Clips track on top, row 1 is the ceiling.
-    @ModifyExpressionValue(method = "renderInner", at = @At(value = "FIELD", opcode = Opcodes.GETSTATIC, ordinal = 8,
+    // TrackReorder moves the dragged track instead: past a whole group at a time, and never above the Clips track.
+    @ModifyExpressionValue(method = "renderInner", at = @At(value = "FIELD", opcode = Opcodes.GETSTATIC, ordinal = 0,
             target = "Lcom/moulberry/flashback/editor/ui/windows/TimelineWindow;repositioningKeyframeTrack:I"))
-    private static int vector3$clipsCeiling(int index) {
-        return ClipTimeline.belowClips(index);
+    private static int vector3$reorderTracks(int index) {
+        return -1;
     }
 
-    @ModifyExpressionValue(method = "renderInner", at = @At(value = "FIELD", opcode = Opcodes.GETSTATIC, ordinal = 9,
-            target = "Lcom/moulberry/flashback/editor/ui/windows/TimelineWindow;repositioningKeyframeTrack:I"))
-    private static int vector3$clipsCeilingAgain(int index) {
-        return ClipTimeline.belowClips(index);
+    // Both track loops skip folded tracks here. The index is already on the stack, so 0 is what ends the loop.
+    @WrapOperation(method = "renderKeyframeElements", at = @At(value = "INVOKE", ordinal = 0, target = "Ljava/util/List;size()I"))
+    private static int vector3$placeTrackElements(List<?> tracks, Operation<Integer> original,
+            @Local(name = "trackIndex") LocalIntRef trackIndex, @Local(argsOnly = true, ordinal = 0) float panelX,
+            @Local(argsOnly = true, ordinal = 1) float panelY) {
+        int count = original.call(tracks), next = TrackLayout.nextVisible(trackIndex.get(), count);
+        trackIndex.set(next);
+        TrackLayout.placeCursor(next, panelX, panelY);
+        return next < count ? count : 0;
+    }
+
+    @WrapOperation(method = "renderKeyframes", at = @At(value = "INVOKE", ordinal = 0, target = "Ljava/util/List;size()I"))
+    private static int vector3$skipFoldedKeyframes(List<?> tracks, Operation<Integer> original,
+            @Local(name = "trackIndex") LocalIntRef trackIndex) {
+        int count = original.call(tracks), next = TrackLayout.nextVisible(trackIndex.get(), count);
+        trackIndex.set(next);
+        return next < count ? count : 0;
+    }
+
+    @ModifyExpressionValue(method = "renderKeyframes", at = @At(value = "CONSTANT", args = "floatValue=0.5"))
+    private static float vector3$keyframesInRow(float half, @Local(name = "trackIndex") int trackIndex) {
+        return half + TrackLayout.rowShift(trackIndex);
+    }
+
+    @WrapOperation(method = "renderKeyframeElements", at = @At(value = "INVOKE",
+            target = "Limgui/moulberry90/ImDrawList;addRectFilled(FFFFI)V"))
+    private static void vector3$colourInRow(ImDrawList drawList, float x0, float y0, float x1, float y1, int colour,
+            Operation<Void> original, @Local(name = "trackIndex") int trackIndex) {
+        float shift = TrackLayout.rowShift(trackIndex) * TrackLayout.lineHeight();
+        original.call(drawList, x0, y0 + shift, x1, y1 + shift, colour);
+    }
+
+    @ModifyExpressionValue(method = "handleClick", at = @At(value = "INVOKE", target = "Ljava/lang/Math;floor(D)D"))
+    private static double vector3$clickedTrack(double row) {
+        return TrackLayout.clickedTrack(row);
+    }
+
+    // The box covers rows, so Flashback goes over every track and vector3$onlyBoxedTracks picks the ones in it.
+    @ModifyExpressionValue(method = "releaseGrabbed", at = @At(value = "INVOKE", ordinal = 0, target = "Ljava/lang/Math;floor(D)D"))
+    private static double vector3$boxFirstRow(double row) {
+        TrackLayout.boxFrom(row);
+        return 0;
+    }
+
+    @ModifyExpressionValue(method = "releaseGrabbed", at = @At(value = "INVOKE", ordinal = 1, target = "Ljava/lang/Math;floor(D)D"))
+    private static double vector3$boxLastRow(double row) {
+        TrackLayout.boxTo(row);
+        return Integer.MAX_VALUE;
+    }
+
+    @ModifyExpressionValue(method = "releaseGrabbed", at = @At(value = "INVOKE",
+            target = "Lit/unimi/dsi/fastutil/ints/IntSet;isEmpty()Z"))
+    private static boolean vector3$onlyBoxedTracks(boolean empty, @Local(name = "trackIndex") int trackIndex) {
+        return empty || !TrackLayout.inBox(trackIndex);
     }
 
     @Inject(method = "renderKeyframeElements", at = @At("TAIL"))
