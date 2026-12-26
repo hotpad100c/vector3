@@ -3,6 +3,7 @@ package ml.mypals.vectorthree.mixin.flashback;
 import com.moulberry.flashback.keyframe.change.KeyframeChange;
 import com.moulberry.flashback.state.KeyframeTrack;
 import com.moulberry.flashback.state.RealTimeMapping;
+import ml.mypals.vectorthree.fb.shape.ShapeKeyframeType;
 import ml.mypals.vectorthree.fb.timeline.TrackManagement;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -22,6 +23,9 @@ public class KeyframeTrackManagementMixin implements TrackManagement.Holder {
 
     @Inject(method = "createKeyframeChange", at = @At("HEAD"), cancellable = true)
     private void vector3$applySolo(float tick, RealTimeMapping mapping, CallbackInfoReturnable<KeyframeChange> cir) {
-        if (!TrackManagement.audible((KeyframeTrack) (Object) this)) cir.setReturnValue(null);
+        KeyframeTrack track = (KeyframeTrack) (Object) this;
+        // Shapes keep moving, for their children's sake, and are hidden where they are applied.
+        if (track.keyframeType == ShapeKeyframeType.INSTANCE) return;
+        if (!TrackManagement.audible(track)) cir.setReturnValue(null);
     }
 }

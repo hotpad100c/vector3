@@ -19,8 +19,11 @@ public final class TrackManagement {
     public static void useScene(EditorScene scene) { activeScene = scene; }
     public static boolean locked(KeyframeTrack track) { return ((Holder) track).vector3$locked(); }
     public static boolean audible(KeyframeTrack track) {
-        if (activeScene == null || ((Holder) track).vector3$solo()) return true;
-        for (KeyframeTrack other : activeScene.keyframeTracks) {
+        return audible(activeScene, track);
+    }
+    public static boolean audible(EditorScene scene, KeyframeTrack track) {
+        if (scene == null || ((Holder) track).vector3$solo()) return true;
+        for (KeyframeTrack other : scene.keyframeTracks) {
             if (other.keyframeType == track.keyframeType && ((Holder) other).vector3$solo()) return false;
         }
         return true;
