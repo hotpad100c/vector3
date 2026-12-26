@@ -5,6 +5,7 @@ import com.moulberry.flashback.editor.ui.CustomImGuiWindowerSdl;
 import imgui.moulberry90.ImGuiIO;
 import imgui.moulberry90.flag.ImGuiKey;
 import it.unimi.dsi.fastutil.ints.IntSet;
+import ml.mypals.vectorthree.fb.Editors;
 import ml.mypals.vectorthree.fb.timeline.ShapeTimeline;
 import net.minecraft.client.input.InputQuirks;
 import org.lwjgl.sdl.SDLEvents;
@@ -29,6 +30,12 @@ public class ImGuiWindowerKeysMixin {
         boolean command = InputQuirks.REPLACE_CTRL_KEY_WITH_CMD_KEY ? superMod : ctrl;
         if (key == ImGuiKey.D && command && !this.gamePressedScancodes.contains(event.scancode())
                 && ShapeTimeline.claimsDuplicate()) cir.setReturnValue(false);
+    }
+
+    @Inject(method = "shouldPassToMinecraft", at = @At("HEAD"), cancellable = true)
+    private void vector3$keepTypedValueCancel(ImGuiIO io, SDL_KeyboardEvent event, int key, boolean shift, boolean ctrl,
+            boolean alt, boolean superMod, CallbackInfoReturnable<Boolean> cir) {
+        if (key == ImGuiKey.Escape && Editors.GIZMO_EDITOR.isTypingValue()) cir.setReturnValue(false);
     }
 
     // Ctrl is also sprint, so its release can go to the game only and leave ImGui believing it is still held.

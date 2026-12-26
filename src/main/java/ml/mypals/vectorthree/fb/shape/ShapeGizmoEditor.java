@@ -1063,6 +1063,8 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
     private ShapeState typedStart;
     private Map<GroupTransform.Member, ShapeState> typedGroupStart;
 
+    public boolean isTypingValue() { return typedInput.active(); }
+
     private void typedValue(boolean inViewport) {
         boolean editing = dragging == null && !isScreenSpace() && (grouped() || keyframe != null);
         typedInput.frame(inViewport, editing ? typedTarget : null);
