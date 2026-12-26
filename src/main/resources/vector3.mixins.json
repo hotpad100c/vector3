@@ -86,6 +86,7 @@
 		"flashback.KeyframeTrackCurveMixin",
 		"flashback.KeyframeSubtypeAdapterMixin",
 		"flashback.KeyframeGroupMixin",
+		"flashback.KeyframeTrackFoldGroupMixin",
 		"flashback.KeyframeTrackGroupMixin",
 		"flashback.KeyframeTrackManagementMixin",
 		"flashback.KeyframeTrackChannelMixin",

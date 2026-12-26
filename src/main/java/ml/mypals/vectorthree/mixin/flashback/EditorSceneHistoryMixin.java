@@ -94,6 +94,17 @@ public class EditorSceneHistoryMixin implements ClipProject.ResettableHistory, m
         vector3$lastActiveId = 0;
     }
 
+    // The tracks this step is about to take away may have been renamed or grouped since; undoing it back needs that.
+    @Inject(method = "undo", at = @At("HEAD"))
+    private void vector3$beforeUndo(EditorScene scene, Consumer<String> description, CallbackInfo ci) {
+        if (position > 0) PrefabHistory.refreshAdded(scene, entries.get(position - 1));
+    }
+
+    @Inject(method = "redo", at = @At("HEAD"))
+    private void vector3$beforeRedo(EditorScene scene, Consumer<String> description, CallbackInfo ci) {
+        if (position < entries.size()) PrefabHistory.refreshRemoved(scene, entries.get(position));
+    }
+
     @Inject(method = "undo", at = @At("RETURN"))
     private void vector3$restoreUndoneTracks(EditorScene scene, Consumer<String> description, CallbackInfo ci) {
         if (position < vector3$positionBefore) PrefabHistory.undone(scene, entries.get(position));

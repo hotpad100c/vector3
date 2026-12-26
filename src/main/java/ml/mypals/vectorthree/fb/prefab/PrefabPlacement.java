@@ -34,6 +34,7 @@ import ml.mypals.vectorthree.fb.custom.CustomKeyframe;
 import ml.mypals.vectorthree.core.shape.ShapeState;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.world.phys.Vec3;
+import ml.mypals.vectorthree.fb.timeline.TrackGroups;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -210,11 +211,16 @@ public final class PrefabPlacement {
         }
         if (span == null) return;
         Prefab world = PrefabCoordinates.toWorld(prefab, gizmo.transform());
+        List<String> trackGroups = span.tracks().stream()
+                .map(index -> TrackGroups.groupOf(scene, scene.keyframeTracks.get(index))).distinct().toList();
         List<Integer> indices = new ArrayList<>();
         EditorSceneHistoryEntry entry = PrefabGroups.replace(scene, span, world, startTick.get(), timeScale[0], indices);
         scene.push(entry);
         PrefabGroups.groups(scene).put(editing, span.group().withPlacement(gizmo.transform(), timeScale[0], startTick.get()));
         PrefabGroups.finishTracks(scene, world, indices, editing);
+        if (trackGroups.size() == 1) {
+            TrackGroups.assign(indices.stream().map(scene.keyframeTracks::get).toList(), trackGroups.getFirst());
+        }
         PrefabHistory.refreshAdded(scene, entry);
     }
 

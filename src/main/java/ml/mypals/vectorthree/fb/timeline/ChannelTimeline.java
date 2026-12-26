@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import ml.mypals.vectorthree.core.timeline.TrackRows;
 import ml.mypals.vectorthree.fb.channel.ChannelMasks;
 import ml.mypals.vectorthree.fb.channel.ChannelRows;
 import ml.mypals.vectorthree.fb.channel.ChannelSpec;
@@ -205,8 +206,10 @@ public final class ChannelTimeline {
         float lineHeight = ImGui.getTextLineHeightWithSpacing() + ImGui.getStyle().getItemSpacingY();
         float size = Timeline.keyframeSize();
         ImDrawList drawList = ImGui.getWindowDrawList();
-        for (int row = 0; row < Timeline.scene().keyframeTracks.size(); row++) {
-            KeyframeTrack track = Timeline.scene().keyframeTracks.get(row);
+        TrackRows rows = TrackGroups.rows(Timeline.scene());
+        for (int row = 0; row < rows.count(); row++) {
+            if (rows.trackAt(row) == TrackRows.NONE) continue;
+            KeyframeTrack track = Timeline.scene().keyframeTracks.get(rows.trackAt(row));
             if (!Channels.enabled(track)) continue;
             ChannelSpec spec = Channels.spec(track.keyframeType);
             float middle = y + 2 + row * lineHeight + lineHeight / 2;

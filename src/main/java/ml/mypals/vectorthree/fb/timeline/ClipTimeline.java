@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import ml.mypals.vectorthree.core.Mod;
+import ml.mypals.vectorthree.core.timeline.TrackRows;
 import ml.mypals.vectorthree.fb.clips.ClipKeyframeType;
 import ml.mypals.vectorthree.mixin.flashback.GrabMovementInfoAccessor;
 import ml.mypals.vectorthree.fb.clips.ClipProject;
@@ -36,7 +37,7 @@ public final class ClipTimeline {
     }
 
     public static float bandHeight(float totalTrackHeight) {
-        return totalTrackHeight + ClipProject.band();
+        return totalTrackHeight + ClipProject.band() + TrackLayout.hiddenHeight();
     }
 
     static boolean clipsDirty;
@@ -181,8 +182,11 @@ public final class ClipTimeline {
             return;
         }
         if (!Timeline.mouseInTimeline()) return;
-        for (int row = 0; row < Timeline.scene().keyframeTracks.size() && hoverTrack < 0; row++) {
-            KeyframeTrack track = Timeline.scene().keyframeTracks.get(row);
+        TrackRows rows = TrackGroups.rows(Timeline.scene());
+        for (int row = 0; row < rows.count() && hoverTrack < 0; row++) {
+            int index = rows.trackAt(row);
+            if (index == TrackRows.NONE) continue;
+            KeyframeTrack track = Timeline.scene().keyframeTracks.get(index);
             if (!trimmable(track)) continue;
             float bottom = rowsY + 2 + (row + 1) * lineHeight;
             float top = bottom - lineHeight - (track.keyframeType == ClipKeyframeType.INSTANCE ? ClipProject.band() : 0);
@@ -195,7 +199,7 @@ public final class ClipTimeline {
                 int edge = Math.abs(Timeline.mouseX() - left) <= 5 ? -1 : Math.abs(Timeline.mouseX() - right) <= 5 ? 1
                         : Timeline.mouseX() > left && Timeline.mouseX() < right ? 0 : NO_EDGE;
                 if (edge == NO_EDGE) continue;
-                hoverTrack = row;
+                hoverTrack = index;
                 hoverTick = entry.getKey();
                 hoverEdge = edge;
                 if (edge != 0) break;
@@ -351,10 +355,5 @@ public final class ClipTimeline {
                 Mod.LOGGER.warn("Could not apply the clip changes", exception);
             }
         }
-    }
-
-    public static int belowClips(int index) {
-        List<KeyframeTrack> tracks = Timeline.scene().keyframeTracks;
-        return !tracks.isEmpty() && tracks.getFirst().keyframeType == ClipKeyframeType.INSTANCE ? index - 1 : index;
     }
 }

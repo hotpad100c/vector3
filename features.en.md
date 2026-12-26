@@ -121,6 +121,7 @@ Vector3 is an extension mod for [Flashback](https://modrinth.com/mod/flashback) 
   - **Property Copy/Paste**: `Ctrl+Right-Click` or drag-select properties in the Properties panel (`Ctrl+C` / `Ctrl+V`) to paste matching property names across keyframes or different shape types; persists in `config/vector3/property_clipboard.json`.
   - **Wheel Scrolling**: When the tracks overflow the window, use the wheel over the track names, or `Alt` + wheel over the keyframes, to scroll them up and down.
   - **Track Management**: Multi-select tracks to reorder or delete; supports Track Lock, same-type Solo, and a dedicated "Track Manager" window.
+  - **Track Groups**: Right-click a track name to put the selected tracks in a group with its own header row. Click the group name to fold or unfold it; a folded header still marks where the keyframes are. Right-click the name to rename or dissolve the group (tracks and keyframes stay), and drag its handle to move the whole group. Folding only changes the display, not playback or export; groups and their folded state are saved with the replay. Independent of the keyframe groups above.
 - **Playback & Export Fixes**: Real-time scrubbing preview, In/Out (`I`/`O`) loop playback, fixed marquee selection offset and click-through windows, frame-accurate video texture decoding during export, and aligned start offsets for partial-range exports.
 
 ## Per-Property Keyframing

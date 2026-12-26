@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.IntUnaryOperator;
+import ml.mypals.vectorthree.core.timeline.TrackRows;
 import ml.mypals.vectorthree.fb.Editors;
 import ml.mypals.vectorthree.fb.channel.Channels;
 import ml.mypals.vectorthree.fb.clips.ClipKeyframeType;
@@ -185,23 +186,27 @@ public final class TrackTimeline {
         FreezeBands.draw(drawList, x, y, lineHeight);
         dragGroup(x, y, mouseX);
         ClipTimeline.clipEdges(x, y, lineHeight);
-        for (int row = 0; row < Timeline.scene().keyframeTracks.size(); row++) {
-            float top = y + 2 + row * lineHeight;
-            if (Channels.enabled(Timeline.scene().keyframeTracks.get(row))) {
+        TrackRows rows = TrackGroups.rows(Timeline.scene());
+        TrackGroupHeaders.drawBars(drawList, rows, x, y + 2, lineHeight);
+        List<Integer> visible = rows.visibleTracks(0, Integer.MAX_VALUE);
+        for (int index : visible) {
+            KeyframeTrack track = Timeline.scene().keyframeTracks.get(index);
+            float top = y + 2 + rows.rowOf(index) * lineHeight;
+            if (Channels.enabled(track)) {
                 drawList.addRectFilled(x, top, x + Timeline.width(), top + lineHeight, ChannelTimeline.CHANNEL_TINT);
             }
-            if (TrackManagement.locked(Timeline.scene().keyframeTracks.get(row))) {
+            if (TrackManagement.locked(track)) {
                 drawList.addRectFilled(x, top, x + Timeline.width(), top + lineHeight, ChannelTimeline.LOCKED_TINT);
             }
-            if (ExpressionBindings.any(Timeline.scene().keyframeTracks.get(row))) {
+            if (ExpressionBindings.any(track)) {
                 drawList.addText(x + Timeline.width() - ImGui.calcTextSizeX("fx") - 4, top + (lineHeight - ImGui.getTextLineHeight()) / 2,
                         ImGui.getColorU32(imgui.moulberry90.flag.ImGuiCol.TextDisabled), "fx");
             }
         }
-        drawRepeats(drawList, x, y, lineHeight);
-        for (int row = 0; row < Timeline.scene().keyframeTracks.size(); row++) {
-            if (ml.mypals.vectorthree.fb.timeline.TrackManagement.audible(Timeline.scene().keyframeTracks.get(row))) continue;
-            float top = y + 2 + row * lineHeight;
+        drawRepeats(drawList, rows, x, y, lineHeight);
+        for (int index : visible) {
+            if (TrackManagement.audible(Timeline.scene().keyframeTracks.get(index))) continue;
+            float top = y + 2 + rows.rowOf(index) * lineHeight;
             drawList.addRectFilled(x, top, x + Timeline.width(), top + lineHeight, 0x70000000);
         }
         drawTrackMoveTargets(drawList, x, y, lineHeight, trackMovePlan(y));
@@ -210,17 +215,20 @@ public final class TrackTimeline {
             float left = x + Timeline.xOf(span.firstTick()) - 5;
             float right = Math.max(left + 10, x + Timeline.xOf(span.lastTick()) + 5);
             int colour = groupColour(span.group().id());
-            for (int row : span.tracks()) {
-                float top = y + 2 + row * lineHeight;
+            List<Integer> tracks = span.tracks().stream().filter(track -> rows.rowOf(track) != TrackRows.NONE)
+                    .sorted(java.util.Comparator.comparing(rows::rowOf)).toList();
+            if (tracks.isEmpty()) continue;
+            for (int track : tracks) {
+                float top = y + 2 + rows.rowOf(track) * lineHeight;
                 drawList.addRectFilled(left, top, right, top + lineHeight, (colour & 0x00FFFFFF) | 0x28000000, 3);
             }
-            float top = y + 2 + span.tracks().getFirst() * lineHeight;
+            float top = y + 2 + rows.rowOf(tracks.getFirst()) * lineHeight;
             drawList.addRectFilled(left, top, right, top + barHeight, (colour & 0x00FFFFFF) | 0xD0000000, 2);
             drawList.addText(ImGui.getFont(), (int) Math.max(8, barHeight), left + 3, top - 1, 0xFF000000, span.group().name());
             groupHandles.add(new PrefabGroups.Handle(span.group().id(), left, top, right, top + barHeight, -1));
-            for (int row : span.tracks()) {
-                float rowTop = y + 2 + row * lineHeight;
-                groupHandles.add(new PrefabGroups.Handle(span.group().id(), left, rowTop, right, rowTop + lineHeight, row));
+            for (int track : tracks) {
+                float rowTop = y + 2 + rows.rowOf(track) * lineHeight;
+                groupHandles.add(new PrefabGroups.Handle(span.group().id(), left, rowTop, right, rowTop + lineHeight, track));
             }
         }
     }
@@ -232,7 +240,8 @@ public final class TrackTimeline {
 
     public static TrackMove.Plan trackMovePlan(float rowsY) {
         if (!Timeline.grabbedKeyframe() || Timeline.scene() == null) return null;
-        return TrackMove.plan(Timeline.scene(), Timeline.selected(), rowAt(Timeline.mouseY(), rowsY) - Timeline.grabbedTrack(), null);
+        return TrackMove.plan(Timeline.scene(), Timeline.selected(), rowAt(Timeline.mouseY(), rowsY)
+                - TrackGroups.rows(Timeline.scene()).rowOf(Timeline.grabbedTrack()), null);
     }
 
     public static TrackMove.Plan groupMovePlan(float rowsY) {
@@ -245,9 +254,11 @@ public final class TrackTimeline {
                                                      TrackMove.Plan plan) {
         if (plan == null) return;
         int colour = plan.valid() ? 0x00FFC850 : 0x003C3CFF;
+        TrackRows rows = TrackGroups.rows(Timeline.scene());
         for (int target : new java.util.TreeSet<>(plan.targets().values())) {
             if (target < 0) continue;
-            float top = y + 2 + target * lineHeight;
+            int row = plan.creates(target) ? rows.count() + target - plan.trackCount() : rows.rowOf(target);
+            float top = y + 2 + row * lineHeight;
             drawList.addRectFilled(x, top, x + Timeline.width(), top + lineHeight, colour | 0x30000000, 3);
             drawList.addRect(x, top, x + Timeline.width(), top + lineHeight, colour | 0xA0000000, 3);
             if (plan.creates(target)) {
@@ -365,11 +376,11 @@ public final class TrackTimeline {
         }
         if (!ImGui.getIO().getKeyAlt() && TrackSelection.contains(original) && TrackSelection.size() > 1) {
             Timeline.setRepositioningTrack(-1);
-            trackGroupDrag = true;
-            trackDragY = Timeline.mouseY();
+            TrackReorder.grab(original);
             return;
         }
         TrackSelection.only(original);
+        TrackReorder.grab(original);
         if (!ImGui.getIO().getKeyAlt()) return;
         if (original.keyframeType == ClipKeyframeType.INSTANCE || original.keyframeType == SkipKeyframeType.INSTANCE) return;
         Timeline.upgradeToSceneWrite();
@@ -378,6 +389,8 @@ public final class TrackTimeline {
         copy.enabled = original.enabled;
         copy.customName = original.customName;
         copy.customColour = original.customColour;
+        TrackGroups.setTag(copy, TrackGroups.tag(original));
+        TrackLayout.refresh();
         Timeline.setRepositioningTrack(index + 1);
         Timeline.selected().clear();
         Timeline.keyframesChanged();
@@ -386,28 +399,21 @@ public final class TrackTimeline {
     static float trackPressX;
     static float trackPressY = Float.NaN;
     static boolean trackBoxing;
-    static boolean trackGroupDrag;
-    static float trackDragY;
 
     public static void selectTracks(float panelX, float panelY, int middleX) {
         List<KeyframeTrack> tracks = Timeline.scene().keyframeTracks;
+        TrackLayout.revealSelection(rowsTop(panelY));
         TrackSelection.prune(Timeline.scene());
         if (!Timeline.selected().isEmpty()) TrackSelection.clear();
         float lineHeight = ImGui.getTextLineHeightWithSpacing() + ImGui.getStyle().getItemSpacingY();
-        float top = panelY + 6 - (lineHeight - ImGui.getTextLineHeight()) / 2;
+        float top = rowsTop(panelY);
         ImDrawList drawList = ImGui.getWindowDrawList();
 
-        if (trackGroupDrag) {
-            if (!ImGui.isMouseDown(0)) {
-                trackGroupDrag = false;
-            } else {
-                while (Timeline.mouseY() - trackDragY > lineHeight / 2 && moveTracks(1, lineHeight)) trackDragY += lineHeight;
-                while (Timeline.mouseY() - trackDragY < -lineHeight / 2 && moveTracks(-1, lineHeight)) trackDragY -= lineHeight;
-            }
-        }
+        TrackReorder.frame();
+        TrackGroupHeaders.draw(TrackLayout.refresh(), panelX, panelY, top, panelX + middleX);
 
         boolean overPanel = ImGui.isWindowHovered() && Timeline.mouseX() >= panelX && Timeline.mouseX() < middleX && Timeline.mouseY() >= panelY;
-        if (ImGui.isMouseClicked(0) && overPanel && !ImGui.isAnyItemHovered() && Timeline.repositioningTrack() < 0 && !trackGroupDrag) {
+        if (ImGui.isMouseClicked(0) && overPanel && !ImGui.isAnyItemHovered() && Timeline.repositioningTrack() < 0 && !TrackReorder.active()) {
             trackPressX = Timeline.mouseX();
             trackPressY = Timeline.mouseY();
             trackBoxing = false;
@@ -424,16 +430,15 @@ public final class TrackTimeline {
                     float minX = Math.min(Timeline.mouseX(), trackPressX), maxX = Math.max(Timeline.mouseX(), trackPressX);
                     drawList.addRectFilled(minX, minY, maxX, maxY, 0x30E0A040);
                     drawList.addRect(minX, minY, maxX, maxY, 0xA0E0A040);
-                    int first = Math.max(0, (int) Math.floor((minY - top) / lineHeight));
-                    int last = Math.min(tracks.size() - 1, (int) Math.floor((maxY - top) / lineHeight));
-                    TrackSelection.box(first <= last ? tracks.subList(first, last + 1) : List.of());
+                    TrackSelection.box(TrackLayout.refresh().visibleTracks((int) Math.floor((minY - top) / lineHeight),
+                            (int) Math.floor((maxY - top) / lineHeight)).stream().map(tracks::get).toList());
                     Timeline.clearKeyframeSelection();
                 }
             } else {
                 if (!trackBoxing) {
-                    int row = (int) Math.floor((trackPressY - top) / lineHeight);
-                    KeyframeTrack hit = row >= 0 && row < tracks.size() ? tracks.get(row) : null;
-                    TrackSelection.click(tracks, hit, ctrl, shift);
+                    int index = TrackLayout.refresh().trackAt((int) Math.floor((trackPressY - top) / lineHeight));
+                    KeyframeTrack hit = index == TrackRows.NONE ? null : tracks.get(index);
+                    TrackSelection.click(TrackSelection.visible(Timeline.scene()), hit, ctrl, shift);
                     if (hit != null) Timeline.clearKeyframeSelection();
                 }
                 trackPressY = Float.NaN;
@@ -441,17 +446,14 @@ public final class TrackTimeline {
             }
         }
 
-        for (int row = 0; row < tracks.size(); row++) {
-            KeyframeTrack track = tracks.get(row);
-            float rowTop = top + row * lineHeight + (Timeline.repositioningTrack() == row ? Timeline.mouseY() - Timeline.dragStartMouseY() : track.animatedOffsetInUi);
+        TrackRows rows = TrackLayout.refresh();
+        for (int index : rows.visibleTracks(0, Integer.MAX_VALUE)) {
+            KeyframeTrack track = tracks.get(index);
+            float rowTop = top + rows.rowOf(index) * lineHeight
+                    + (Timeline.repositioningTrack() == index ? Timeline.mouseY() - Timeline.dragStartMouseY() : track.animatedOffsetInUi);
             if (Channels.enabled(track)) drawList.addRectFilled(panelX, rowTop, middleX, rowTop + lineHeight, ChannelTimeline.CHANNEL_TINT);
             if (TrackManagement.locked(track)) drawList.addRectFilled(panelX, rowTop, middleX, rowTop + lineHeight, ChannelTimeline.LOCKED_TINT);
-        }
-        for (int row = 0; row < tracks.size(); row++) {
-            KeyframeTrack track = tracks.get(row);
-            if (!TrackSelection.contains(track)) continue;
-            float rowTop = top + row * lineHeight + (Timeline.repositioningTrack() == row ? Timeline.mouseY() - Timeline.dragStartMouseY() : track.animatedOffsetInUi);
-            drawList.addRectFilled(panelX, rowTop, middleX, rowTop + lineHeight, 0x38E0A040);
+            if (TrackSelection.contains(track)) drawList.addRectFilled(panelX, rowTop, middleX, rowTop + lineHeight, 0x38E0A040);
         }
 
         if (!TrackSelection.isEmpty() && !ImGui.getIO().getWantTextInput() && ImGui.isKeyPressed(ImGuiKey.Delete, false)
@@ -463,14 +465,6 @@ public final class TrackTimeline {
             Timeline.clearKeyframeSelection();
             Timeline.keyframesChanged();
         }
-    }
-
-    public static boolean moveTracks(int direction, float lineHeight) {
-        Timeline.upgradeToSceneWrite();
-        if (!TrackSelection.move(Timeline.scene(), direction, lineHeight)) return false;
-        Timeline.clearKeyframeSelection();
-        Timeline.state().markDirty();
-        return true;
     }
 
     public static int groupColour(String groupId) {
@@ -485,6 +479,10 @@ public final class TrackTimeline {
             if (handle.row() < 0 || !nearKeyframe(handle.row(), mouseX)) return handle.groupId();
         }
         return null;
+    }
+
+    private static float rowsTop(float panelY) {
+        return panelY + 6 - (TrackLayout.lineHeight() - ImGui.getTextLineHeight()) / 2;
     }
 
     public static boolean nearKeyframe(int row, float mouseX) {
@@ -503,6 +501,7 @@ public final class TrackTimeline {
     public static void trackPopupItems(int trackIndex) {
         List<SelectedKeyframes> targets = groupTargets(trackIndex);
         String current = sharedGroup(targets);
+        TrackGroupHeaders.trackItems(trackIndex);
         createGroupItem(trackIndex);
         List<PrefabGroups.Span> spans = PrefabGroups.spans(Timeline.scene());
         if (!spans.isEmpty() && ImGui.beginMenu(I18n.get("vector3.prefab.track.add_to_group"))) {
@@ -544,15 +543,15 @@ public final class TrackTimeline {
         ImGui.endMenu();
     }
 
-    public static void drawRepeats(ImDrawList drawList, float x, float y, float lineHeight) {
+    public static void drawRepeats(ImDrawList drawList, TrackRows rows, float x, float y, float lineHeight) {
         float right = x + Timeline.width();
-        for (int row = 0; row < Timeline.scene().keyframeTracks.size(); row++) {
-            KeyframeTrack track = Timeline.scene().keyframeTracks.get(row);
+        for (int index : rows.visibleTracks(0, Integer.MAX_VALUE)) {
+            KeyframeTrack track = Timeline.scene().keyframeTracks.get(index);
             TrackRepeat repeat = TrackRepeat.of(track);
             if (repeat == TrackRepeat.NONE || track.keyframesByTick.size() < 2) continue;
             int first = track.keyframesByTick.firstKey(), span = track.keyframesByTick.lastKey() - first;
             if (span <= 0) continue;
-            float top = y + 2 + row * lineHeight, middle = top + lineHeight / 2, radius = Timeline.keyframeSize() * 0.45f;
+            float top = y + 2 + rows.rowOf(index) * lineHeight, middle = top + lineHeight / 2, radius = Timeline.keyframeSize() * 0.45f;
             int colour = track.enabled ? 0x55FFFFFF : 0x30FFFFFF;
             for (int cycle = 1; cycle < 2000; cycle++) {
                 int base = first + cycle * span;

@@ -42,8 +42,21 @@ public final class TrackSelection {
     }
 
     public static void prune(EditorScene scene) {
-        selected.removeIf(track -> !scene.keyframeTracks.contains(track));
-        if (anchor != null && !scene.keyframeTracks.contains(anchor)) anchor = null;
+        if (selected.isEmpty() && anchor == null) return;
+        List<KeyframeTrack> visible = visible(scene);
+        selected.retainAll(visible);
+        if (anchor != null && !visible.contains(anchor)) anchor = null;
+    }
+
+    public static List<KeyframeTrack> visible(EditorScene scene) {
+        List<KeyframeTrack> tracks = new ArrayList<>();
+        for (int index : TrackGroups.rows(scene).visibleTracks(0, Integer.MAX_VALUE)) tracks.add(scene.keyframeTracks.get(index));
+        return tracks;
+    }
+
+    public static void replace(Collection<KeyframeTrack> tracks) {
+        clear();
+        selected.addAll(tracks);
     }
 
     public static void only(KeyframeTrack track) {
@@ -82,29 +95,8 @@ public final class TrackSelection {
         selected.addAll(tracks);
     }
 
-    public static boolean move(EditorScene scene, int direction, float lineHeight) {
-        List<KeyframeTrack> tracks = scene.keyframeTracks;
-        int count = tracks.size(), floor = count > 0 && tracks.getFirst().keyframeType == ClipKeyframeType.INSTANCE ? 1 : 0;
-        if (tracks.subList(floor, count).stream().noneMatch(TrackSelection::movable)) return false;
-        if (count - floor < 2 || movable(tracks.get(direction < 0 ? floor : count - 1))) return false;
-        if (direction < 0) {
-            for (int i = floor + 1; i < count; i++) swapIfSelected(tracks, i, i - 1, direction, lineHeight);
-        } else {
-            for (int i = count - 2; i >= floor; i--) swapIfSelected(tracks, i, i + 1, direction, lineHeight);
-        }
-        return true;
-    }
-
-    private static boolean movable(KeyframeTrack track) {
+    static boolean movable(KeyframeTrack track) {
         return selected.contains(track) && track.keyframeType != ClipKeyframeType.INSTANCE && !TrackManagement.locked(track);
-    }
-
-    private static void swapIfSelected(List<KeyframeTrack> tracks, int index, int target, int direction, float lineHeight) {
-        KeyframeTrack moving = tracks.get(index), other = tracks.get(target);
-        if (!movable(moving) || movable(other)) return;
-        Collections.swap(tracks, index, target);
-        moving.animatedOffsetInUi -= direction * lineHeight;
-        other.animatedOffsetInUi += direction * lineHeight;
     }
 
     public static @Nullable EditorSceneHistoryEntry delete(EditorScene scene) {

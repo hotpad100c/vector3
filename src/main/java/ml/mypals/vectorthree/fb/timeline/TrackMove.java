@@ -1,5 +1,6 @@
 package ml.mypals.vectorthree.fb.timeline;
 
+import ml.mypals.vectorthree.core.timeline.TrackRows;
 import ml.mypals.vectorthree.fb.clips.ClipKeyframeType;
 import ml.mypals.vectorthree.fb.prefab.PrefabGroups;
 import com.moulberry.flashback.editor.SelectedKeyframes;
@@ -37,6 +38,7 @@ public final class TrackMove {
             @Nullable IntUnaryOperator retime) {
         if (rowDelta == 0 || selection.isEmpty()) return null;
         int count = scene.keyframeTracks.size();
+        TrackRows rows = TrackGroups.rows(scene);
         Set<Long> moving = new HashSet<>();
         for (SelectedKeyframes selected : selection) {
             for (int tick : selected.keyframeTicks()) moving.add(key(selected.trackIndex(), tick));
@@ -44,8 +46,10 @@ public final class TrackMove {
         boolean valid = true;
         Map<Integer, Integer> raw = new LinkedHashMap<>();
         for (SelectedKeyframes selected : selection) {
-            int source = selected.trackIndex(), target = source + rowDelta;
-            if (source < 0 || source >= count) return null;
+            int source = selected.trackIndex(), row = rows.rowOf(source);
+            if (row == TrackRows.NONE) return null;
+            int beyond = row + rowDelta - rows.count();
+            int target = beyond >= 0 ? count + beyond : rows.trackAt(row + rowDelta);
             KeyframeType<?> type = scene.keyframeTracks.get(source).keyframeType;
             if (target < 0 || type == ClipKeyframeType.INSTANCE) {
                 valid = false;
