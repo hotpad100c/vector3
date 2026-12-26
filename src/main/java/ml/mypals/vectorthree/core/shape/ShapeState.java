@@ -285,6 +285,14 @@ public record ShapeState(
                 wireframe, areaOptions, bypassShaders, mount, particle, screen, blast);
     }
 
+    public ShapeState withVisible(boolean visible) {
+        return new ShapeState(shapeType, shapeId, x, y, z, pitch, yaw, roll,
+                scaleX, scaleY, scaleZ, sizeX, sizeY, sizeZ, segments, lineWidth,
+                color, points, text, model, blockProperties, parentShapeId, seeThrough, visible,
+                outline, outlineColor, videoStartTick, playAudio, manualPlayback, noLoop, playbackSeconds, name,
+                wireframe, areaOptions, bypassShaders, mount, particle, screen, blast);
+    }
+
     public ShapeState withScreen(boolean screen) {
         return new ShapeState(shapeType, shapeId, x, y, z, pitch, yaw, roll,
                 scaleX, scaleY, scaleZ, sizeX, sizeY, sizeZ, segments, lineWidth,

@@ -12,6 +12,7 @@ import com.moulberry.flashback.state.KeyframeTrack;
 import com.moulberry.flashback.state.RealTimeMapping;
 import ml.mypals.vectorthree.fb.shape.ShapeHold;
 import ml.mypals.vectorthree.fb.shape.ShapeKeyframeType;
+import ml.mypals.vectorthree.fb.timeline.TrackManagement;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -29,8 +30,12 @@ public abstract class EditorStateShapeMixin {
             Operation<KeyframeChange> original, @Local(argsOnly = true) long stamp,
             @Share("shapeTracks") LocalRef<Map<String, List<KeyframeTrack>>> shapeTracks) {
         KeyframeChange change = original.call(track, tick, mapping);
-        if (change != null || track.keyframeType != ShapeKeyframeType.INSTANCE) return change;
-        if (shapeTracks.get() == null) shapeTracks.set(ShapeHold.tracksByShape(getCurrentScene(stamp)));
-        return ShapeHold.change(track, shapeTracks.get(), tick, mapping);
+        if (track.keyframeType != ShapeKeyframeType.INSTANCE) return change;
+        EditorScene scene = getCurrentScene(stamp);
+        if (change == null) {
+            if (shapeTracks.get() == null) shapeTracks.set(ShapeHold.tracksByShape(scene));
+            change = ShapeHold.change(track, shapeTracks.get(), tick, mapping);
+        }
+        return TrackManagement.audible(scene, track) ? change : ShapeKeyframeType.hidden(change);
     }
 }

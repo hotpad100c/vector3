@@ -21,6 +21,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3fc;
 
 import java.util.List;
@@ -39,6 +40,11 @@ public final class ShapeKeyframeType extends CustomKeyframeType<ShapeState> {
 
     private ShapeKeyframeType() {
         super(ID, "vector3.keyframe_type.name", ShapeState.class);
+    }
+
+    public static @Nullable KeyframeChange hidden(@Nullable KeyframeChange change) {
+        return change instanceof CustomKeyframeChange custom && custom.value() instanceof ShapeState state && state.visible()
+                ? INSTANCE.changeOf(state.withVisible(false)) : change;
     }
 
     public static void register() { CustomKeyframes.register(INSTANCE); }
