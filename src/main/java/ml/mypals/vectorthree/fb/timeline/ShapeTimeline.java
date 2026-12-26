@@ -1,6 +1,7 @@
 package ml.mypals.vectorthree.fb.timeline;
 
 import com.moulberry.flashback.editor.SelectedKeyframes;
+import com.moulberry.flashback.editor.ui.ReplayUI;
 import com.moulberry.flashback.editor.ui.windows.TimelineWindow;
 import com.moulberry.flashback.ext.MinecraftExt;
 import com.moulberry.flashback.keyframe.Keyframe;
@@ -282,15 +283,22 @@ public final class ShapeTimeline {
         PropertiesWindow.requestFocus();
     }
 
+    private static boolean shapeShortcutsReady;
+
+    public static boolean claimsDuplicate() {
+        return shapeShortcutsReady && !ReplayUI.isMovingCamera();
+    }
+
     public static void shapeShortcuts() {
-        if (ImGui.getIO().getWantTextInput() || Timeline.selected().isEmpty()
-                || Editors.GIZMO_EDITOR.isDragging() || Editors.CAMERA_GIZMO.isDragging()) return;
-        if (!ShapeGizmoEditor.mouseInViewport() && !ShapeManagerWindow.isHovered()) return;
+        shapeShortcutsReady = !ImGui.getIO().getWantTextInput() && !Timeline.selected().isEmpty()
+                && !Editors.GIZMO_EDITOR.isDragging() && !Editors.CAMERA_GIZMO.isDragging()
+                && (ShapeGizmoEditor.mouseInViewport() || ShapeManagerWindow.isHovered())
+                && !ShapeCommands.shapesIn(Timeline.scene(), Timeline.selected()).isEmpty();
+        if (!shapeShortcutsReady) return;
         boolean duplicate = ImGui.getIO().getKeyCtrl() && ImGui.isKeyPressed(ImGuiKey.D, false);
         boolean delete = ImGui.isKeyPressed(ImGuiKey.Delete, false);
         if (!duplicate && !delete) return;
         Set<String> shapes = ShapeCommands.shapesIn(Timeline.scene(), Timeline.selected());
-        if (shapes.isEmpty()) return;
         Timeline.upgradeToSceneWrite();
         if (duplicate) {
             ShapeCommands.Duplicate copy = ShapeCommands.duplicate(Timeline.scene(), shapes);
