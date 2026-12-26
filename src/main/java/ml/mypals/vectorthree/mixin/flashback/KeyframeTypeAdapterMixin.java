@@ -4,6 +4,8 @@ import ml.mypals.vectorthree.fb.curve.SpeedCurves;
 import ml.mypals.vectorthree.fb.prefab.PrefabGroups;
 import com.google.gson.*;
 import com.moulberry.flashback.keyframe.Keyframe;
+import com.moulberry.flashback.keyframe.impl.TimelapseKeyframe;
+import com.moulberry.flashback.keyframe.impl.TrackEntityKeyframe;
 import ml.mypals.vectorthree.fb.custom.CustomKeyframe;
 import ml.mypals.vectorthree.fb.custom.CustomKeyframeType;
 import ml.mypals.vectorthree.fb.custom.CustomKeyframes;
@@ -21,6 +23,12 @@ public class KeyframeTypeAdapterMixin {
     private void vector3$serialize(Keyframe keyframe, Type type, JsonSerializationContext context,
             CallbackInfoReturnable<JsonElement> cir) {
         if (keyframe instanceof CustomKeyframe<?> custom) cir.setReturnValue(CustomKeyframes.write(custom, context));
+        // Flashback reads these two here but throws when writing them.
+        else if (keyframe instanceof TrackEntityKeyframe || keyframe instanceof TimelapseKeyframe) {
+            JsonObject json = context.serialize(keyframe).getAsJsonObject();
+            json.add("interpolation_type", context.serialize(keyframe.interpolationType()));
+            cir.setReturnValue(json);
+        }
     }
 
     @Inject(method = "deserialize(Lcom/google/gson/JsonElement;Ljava/lang/reflect/Type;Lcom/google/gson/JsonDeserializationContext;)Lcom/moulberry/flashback/keyframe/Keyframe;", at = @At("HEAD"), cancellable = true, remap = false)

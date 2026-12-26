@@ -2,11 +2,14 @@ package ml.mypals.vectorthree.mcp.tools;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
+import com.moulberry.flashback.combo_options.TrackingBodyPart;
 import ml.mypals.vectorthree.core.camera.shake.ShakeParams;
 import ml.mypals.vectorthree.core.fade.ScreenVFX;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Arrays;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 final class KeyframeNotes {
     private static final Gson GSON = new Gson();
@@ -39,6 +42,11 @@ final class KeyframeNotes {
             case "CAMERA" -> "position is the camera entity's feet; the lens is 1.62 blocks higher. Write \"eye\": [x, y, z] "
                     + "instead of \"position\" to place the lens directly. yaw/pitch/roll are degrees.";
             case "CAMERA_ORBIT" -> "Orbits center at distance; yaw/pitch are degrees. vector3_tilt_x / vector3_tilt_z tilt the orbit plane (degrees).";
+            case "TRACK_ENTITY" -> "The camera follows an entity. target is its uuid (list_entities); bodyPart is one of "
+                    + Arrays.stream(TrackingBodyPart.values()).map(Enum::name).collect(Collectors.joining(", "))
+                    + "; yawOffset/pitchOffset/roll are degrees; positionOffset is in world axes, viewOffset turns with the camera. "
+                    + "Optional: vector3_model_part follows one model part instead of bodyPart (a part name from list_pose_parts), and "
+                    + "vector3_follow_part_rotation true also turns the camera with that part.";
             case "CAMERA_SHAKE" -> "vector3_shake adds roll shake (rollFrequency, rollAmplitude), position shake along the camera's axes in metres "
                     + "(positionFrequency, positionX/Y/Z), fractal noise (octaves 1-" + ShakeParams.MAX_OCTAVES + ", roughness 0-1) and seed. "
                     + "Presets (copy the values):" + presets();
