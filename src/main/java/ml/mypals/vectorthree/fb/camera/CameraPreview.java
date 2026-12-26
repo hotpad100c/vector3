@@ -18,6 +18,7 @@ import imgui.moulberry90.type.ImBoolean;
 import ml.mypals.vectorthree.mc.compat.IrisCompat;
 import ml.mypals.vectorthree.core.port.Ports;
 import ml.mypals.vectorthree.fb.editor.PersistentWindow;
+import ml.mypals.vectorthree.fb.editor.Preferences;
 import ml.mypals.vectorthree.mc.camera.PreviewPass;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -33,8 +34,8 @@ public final class CameraPreview {
     private static boolean fresh;
     private static volatile long renders;
     private static @Nullable String problem;
-    private static final ImBoolean withShaders = new ImBoolean(false);
-    private static final ImBoolean detachMainView = new ImBoolean(true);
+    private static final ImBoolean withShaders = new ImBoolean(Preferences.get("camera_preview_shaders", false));
+    private static final ImBoolean detachMainView = new ImBoolean(Preferences.get("camera_preview_detach", true));
     private static @Nullable PreviewPass.Shot shot;
 
     private CameraPreview() {}
@@ -181,10 +182,12 @@ public final class CameraPreview {
         ImGui.setNextWindowSize(360, 240, ImGuiCond.FirstUseEver);
         if (ImGui.begin(WINDOW.title(I18n.get("vector3.camera_preview.title")), WINDOW.open(),
                 ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse)) {
-            ImGui.checkbox(I18n.get("vector3.camera_preview.detach"), detachMainView);
+            if (ImGui.checkbox(I18n.get("vector3.camera_preview.detach"), detachMainView))
+                Preferences.set("camera_preview_detach", detachMainView.get());
             if (ImGui.isItemHovered()) ImGui.setTooltip(I18n.get("vector3.camera_preview.detach.tooltip"));
             if (IrisCompat.isPackInUse()) {
-                ImGui.checkbox(I18n.get("vector3.camera_preview.with_shaders"), withShaders);
+                if (ImGui.checkbox(I18n.get("vector3.camera_preview.with_shaders"), withShaders))
+                    Preferences.set("camera_preview_shaders", withShaders.get());
                 if (ImGui.isItemHovered()) ImGui.setTooltip(I18n.get("vector3.camera_preview.with_shaders.tooltip"));
             }
             float width = ImGui.getContentRegionAvailX(), height = ImGui.getContentRegionAvailY();

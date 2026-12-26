@@ -2,6 +2,7 @@ package ml.mypals.vectorthree.fb.shape;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import imgui.moulberry90.ImGui;
+import ml.mypals.vectorthree.fb.editor.Preferences;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -11,6 +12,7 @@ public enum GizmoMode {
 
     private static GizmoMode current = MOVE;
     private static GizmoMode pressedNow;
+    private static boolean localSpace = Preferences.get("gizmo_local_space", false);
     private static final Set<Integer> held = new HashSet<>();
 
     public static GizmoMode current() {
@@ -19,6 +21,15 @@ public enum GizmoMode {
 
     public static void set(GizmoMode mode) {
         current = mode;
+    }
+
+    public static boolean localSpace() {
+        return localSpace;
+    }
+
+    public static void setLocalSpace(boolean local) {
+        localSpace = local;
+        Preferences.set("gizmo_local_space", local);
     }
 
     public static void pollShortcuts(boolean blocked) {

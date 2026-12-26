@@ -75,7 +75,6 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
     private ShapeKeyframe keyframe;
     private Consumer<ShapeState> commit = state -> {};
     private GizmoMode mode = GizmoMode.MOVE;
-    private boolean localSpace;
     private String layoutKey = "";
     private Handle hovered;
     private Handle dragging;
@@ -297,7 +296,7 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
 
     private Vec3 groupPivot() {
         Map<GroupTransform.Member, ShapeState> states = currentGroupStates();
-        if (localSpace) return center(states.get(group.getFirst()));
+        if (GizmoMode.localSpace()) return center(states.get(group.getFirst()));
         Set<String> ids = groupShapeIds();
         List<ShapeState> movers = states.values().stream().filter(state -> !GroupTransform.followsSelected(state, ids)).toList();
         return GroupTransform.pivot(movers.isEmpty() ? states.values() : movers);
@@ -349,14 +348,14 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
                 if (point == null) return null;
                 double degrees = Math.toDegrees(wrapAngle(angleOnPlane(point.subtract(dragOrigin), dragAxis) - dragAngle));
                 double turned = snap ? Math.round(degrees / ANGLE_STEP) * ANGLE_STEP : degrees;
-                return transformGroup(starts, start -> GroupTransform.rotate(start, dragOrigin, dragAxis, axis, turned, localSpace));
+                return transformGroup(starts, start -> GroupTransform.rotate(start, dragOrigin, dragAxis, axis, turned, GizmoMode.localSpace()));
             }
             case SCALE_AXIS, SCALE_UNIFORM -> {
                 double delta = axisParameter(ray, dragOrigin, dragAxis) - dragParameter;
                 double factor = Math.max(0.001, 1 + delta / Math.max(0.05, scaleAt(dragOrigin) * 3));
                 double scaled = snap ? Math.max(0.1, Math.round(factor * 10) / 10.0) : factor;
                 Vec3 worldAxis = dragging.operation() == Operation.SCALE_AXIS ? dragAxis : null;
-                return transformGroup(starts, start -> GroupTransform.scale(start, dragOrigin, worldAxis, axis, scaled, localSpace));
+                return transformGroup(starts, start -> GroupTransform.scale(start, dragOrigin, worldAxis, axis, scaled, GizmoMode.localSpace()));
             }
             default -> {
                 return null;
@@ -426,15 +425,15 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
     }
 
     private void setSpaceButton(String label, boolean local) {
-        if (ImGui.radioButton(label + "##shape_gizmo_space", localSpace == local) && localSpace != local) {
-            localSpace = local;
+        if (ImGui.radioButton(label + "##shape_gizmo_space", GizmoMode.localSpace() == local) && GizmoMode.localSpace() != local) {
+            GizmoMode.setLocalSpace(local);
             dragging = null;
             if (keyframe != null) updateHandles(previewState == null ? keyframe.value : previewState);
         }
     }
 
     private boolean usesLocalAxes(ShapeState state) {
-        return mode == GizmoMode.GEOMETRY ? !usesAbsolutePoints(state) : localSpace;
+        return mode == GizmoMode.GEOMETRY ? !usesAbsolutePoints(state) : GizmoMode.localSpace();
     }
 
     private Vec3 gizmoAxis(ShapeState state, Axis axis) {
@@ -1127,9 +1126,9 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         Vec3 worldAxis = axis == Axis.NONE ? null : axis(axis);
         return switch (mode) {
             case MOVE -> axis == Axis.NONE ? start : GroupTransform.move(start,
-                    (localSpace ? localAxis(start, axis) : worldAxis).scale(value));
-            case ROTATE -> axis == Axis.NONE ? start : GroupTransform.rotate(start, pivot, worldAxis, index, value, localSpace);
-            case SCALE -> GroupTransform.scale(start, pivot, worldAxis, index, Math.max(0.001, value), localSpace);
+                    (GizmoMode.localSpace() ? localAxis(start, axis) : worldAxis).scale(value));
+            case ROTATE -> axis == Axis.NONE ? start : GroupTransform.rotate(start, pivot, worldAxis, index, value, GizmoMode.localSpace());
+            case SCALE -> GroupTransform.scale(start, pivot, worldAxis, index, Math.max(0.001, value), GizmoMode.localSpace());
             default -> start;
         };
     }

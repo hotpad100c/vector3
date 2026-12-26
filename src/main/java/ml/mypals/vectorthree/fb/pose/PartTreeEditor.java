@@ -8,6 +8,7 @@ import ml.mypals.vectorthree.core.pose.EntityPose;
 import ml.mypals.vectorthree.core.pose.PartTree;
 import ml.mypals.vectorthree.fb.Editors;
 import ml.mypals.vectorthree.fb.channel.ChannelRows;
+import ml.mypals.vectorthree.fb.editor.Preferences;
 import net.minecraft.client.resources.language.I18n;
 import org.jetbrains.annotations.Nullable;
 
@@ -21,7 +22,7 @@ import java.util.Set;
 
 final class PartTreeEditor {
     private static final ImString FILTER = new ImString(64);
-    private static boolean editedOnly;
+    private static boolean editedOnly = Preferences.get("pose_edited_only", false);
     private static int bulk;
     private static @Nullable String lastFocus;
 
@@ -63,7 +64,8 @@ final class PartTreeEditor {
         ImGui.setNextItemWidth(Math.max(80, ImGui.getContentRegionAvailX() * 0.45f));
         ImGui.inputTextWithHint("##part_filter", I18n.get("vector3.entity_pose.filter"), FILTER);
         ImGui.sameLine();
-        if (ImGui.checkbox(I18n.get("vector3.entity_pose.edited_only"), editedOnly)) editedOnly = !editedOnly;
+        if (ImGui.checkbox(I18n.get("vector3.entity_pose.edited_only"), editedOnly))
+            Preferences.set("pose_edited_only", editedOnly = !editedOnly);
         if (ImGui.button(I18n.get("vector3.entity_pose.expand_all"))) bulk = 1;
         ImGui.sameLine();
         if (ImGui.button(I18n.get("vector3.entity_pose.collapse_all"))) bulk = -1;
