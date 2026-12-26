@@ -103,6 +103,7 @@
 		"flashback.ReplayUIAccessor",
 		"flashback.ReplayUIDualMixin",
 		"flashback.ImGuiWindowerDualMixin",
+		"flashback.ImGuiWindowerKeysMixin",
 		"flashback.ImplB3DAccessor",
 		"flashback.ImplB3DDualMixin",
 		"flashback.ReplayReaderCompatMixin",
