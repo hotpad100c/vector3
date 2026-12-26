@@ -31,6 +31,8 @@ public interface TimelineWindowAccessor {
 
     @Accessor("y") static float vector3$y() { throw new AssertionError(); }
 
+    @Accessor("middleX") static int vector3$middleX() { throw new AssertionError(); }
+
     @Accessor("width") static float vector3$width() { throw new AssertionError(); }
 
     @Accessor("height") static float vector3$height() { throw new AssertionError(); }

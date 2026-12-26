@@ -36,6 +36,8 @@ public final class Timeline {
 
     public static float y() { return TimelineWindowAccessor.vector3$y(); }
 
+    public static int middleX() { return TimelineWindowAccessor.vector3$middleX(); }
+
     public static float width() { return TimelineWindowAccessor.vector3$width(); }
 
     public static float height() { return TimelineWindowAccessor.vector3$height(); }
