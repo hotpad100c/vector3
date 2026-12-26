@@ -1,6 +1,7 @@
 package ml.mypals.vectorthree.fb.custom;
 
 import com.moulberry.flashback.editor.ui.ReplayUI;
+import com.google.gson.JsonObject;
 import com.moulberry.flashback.keyframe.Keyframe;
 import com.moulberry.flashback.keyframe.KeyframeType;
 import com.moulberry.flashback.keyframe.change.KeyframeChange;
@@ -53,6 +54,12 @@ public abstract class CustomKeyframeType<T> implements KeyframeType<CustomKeyfra
 
     protected T sanitize(T value) {
         return value;
+    }
+
+    protected void written(JsonObject keyframe) {}
+
+    protected JsonObject upgrade(JsonObject keyframe) {
+        return keyframe;
     }
 
     protected CustomKeyframe<T> newKeyframe(T value, InterpolationType interpolation) {

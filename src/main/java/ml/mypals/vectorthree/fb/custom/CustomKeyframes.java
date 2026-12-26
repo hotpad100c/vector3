@@ -42,10 +42,12 @@ public final class CustomKeyframes implements JsonSerializer<CustomKeyframe<?>>,
         PrefabGroups.writeGroup(keyframe, json);
         SpeedCurves.write(keyframe, json);
         ml.mypals.vectorthree.fb.channel.ChannelMasks.write(keyframe, json);
+        keyframe.type().written(json);
         return json;
     }
 
-    public static <T> CustomKeyframe<T> read(CustomKeyframeType<T> type, JsonObject json, JsonDeserializationContext context) {
+    public static <T> CustomKeyframe<T> read(CustomKeyframeType<T> type, JsonObject saved, JsonDeserializationContext context) {
+        JsonObject json = type.upgrade(saved);
         T value = context.deserialize(json.get(type.valueField()), type.valueType());
         if (value == null) throw new JsonParseException("Missing value for " + type.id() + " keyframe");
         InterpolationType interpolation = json.has("interpolation_type")

@@ -83,8 +83,8 @@ public final class ShapeTools {
     private static String notes(String type) {
         String placement = switch (type) {
             case "block" -> "x/y/z is the block's minimum corner, like a block position.";
-            case "line", "line_strip" -> "points are world coordinates (x/y/z does not move them); lineWidth is in screen pixels.";
-            case "arrow" -> "points are world coordinates (x/y/z does not move them); lineWidth is in blocks (0.05-0.2 is typical).";
+            case "line", "line_strip" -> "points are relative to x/y/z (rotation and scale apply too); lineWidth is in screen pixels.";
+            case "arrow" -> "points are relative to x/y/z (rotation and scale apply too); lineWidth is in blocks (0.05-0.2 is typical).";
             case "area", "blast" -> "points[0] and points[1] are the source region's corners in world coordinates; "
                     + "x/y/z is where the centre of the copy goes. While visible is false the source blocks stay in place.";
             case "text" -> "x/y/z is the centre. text.billboard: FIXED, VERTICAL, HORIZONTAL or ALL. text.inAnimation / outAnimation: "
@@ -92,7 +92,7 @@ public final class ShapeTools {
                     + ".ttf/.otf path such as C:/Windows/Fonts/arial.ttf. text.value accepts JSON text or section-sign formatting.";
             default -> "x/y/z is the shape's centre; sizeX/Y/Z are its dimensions in blocks.";
         };
-        return placement + " With parentShapeId set, x/y/z, rotation, scale and line points are in the parent's local space. "
+        return placement + " With parentShapeId set, x/y/z, rotation and scale are in the parent's local space. "
                 + "visible is per shape: hiding a parent does not hide its children. Booleans such as visible switch exactly at the "
                 + "keyframe that changes them. Rotations are degrees.";
     }
