@@ -1,6 +1,8 @@
 package ml.mypals.vectorthree.mc.shape.media;
 
 import ml.mypals.vectorthree.core.Mod;
+import ml.mypals.vectorthree.core.shape.media.FrameCache;
+import ml.mypals.vectorthree.core.shape.media.VideoBudget;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import org.bytedeco.javacv.FFmpegFrameGrabber;
@@ -12,16 +14,14 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
-import java.util.Map;
-import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 final class VideoFrameSource {
     private static final double SEEK_THRESHOLD_SECONDS = 1.0;
     private static final double REVERSE_WINDOW_SECONDS = 1.0;
-    private static final long CACHE_BYTES = 192L << 20;
+    private static final AtomicInteger OPEN = new AtomicInteger();
     private static final long LOADING_DELAY_NANOS = 250_000_000L;
 
     private final Thread thread;
@@ -48,7 +48,14 @@ final class VideoFrameSource {
     }
 
     private VideoFrameSource(String file) {
-        thread = new Thread(() -> runDecodeLoop(file), "vector3-video-decode");
+        int decoderThreads = VideoBudget.decoderThreads(Runtime.getRuntime().availableProcessors(), OPEN.incrementAndGet());
+        thread = new Thread(() -> {
+            try {
+                runDecodeLoop(file, decoderThreads);
+            } finally {
+                OPEN.decrementAndGet();
+            }
+        }, "vector3-video-decode");
         thread.setDaemon(true);
         thread.start();
     }
@@ -120,7 +127,7 @@ final class VideoFrameSource {
         return true;
     }
 
-    private void runDecodeLoop(String file) {
+    private void runDecodeLoop(String file, int decoderThreads) {
         FFmpegFrameGrabber grabber;
         try {
             Path path = Path.of(file);
@@ -129,6 +136,7 @@ final class VideoFrameSource {
             grabber = new FFmpegFrameGrabber(path.toFile());
             // RGBA bytes read as little-endian ints are already the ABGR NativeImage wants.
             grabber.setPixelFormat(avutil.AV_PIX_FMT_RGBA);
+            grabber.setVideoOption("threads", Integer.toString(decoderThreads));
             grabber.start();
         } catch (Exception exception) {
             Mod.LOGGER.warn("Could not open video file {}", file, exception);
@@ -160,14 +168,10 @@ final class VideoFrameSource {
     // Decoders only run forwards, so going backwards decodes a window before the target once and then
     // serves the following backward steps from this cache. A cached frame at t shows for requests in
     // (t - interval, t], the same "first frame at or after" rule forward decoding uses. Decode thread only.
-    private final TreeMap<Double, int[]> cache = new TreeMap<>();
-    private final ArrayDeque<int[]> spare = new ArrayDeque<>();
-    private int[] previousPublished;
+    private final FrameCache cache = new FrameCache();
 
     private void decodeUntilClosed(FFmpegFrameGrabber grabber, String file) throws InterruptedException {
         double interval = grabber.getFrameRate() > 0 ? 1 / grabber.getFrameRate() : 1 / 30.0;
-        int maxFrames = Math.clamp(CACHE_BYTES / (4L * width * height), 4, 120);
-        double reverseWindow = Math.min(REVERSE_WINDOW_SECONDS, (maxFrames - 2) * interval);
         double lastDecodedSeconds = -1;
         double lastRequested = Double.NaN;
         while (!closed) {
@@ -181,12 +185,15 @@ final class VideoFrameSource {
                         servedId = id;
                         requestLock.notifyAll();
                     } else {
+                        cache.trim(seconds, maxFrames());
                         requestLock.wait(200);
                     }
                     continue;
                 }
             }
             lastRequested = seconds;
+            int maxFrames = maxFrames();
+            double reverseWindow = Math.min(REVERSE_WINDOW_SECONDS, (maxFrames - 2) * interval);
             try {
                 if (serveCached(seconds, interval)) continue;
 
@@ -208,8 +215,7 @@ final class VideoFrameSource {
 
                     int[] target = null;
                     Frame frame;
-                    while ((frame = grabber.grab()) != null) {
-                        if (frame.image == null) continue;
+                    while ((frame = grabber.grabImage()) != null) {
                         lastDecodedSeconds = frame.timestamp / 1_000_000.0;
                         boolean reached = lastDecodedSeconds >= seconds - 1.0e-4;
                         if (reached || backward && lastDecodedSeconds > windowStart - interval) {
@@ -219,9 +225,10 @@ final class VideoFrameSource {
                         }
                         if (reached) break;
                     }
-                    if (target == null && !cache.isEmpty()) target = cache.lastEntry().getValue();
+                    if (target != null && !backward) cache.keepOnly(target);
+                    if (target == null) target = cache.last();
                     if (target != null) publish(target);
-                    trimCache(seconds, maxFrames);
+                    cache.trim(seconds, maxFrames);
                 } catch (Exception exception) {
                     Mod.LOGGER.warn("Video seek/decode failed for {} at {}s, skipping", file, seconds, exception);
                     lastDecodedSeconds = -1;
@@ -237,31 +244,25 @@ final class VideoFrameSource {
         }
     }
 
+    private int maxFrames() {
+        return VideoBudget.reverseFrames(Runtime.getRuntime().maxMemory(), OPEN.get(), 4L * width * height);
+    }
+
     private boolean serveCached(double seconds, double interval) {
-        Map.Entry<Double, int[]> entry = cache.ceilingEntry(seconds - 1.0e-4);
-        if (entry == null || entry.getKey() - seconds >= interval) return false;
-        publish(entry.getValue());
+        int[] pixels = cache.find(seconds, interval);
+        if (pixels == null) return false;
+        publish(pixels);
         return true;
     }
 
     private void publish(int[] pixels) {
-        int[] current = latestFrame.getAndSet(pixels);
-        if (current == pixels) return;
-        previousPublished = current;
+        if (latestFrame.getAndSet(pixels) == pixels) return;
+        cache.show(pixels);
         frameVersion.incrementAndGet();
     }
 
-    private void trimCache(double seconds, int maxFrames) {
-        while (cache.size() > maxFrames) {
-            int[] evicted = seconds - cache.firstKey() > cache.lastKey() - seconds
-                    ? cache.pollFirstEntry().getValue() : cache.pollLastEntry().getValue();
-            // The render thread may still be copying the shown or just-replaced frame.
-            if (evicted != latestFrame.get() && evicted != previousPublished && spare.size() < 4) spare.push(evicted);
-        }
-    }
-
     private int[] copyPixels(Frame frame) {
-        int[] pixels = spare.isEmpty() ? new int[width * height] : spare.pop();
+        int[] pixels = cache.acquire(width * height);
         ByteBuffer bytes = ((ByteBuffer) frame.image[0]).duplicate().order(ByteOrder.LITTLE_ENDIAN);
         int copyWidth = Math.min(width, frame.imageWidth), copyHeight = Math.min(height, frame.imageHeight);
         int stride = frame.imageStride;
