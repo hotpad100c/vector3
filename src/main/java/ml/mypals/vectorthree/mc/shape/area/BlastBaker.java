@@ -1,21 +1,26 @@
 package ml.mypals.vectorthree.mc.shape.area;
 
-import com.mojang.blaze3d.vertex.QuadInstance;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
+import net.fabricmc.fabric.api.client.model.loading.v1.wrapper.WrapperBlockStateModel;
+import net.fabricmc.fabric.api.client.renderer.v1.Renderer;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
+import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadView;
+import net.fabricmc.fabric.api.client.renderer.v1.render.AltModelBlockRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
-import net.minecraft.client.renderer.block.BlockQuadOutput;
 import net.minecraft.client.renderer.block.FluidRenderer;
-import net.minecraft.client.renderer.block.ModelBlockRenderer;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
-import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -27,6 +32,7 @@ import org.jspecify.annotations.NonNull;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 final class BlastBaker {
     static final int MAX_BLOCKS = 32768;
@@ -54,12 +60,12 @@ final class BlastBaker {
 
     record Result(List<Piece> pieces, boolean truncated) {}
 
-    private final ModelBlockRenderer modelRenderer;
+    private final AltModelBlockRenderer modelRenderer;
     private final FluidRenderer fluidRenderer;
 
     BlastBaker() {
         Minecraft minecraft = Minecraft.getInstance();
-        this.modelRenderer = new ModelBlockRenderer(true, true, minecraft.getBlockColors());
+        this.modelRenderer = Renderer.get().altModelBlockRenderer(true, true, minecraft.getBlockColors());
         this.fluidRenderer = new FluidRenderer(minecraft.getModelManager().getFluidStateModelSet());
     }
 
@@ -92,7 +98,9 @@ final class BlastBaker {
                         Output output = new Output(at);
                         if (!state.isAir()) {
                             var model = Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state);
-                            modelRenderer.tesselateBlock(output, 0, 0, 0, view, at, state, model, at.asLong());
+                            QuadEmitter emitter = Renderer.get().quadEmitter(quad ->
+                                    quad.buffer(OverlayTexture.NO_OVERLAY, output.blocks[Output.index(quad.chunkLayer())]));
+                            modelRenderer.tesselateBlock(emitter, 0, 0, 0, view, at, state, new ConnectedModel(model, region), at.asLong());
                             output.finish();
                         }
                         if (!fluid.isEmpty()) {
@@ -147,7 +155,7 @@ final class BlastBaker {
         return null;
     }
 
-    private static final class Output implements BlockQuadOutput, FluidRenderer.Output {
+    private static final class Output implements FluidRenderer.Output {
         final Layer solid = new Layer(), cutout = new Layer(), translucent = new Layer();
         private final Recorder[] blocks;
         private final Recorder[] fluids;
@@ -161,11 +169,6 @@ final class BlastBaker {
 
         private static int index(ChunkSectionLayer layer) {
             return layer == ChunkSectionLayer.TRANSLUCENT ? 2 : layer == ChunkSectionLayer.CUTOUT ? 1 : 0;
-        }
-
-        @Override
-        public void put(float x, float y, float z, BakedQuad quad, QuadInstance instance) {
-            blocks[index(quad.materialInfo().layer())].putBlockBakedQuad(x, y, z, quad, instance);
         }
 
         @Override
@@ -257,6 +260,45 @@ final class BlastBaker {
 
         void finish() {
             flush();
+        }
+    }
+
+    // Faces open at rest connect to the region like terrain; those a neighbour hides come from the block on its own,
+    // since a connected model leaves them out and the blast uncovers them.
+    private static final class ConnectedModel extends WrapperBlockStateModel {
+        private final AreaBakeView region;
+
+        ConnectedModel(BlockStateModel model, AreaBakeView region) {
+            super(model);
+            this.region = region;
+        }
+
+        @Override
+        public void emitQuads(QuadEmitter emitter, BlockAndTintGetter isolated, BlockPos pos, BlockState state,
+                              RandomSource random, Predicate<Direction> cullTest) {
+            boolean[] hidden = new boolean[6];
+            boolean anyHidden = false;
+            for (Direction face : Direction.values()) {
+                hidden[face.ordinal()] = !Block.shouldRenderFace(state, region.getBlockState(pos.relative(face)), face);
+                anyHidden |= hidden[face.ordinal()];
+            }
+            emitter.pushTransform(quad -> !onHiddenFace(quad, hidden));
+            super.emitQuads(emitter, region, pos, state, random, face -> face != null && hidden[face.ordinal()]);
+            emitter.popTransform();
+            if (!anyHidden) return;
+            random.setSeed(pos.asLong());
+            emitter.pushTransform(quad -> onHiddenFace(quad, hidden));
+            super.emitQuads(emitter, isolated, pos, state, random, face -> face != null && !hidden[face.ordinal()]);
+            emitter.popTransform();
+        }
+
+        private static boolean onHiddenFace(QuadView quad, boolean[] hidden) {
+            Direction face = quad.lightFace();
+            if (!hidden[face.ordinal()]) return false;
+            int axis = face.getAxis().ordinal();
+            float plane = face.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : 0;
+            for (int v = 0; v < 4; v++) if (Math.abs(quad.posByIndex(v, axis) - plane) >= 1.0e-4f) return false;
+            return true;
         }
     }
 
