@@ -3,16 +3,16 @@ package ml.mypals.vectorthree.mc.shape.media;
 import ml.mypals.vectorthree.core.Mod;
 import ml.mypals.vectorthree.core.shape.media.FrameCache;
 import ml.mypals.vectorthree.core.shape.media.VideoBudget;
-import com.mojang.blaze3d.platform.NativeImage;
+import ml.mypals.vectorthree.core.shape.media.VideoFrame;
+import ml.mypals.vectorthree.core.shape.media.VideoResolution;
 import net.minecraft.client.Minecraft;
 import org.bytedeco.javacv.FFmpegFrameGrabber;
 import org.bytedeco.javacv.Frame;
 import org.bytedeco.ffmpeg.global.avutil;
-import org.lwjgl.system.MemoryUtil;
+import org.jetbrains.annotations.Nullable;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.IntBuffer;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -23,11 +23,14 @@ final class VideoFrameSource {
     private static final double REVERSE_WINDOW_SECONDS = 1.0;
     private static final AtomicInteger OPEN = new AtomicInteger();
     private static final long LOADING_DELAY_NANOS = 250_000_000L;
+    private static final long SHARPEN_DELAY_NANOS = 150_000_000L;
 
     private final Thread thread;
     private final Object requestLock = new Object();
     private volatile boolean closed;
-    private volatile double requestedSeconds;
+    private double requestedSeconds;
+    private int requestedLevel;
+    private boolean requestedExact;
     private long requestId;
     private long servedId = -1;
 
@@ -38,7 +41,7 @@ final class VideoFrameSource {
     private volatile int height = 1;
     private volatile double durationSeconds;
 
-    private final AtomicReference<int[]> latestFrame = new AtomicReference<>();
+    private final AtomicReference<VideoFrame> latestFrame = new AtomicReference<>();
     private final AtomicLong frameVersion = new AtomicLong();
     private long consumedVersion = -1;
 
@@ -72,12 +75,13 @@ final class VideoFrameSource {
     int height() { return height; }
     double duration() { return durationSeconds; }
 
-    void requestSeconds(double seconds) {
+    // Exact requests never accept a frame coarser than asked for; others show it until a sharper one is worth decoding.
+    void request(double seconds, int level, boolean exact) {
         synchronized (requestLock) {
-            if (seconds != requestedSeconds) {
-                requestedSeconds = seconds;
-                requestId++;
-            }
+            if (seconds != requestedSeconds || exact && (!requestedExact || level < requestedLevel)) requestId++;
+            requestedSeconds = seconds;
+            requestedLevel = level;
+            requestedExact = exact;
             requestLock.notifyAll();
         }
     }
@@ -107,24 +111,11 @@ final class VideoFrameSource {
         return true;
     }
 
-    boolean pollFrame(NativeImage target) {
+    @Nullable VideoFrame pollFrame() {
         long version = frameVersion.get();
-        if (version == consumedVersion) return false;
-        int[] pixels = latestFrame.get();
-        if (pixels == null) return false;
-        if (target.getWidth() == width && target.getHeight() == height) {
-            MemoryUtil.memIntBuffer(target.getPointer(), width * height).put(0, pixels);
-            consumedVersion = version;
-            return true;
-        }
-        int copyWidth = Math.min(width, target.getWidth());
-        int copyHeight = Math.min(height, target.getHeight());
-        for (int y = 0; y < copyHeight; y++) {
-            int row = y * width;
-            for (int x = 0; x < copyWidth; x++) target.setPixelABGR(x, y, pixels[row + x]);
-        }
+        if (version == consumedVersion) return null;
         consumedVersion = version;
-        return true;
+        return latestFrame.get();
     }
 
     private void runDecodeLoop(String file, int decoderThreads) {
@@ -169,18 +160,27 @@ final class VideoFrameSource {
     // serves the following backward steps from this cache. A cached frame at t shows for requests in
     // (t - interval, t], the same "first frame at or after" rule forward decoding uses. Decode thread only.
     private final FrameCache cache = new FrameCache();
+    private int level;
 
     private void decodeUntilClosed(FFmpegFrameGrabber grabber, String file) throws InterruptedException {
         double interval = grabber.getFrameRate() > 0 ? 1 / grabber.getFrameRate() : 1 / 30.0;
         double lastDecodedSeconds = -1;
         double lastRequested = Double.NaN;
+        long requestedSince = 0;
+        int sharpenedTo = Integer.MAX_VALUE;
         while (!closed) {
             double seconds;
             long id;
+            int wanted;
+            boolean exact, sharpen;
             synchronized (requestLock) {
                 seconds = requestedSeconds;
                 id = requestId;
-                if (seconds == lastRequested) {
+                wanted = requestedLevel;
+                exact = requestedExact;
+                sharpen = seconds == lastRequested && coarserThan(wanted) && wanted < sharpenedTo
+                        && (exact || System.nanoTime() - requestedSince > SHARPEN_DELAY_NANOS);
+                if (seconds == lastRequested && !sharpen) {
                     if (servedId != id) {
                         servedId = id;
                         requestLock.notifyAll();
@@ -191,17 +191,30 @@ final class VideoFrameSource {
                     continue;
                 }
             }
-            lastRequested = seconds;
-            int maxFrames = maxFrames();
-            double reverseWindow = Math.min(REVERSE_WINDOW_SECONDS, (maxFrames - 2) * interval);
+            if (sharpen) {
+                sharpenedTo = wanted;
+                seconds = Math.min(seconds, latestFrame.get().seconds());
+            } else {
+                lastRequested = seconds;
+                requestedSince = System.nanoTime();
+                sharpenedTo = Integer.MAX_VALUE;
+            }
+            if (sharpen || exact) cache.dropCoarserThan(wanted);
             try {
                 if (serveCached(seconds, interval)) continue;
+                if (level != wanted) {
+                    level = wanted;
+                    grabber.setImageWidth(VideoResolution.scaled(width, level));
+                    grabber.setImageHeight(VideoResolution.scaled(height, level));
+                }
+                int maxFrames = maxFrames();
+                double reverseWindow = Math.min(REVERSE_WINDOW_SECONDS, (maxFrames - 2) * interval);
 
                 // A single bad seek/grab must not kill this thread, or the shape would freeze on its last
                 // frame forever. Each request is isolated so a failure only skips that frame.
                 try {
-                    boolean backward = lastDecodedSeconds >= 0 && seconds < lastDecodedSeconds;
-                    boolean farJump = lastDecodedSeconds < 0 || backward
+                    boolean backward = !sharpen && lastDecodedSeconds >= 0 && seconds < lastDecodedSeconds;
+                    boolean farJump = lastDecodedSeconds < 0 || backward || sharpen
                             || seconds - lastDecodedSeconds > SEEK_THRESHOLD_SECONDS;
                     double windowStart = seconds;
                     if (farJump) {
@@ -213,15 +226,15 @@ final class VideoFrameSource {
                         continue;
                     }
 
-                    int[] target = null;
+                    VideoFrame target = null;
                     Frame frame;
                     while ((frame = grabber.grabImage()) != null) {
                         lastDecodedSeconds = frame.timestamp / 1_000_000.0;
                         boolean reached = lastDecodedSeconds >= seconds - 1.0e-4;
                         if (reached || backward && lastDecodedSeconds > windowStart - interval) {
-                            int[] pixels = copyPixels(frame);
-                            cache.put(lastDecodedSeconds, pixels);
-                            if (reached) target = pixels;
+                            VideoFrame copy = copyFrame(frame, lastDecodedSeconds);
+                            cache.put(copy);
+                            if (reached) target = copy;
                         }
                         if (reached) break;
                     }
@@ -236,47 +249,52 @@ final class VideoFrameSource {
                     seekStartedNanos = 0;
                 }
             } finally {
-                synchronized (requestLock) {
-                    servedId = id;
-                    requestLock.notifyAll();
+                if (!exact || !coarserThan(wanted) || wanted >= sharpenedTo) {
+                    synchronized (requestLock) {
+                        servedId = id;
+                        requestLock.notifyAll();
+                    }
                 }
             }
         }
     }
 
+    private boolean coarserThan(int wanted) {
+        VideoFrame shown = latestFrame.get();
+        return shown != null && shown.level() > wanted;
+    }
+
     private int maxFrames() {
-        return VideoBudget.reverseFrames(Runtime.getRuntime().maxMemory(), OPEN.get(), 4L * width * height);
+        return VideoBudget.reverseFrames(Runtime.getRuntime().maxMemory(), OPEN.get(), 4L * VideoResolution.scaled(width, level) * VideoResolution.scaled(height, level));
     }
 
     private boolean serveCached(double seconds, double interval) {
-        int[] pixels = cache.find(seconds, interval);
-        if (pixels == null) return false;
-        publish(pixels);
+        VideoFrame frame = cache.find(seconds, interval);
+        if (frame == null) return false;
+        publish(frame);
         return true;
     }
 
-    private void publish(int[] pixels) {
-        if (latestFrame.getAndSet(pixels) == pixels) return;
-        cache.show(pixels);
+    private void publish(VideoFrame frame) {
+        if (latestFrame.getAndSet(frame) == frame) return;
+        cache.show(frame);
         frameVersion.incrementAndGet();
     }
 
-    private int[] copyPixels(Frame frame) {
+    private VideoFrame copyFrame(Frame frame, double seconds) {
+        int width = frame.imageWidth, height = frame.imageHeight, stride = frame.imageStride;
         int[] pixels = cache.acquire(width * height);
         ByteBuffer bytes = ((ByteBuffer) frame.image[0]).duplicate().order(ByteOrder.LITTLE_ENDIAN);
-        int copyWidth = Math.min(width, frame.imageWidth), copyHeight = Math.min(height, frame.imageHeight);
-        int stride = frame.imageStride;
-        if (stride == width * 4 && copyWidth == width) {
+        if (stride == width * 4) {
             bytes.position(0);
-            bytes.asIntBuffer().get(pixels, 0, width * copyHeight);
-            return pixels;
+            bytes.asIntBuffer().get(pixels, 0, width * height);
+        } else {
+            for (int y = 0; y < height; y++) {
+                bytes.position(y * stride);
+                bytes.asIntBuffer().get(pixels, y * width, width);
+            }
         }
-        for (int y = 0; y < copyHeight; y++) {
-            bytes.position(y * stride);
-            IntBuffer row = bytes.asIntBuffer();
-            row.get(pixels, y * width, copyWidth);
-        }
-        return pixels;
+        return new VideoFrame(pixels, width, height, level, seconds);
     }
 
     void close() {

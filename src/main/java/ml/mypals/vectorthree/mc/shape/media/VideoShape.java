@@ -1,13 +1,19 @@
 package ml.mypals.vectorthree.mc.shape.media;
 
 import ml.mypals.vectorthree.core.Mod;
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import ml.mypals.vectorthree.core.port.Ports;
+import ml.mypals.vectorthree.core.shape.media.VideoFrame;
+import ml.mypals.vectorthree.core.shape.media.VideoResolution;
 import ml.mypals.ryansrenderingkit.builders.vertexBuilders.VertexBuilder;
 import ml.mypals.ryansrenderingkit.shape.Shape;
 import ml.mypals.ryansrenderingkit.shape.basics.tags.EmptyMesh;
 import ml.mypals.ryansrenderingkit.utils.Helpers;
+import ml.mypals.vectorthree.mc.compat.IrisCompat;
+import ml.mypals.vectorthree.mc.render.ScreenLayer;
 import ml.mypals.vectorthree.mc.render.ShapeExit;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
 import net.minecraft.client.Minecraft;
@@ -15,19 +21,28 @@ import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.lwjgl.system.MemoryUtil;
 
 import java.awt.Color;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class VideoShape extends Shape implements EmptyMesh {
     public static final int TICKS_PER_SECOND = 20;
     private static final long EXPORT_WAIT_MILLIS = 15_000;
+    private static final Set<VideoShape> LIVE = ConcurrentHashMap.newKeySet();
+    private static double exportedTick = Double.NaN;
 
     private final String file;
     private final VideoFrameSource source;
+    private final VideoResolution resolution = new VideoResolution();
     private Identifier textureId;
     private DynamicTexture texture;
+    private int level = VideoResolution.COARSEST;
     private float aspect = 1.0f;
     private boolean sized;
     private int videoStartTick;
@@ -39,6 +54,7 @@ public final class VideoShape extends Shape implements EmptyMesh {
         super(RenderingType.BATCH, transformer -> {}, color, Vec3.ZERO, seeThrough);
         this.file = file;
         source = VideoFrameSource.open(file);
+        if (source != null) LIVE.add(this);
         generateRawGeometry(false);
     }
 
@@ -74,23 +90,18 @@ public final class VideoShape extends Shape implements EmptyMesh {
         if (!sized) {
             sized = true;
             aspect = (float) source.width() / source.height();
-            textureId = Mod.id("local_video/" + UUID.randomUUID());
-            texture = new DynamicTexture(() -> "Vector3 video " + file, source.width(), source.height(), false);
-            Minecraft.getInstance().getTextureManager().register(textureId, texture);
             generateRawGeometry(true);
         }
-        double duration = source.duration();
-        double seconds;
-        if (autoPlay) {
-            seconds = Math.max(0, (Ports.clock().effectTick() - videoStartTick) / (double) TICKS_PER_SECOND);
-            if (duration > 0) seconds = loop ? seconds % duration : Math.min(seconds, duration);
-        } else {
-            seconds = Math.max(0, playbackSeconds);
-            if (duration > 0) seconds = Math.min(seconds, duration);
-        }
-        source.requestSeconds(seconds);
+        if (exporting) requestExportFrames();
+        else exportedTick = Double.NaN;
+        source.request(videoSeconds(), exporting ? 0 : wantedLevel(builder.getPositionMatrix()), exporting);
         if (exporting) source.awaitServed(EXPORT_WAIT_MILLIS);
-        if (source.pollFrame(texture.getPixels())) texture.upload();
+        VideoFrame frame = source.pollFrame();
+        if (frame != null) upload(frame);
+        if (texture == null) {
+            if (!exporting) drawProgress(builder, false);
+            return;
+        }
 
         Minecraft minecraft = Minecraft.getInstance();
         SubmitNodeStorage submits = new SubmitNodeStorage();
@@ -102,6 +113,62 @@ public final class VideoShape extends Shape implements EmptyMesh {
                 (pose, consumer) -> quad(pose, consumer, halfWidth, argb));
         ShapeExit.portal(() -> Helpers.renderFeatures(minecraft, submits));
         if (!exporting && source.isLoading()) drawProgress(builder, false);
+    }
+
+    // Asking every video before waiting for the first lets them decode at the same time.
+    private static void requestExportFrames() {
+        double tick = Ports.clock().effectTick();
+        if (tick == exportedTick) return;
+        exportedTick = tick;
+        for (VideoShape shape : LIVE) {
+            if (shape.enabled() && shape.source.isReady()) shape.source.request(shape.videoSeconds(), 0, true);
+        }
+    }
+
+    private double videoSeconds() {
+        double duration = source.duration();
+        if (!autoPlay) return duration > 0 ? Math.clamp(playbackSeconds, 0, duration) : Math.max(0, playbackSeconds);
+        double seconds = Math.max(0, (Ports.clock().effectTick() - videoStartTick) / (double) TICKS_PER_SECOND);
+        if (duration <= 0) return seconds;
+        return loop ? seconds % duration : Math.min(seconds, duration);
+    }
+
+    private int wantedLevel(Matrix4f model) {
+        if (IrisCompat.isRenderingShadowPass()) return level;
+        level = resolution.update(source.height(), screenHeight(model), System.nanoTime());
+        return level;
+    }
+
+    private double screenHeight(Matrix4f model) {
+        Minecraft minecraft = Minecraft.getInstance();
+        int targetHeight = minecraft.gameRenderer.mainRenderTarget().height;
+        double unit = Math.max(model.getColumn(0, new Vector3f()).length(), model.getColumn(1, new Vector3f()).length());
+        if (ScreenLayer.isRendering()) return unit * targetHeight / ScreenLayer.HEIGHT;
+        Matrix4f view = new Matrix4f(RenderSystem.getModelViewStack()).mul(model);
+        float nearest = Float.MAX_VALUE, farthest = -Float.MAX_VALUE;
+        for (Vec3 corner : modelVertexes) {
+            float depth = -view.transformPosition(corner.toVector3f()).z;
+            nearest = Math.min(nearest, depth);
+            farthest = Math.max(farthest, depth);
+        }
+        if (farthest <= 0) return 0;
+        Matrix4f projection = minecraft.gameRenderer.gameRenderState().levelRenderState.cameraRenderState.projectionMatrix;
+        return unit * Math.abs(projection.m11()) * targetHeight / 2 / Math.max(nearest, 0.05f);
+    }
+
+    private void upload(VideoFrame frame) {
+        NativeImage pixels = texture == null ? null : texture.getPixels();
+        boolean resized = pixels == null || pixels.getWidth() != frame.width() || pixels.getHeight() != frame.height();
+        if (resized) {
+            texture = new DynamicTexture(() -> "Vector3 video " + file, frame.width(), frame.height(), false);
+            pixels = texture.getPixels();
+        }
+        MemoryUtil.memIntBuffer(pixels.getPointer(), frame.width() * frame.height()).put(0, frame.pixels(), 0, frame.width() * frame.height());
+        texture.upload();
+        if (resized) {
+            if (textureId == null) textureId = Mod.id("local_video/" + UUID.randomUUID());
+            Minecraft.getInstance().getTextureManager().register(textureId, texture);
+        }
     }
 
     private static final int TRACK = 0x90181818, FILL = 0xE650C8FF, FAILED = 0xE6E04040;
@@ -163,6 +230,7 @@ public final class VideoShape extends Shape implements EmptyMesh {
 
     @Override
     public void discard() {
+        LIVE.remove(this);
         if (source != null) source.close();
         if (textureId != null) Minecraft.getInstance().getTextureManager().release(textureId);
         super.discard();
