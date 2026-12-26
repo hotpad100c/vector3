@@ -331,6 +331,7 @@ public final class ShapeTrackRegistry {
         fixSeeThroughPipelines();
         Shape shape = SHAPES.get(state.shapeId());
         ShapeState previous = LAST_STATES.get(state.shapeId());
+        if (shape != null && upToDate(shape, state, previous)) return;
         boolean modelChanged = previous != null
                 && (state.shapeType().equals("obj") || state.shapeType().equals("block")
                         || state.shapeType().equals("item") || state.shapeType().equals("entity")
@@ -431,6 +432,13 @@ public final class ShapeTrackRegistry {
             shape.disable();
         }
         refreshAreaParents();
+    }
+
+    // Shapes standing still are applied every frame of playback too, and rebuilding their geometry isn't free.
+    private static boolean upToDate(Shape shape, ShapeState state, ShapeState previous) {
+        if (!state.equals(previous) || state.shapeType().equals("particle")) return false;
+        String parentId = state.mount() != null ? null : state.parentShapeId();
+        return shape.parent == (parentId == null || parentId.isEmpty() ? null : SHAPES.get(parentId));
     }
 
     private static boolean editorOnlyHidden(ShapeState state) {
