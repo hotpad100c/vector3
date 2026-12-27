@@ -1,5 +1,6 @@
 package ml.mypals.vectorthree.fb.prefab;
 
+import ml.mypals.vectorthree.core.light.Light;
 import ml.mypals.vectorthree.core.prefab.PrefabTransform;
 
 import ml.mypals.vectorthree.mc.camera.Targets;
@@ -327,6 +328,8 @@ public final class PrefabPlacement {
                 else if (keyframe instanceof ShapeKeyframe shape) {
                     ShapeState state = shape.value;
                     if (state.mount() == null && (state.parentShapeId() == null || state.parentShapeId().isEmpty())) points.add(new Vector3d(state.x(), state.y(), state.z()));
+                } else if (keyframe instanceof CustomKeyframe<?> custom && custom.value instanceof Light light) {
+                    if (!light.attached()) points.add(new Vector3d(light.position().x, light.position().y, light.position().z));
                 } else if (keyframe instanceof CustomKeyframe<?> custom && custom.value instanceof LookTo look
                         && look.kind() == Target.Kind.POSITION) {
                     points.add(new Vector3d(look.x(), look.y(), look.z()));

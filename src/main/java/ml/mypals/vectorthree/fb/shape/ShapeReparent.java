@@ -1,7 +1,13 @@
 package ml.mypals.vectorthree.fb.shape;
 
+import ml.mypals.vectorthree.core.light.Light;
 import ml.mypals.vectorthree.core.shape.ShapeState;
 import ml.mypals.vectorthree.core.shape.ShapeTree;
+import ml.mypals.vectorthree.fb.custom.CustomKeyframe;
+import ml.mypals.vectorthree.fb.light.LightIdentity;
+import ml.mypals.vectorthree.fb.light.LightKeyframeType;
+import ml.mypals.vectorthree.fb.light.LightProxy;
+import ml.mypals.vectorthree.mc.light.LightParents;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
 
 import com.moulberry.flashback.keyframe.Keyframe;
@@ -42,11 +48,12 @@ public final class ShapeReparent {
         long stamp = editorState.acquireWrite();
         try {
             EditorScene scene = editorState.getCurrentScene(stamp);
-            if (createsCycle(scene, shapeId, target)) return;
+            if (createsCycle(scene, shapeId, target) || isLight(scene, target)) return;
             String name = ShapeTrackRegistry.displayName(shapeId);
             List<EditorSceneHistoryAction> undo = new ArrayList<>(), redo = new ArrayList<>();
             for (int index = 0; index < scene.keyframeTracks.size(); index++) {
                 KeyframeTrack track = scene.keyframeTracks.get(index);
+                if (track.keyframeType == LightKeyframeType.INSTANCE) name = reparentLight(scene, index, shapeId, target, name, undo, redo);
                 if (track.keyframeType != ShapeKeyframeType.INSTANCE) continue;
                 for (Map.Entry<Integer, Keyframe> entry : track.keyframesByTick.entrySet()) {
                     if (!(entry.getValue() instanceof ShapeKeyframe keyframe) || !keyframe.value.shapeId().equals(shapeId)) continue;
@@ -76,6 +83,29 @@ public final class ShapeReparent {
             editorState.release(stamp);
         }
         editorState.markDirty();
+    }
+
+    private static boolean isLight(EditorScene scene, String id) {
+        return !id.isEmpty() && scene.keyframeTracks.stream().anyMatch(track -> track.keyframeType == LightKeyframeType.INSTANCE
+                && !track.keyframesByTick.isEmpty() && id.equals(SceneObjects.id(track.keyframesByTick.firstEntry().getValue())));
+    }
+
+    private static String reparentLight(EditorScene scene, int index, String id, String target, String name,
+            List<EditorSceneHistoryAction> undo, List<EditorSceneHistoryAction> redo) {
+        for (Map.Entry<Integer, Keyframe> entry : scene.keyframeTracks.get(index).keyframesByTick.entrySet()) {
+            Light light = LightIdentity.light(entry.getValue());
+            if (light == null || !light.id().equals(id)) continue;
+            name = ShapeTrackRegistry.displayName(id, LightProxy.state(light));
+            if (light.mount() == null && light.parent().equals(target)) continue;
+            int tick = entry.getKey();
+            Light world = light.mount() != null ? LightParents.toWorld(light)
+                    : LightParents.moved(light, worldAt(scene, light.parent(), tick, new HashSet<>()));
+            CustomKeyframe<Light> replacement = LightIdentity.keyframe(entry.getValue().copy());
+            replacement.value = LightParents.moved(world, worldAt(scene, target, tick, new HashSet<>()).invert()).withParent(target);
+            redo.add(new EditorSceneHistoryAction.SetKeyframe(LightKeyframeType.INSTANCE, index, tick, replacement));
+            undo.add(new EditorSceneHistoryAction.SetKeyframe(LightKeyframeType.INSTANCE, index, tick, entry.getValue().copy()));
+        }
+        return name;
     }
 
     // Keyframes of one shape can name different parents, so every one of them counts.

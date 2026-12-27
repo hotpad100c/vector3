@@ -9,15 +9,16 @@ import com.moulberry.flashback.state.KeyframeTrack;
 import imgui.moulberry90.ImGui;
 import imgui.moulberry90.flag.ImGuiCond;
 import imgui.moulberry90.flag.ImGuiHoveredFlags;
+import imgui.moulberry90.flag.ImGuiInputTextFlags;
 import imgui.moulberry90.flag.ImGuiTreeNodeFlags;
 import imgui.moulberry90.type.ImString;
 import ml.mypals.vectorthree.core.shape.ShapeState;
 import ml.mypals.vectorthree.core.shape.ShapeTimelineSelection;
 import ml.mypals.vectorthree.core.shape.ShapeTree;
 import ml.mypals.vectorthree.fb.Editors;
+import ml.mypals.vectorthree.fb.light.LightProxy;
+import ml.mypals.vectorthree.fb.shape.SceneObjects;
 import ml.mypals.vectorthree.fb.shape.ShapeCommands;
-import ml.mypals.vectorthree.fb.shape.ShapeKeyframe;
-import ml.mypals.vectorthree.fb.shape.ShapeKeyframeType;
 import ml.mypals.vectorthree.fb.shape.ShapeReparent;
 import ml.mypals.vectorthree.fb.timeline.Timeline;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
@@ -46,9 +47,12 @@ public final class SceneWindow {
     private static final String DRAG_PAYLOAD = "vector3_shape";
     private static String pressedShape;
     private static Reparent pendingReparent;
+    private static final ImString renaming = new ImString("", 256);
+    private static Rename pendingRename;
     private static boolean hovered;
 
     private record Reparent(String child, String parent) {}
+    private record Rename(String id, String name) {}
 
     private SceneWindow() {}
 
@@ -164,6 +168,12 @@ public final class SceneWindow {
             ImGui.setTooltip(shapeId + "\n" + I18n.get("vector3.scene.shape_hint"));
         }
         if (ImGui.beginPopupContextItem("##shape_menu")) {
+            if (ImGui.isWindowAppearing()) renaming.set(state == null || state.name() == null ? "" : state.name());
+            ImGui.setNextItemWidth(200);
+            if (ImGui.inputTextWithHint("##rename", I18n.get("vector3.scene.rename"), renaming, ImGuiInputTextFlags.EnterReturnsTrue)) {
+                pendingRename = new Rename(shapeId, renaming.get().trim());
+                ImGui.closeCurrentPopup();
+            }
             if (ImGui.menuItem(I18n.get("vector3.scene.duplicate"))) pendingDuplicate = shapeId;
             if (ImGui.menuItem(I18n.get("vector3.scene.copy_id"))) ImGui.setClipboardText(shapeId);
             ImGui.endPopup();
@@ -188,7 +198,7 @@ public final class SceneWindow {
     private static boolean canDrop(String shapeId, ShapeRows rows) {
         if (!(ImGui.getDragDropPayload(DRAG_PAYLOAD) instanceof String dragged)) return false;
         ShapeState child = rows.shapes.get(dragged), parent = rows.shapes.get(shapeId);
-        return child != null && parent != null && child.screen() == parent.screen() && rows.tree.canParent(dragged, shapeId);
+        return child != null && parent != null && !parent.shapeType().equals(LightProxy.TYPE) && child.screen() == parent.screen() && rows.tree.canParent(dragged, shapeId);
     }
 
     private static void unparentTarget() {
@@ -203,6 +213,21 @@ public final class SceneWindow {
         EditorState state = EditorStateManager.getCurrent();
         if (pendingReparent != null && state != null) ShapeReparent.reparent(state, pendingReparent.child, pendingReparent.parent);
         pendingReparent = null;
+        if (pendingRename != null && state != null) rename(state, pendingRename);
+        pendingRename = null;
+    }
+
+    private static void rename(EditorState state, Rename rename) {
+        long stamp = state.acquireWrite();
+        try {
+            EditorScene scene = state.getCurrentScene(stamp);
+            var entry = ShapeCommands.rename(scene, rename.id, rename.name);
+            if (entry == null) return;
+            scene.push(entry);
+        } finally {
+            state.release(stamp);
+        }
+        state.markDirty();
     }
 
     private static void duplicate(String shapeId) {
@@ -216,7 +241,7 @@ public final class SceneWindow {
             if (copy == null) return;
             scene.push(copy.entry());
             KeyframeTrack track = scene.keyframeTracks.get(copy.selection().getFirst().trackIndex());
-            if (track.keyframesByTick.firstEntry().getValue() instanceof ShapeKeyframe shape) copyId = shape.value.shapeId();
+            copyId = SceneObjects.id(track.keyframesByTick.firstEntry().getValue());
         } finally {
             state.release(stamp);
         }
@@ -237,12 +262,13 @@ public final class SceneWindow {
                 EditorScene scene = state.getCurrentScene(stamp);
                 selected.addAll(ShapeCommands.shapesIn(scene, Timeline.selected()));
                 for (KeyframeTrack track : scene.keyframeTracks) {
-                    if (track.keyframeType != ShapeKeyframeType.INSTANCE) continue;
+                    if (!SceneObjects.holds(track.keyframeType)) continue;
                     Map<String, ShapeState> onTrack = new LinkedHashMap<>();
                     track.keyframesByTick.forEach((tick, keyframe) -> {
-                        if (!(keyframe instanceof ShapeKeyframe shape) || shape.value == null) return;
-                        if (tick <= cursor) onTrack.put(shape.value.shapeId(), shape.value);
-                        else onTrack.putIfAbsent(shape.value.shapeId(), shape.value);
+                        ShapeState shape = SceneObjects.state(keyframe);
+                        if (shape == null) return;
+                        if (tick <= cursor) onTrack.put(shape.shapeId(), shape);
+                        else onTrack.putIfAbsent(shape.shapeId(), shape);
                     });
                     onTrack.forEach(shapes::putIfAbsent);
                 }

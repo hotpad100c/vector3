@@ -11,6 +11,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import com.moulberry.flashback.editor.ui.windows.TimelineWindow;
+import ml.mypals.vectorthree.fb.light.LightPreview;
+import ml.mypals.vectorthree.fb.light.LightProxy;
 import ml.mypals.vectorthree.fb.multiedit.GroupTransform;
 import ml.mypals.vectorthree.fb.camera.ViewportPick;
 import ml.mypals.vectorthree.mc.render.ScreenLayer;
@@ -110,7 +112,6 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         setSpaceButton(I18n.get("vector3.gizmo.global"), false); ImGui.sameLine();
         setSpaceButton(I18n.get("vector3.gizmo.local"), true);
         ImGui.textDisabled(I18n.get("vector3.gizmo.place_hint"));
-
     }
 
     public void frame() {
@@ -321,7 +322,7 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
             GroupTransform.Member best = nearest.get(id);
             if (best == null || Math.abs(member.tick() - cursor) < Math.abs(best.tick() - cursor)) nearest.put(id, member);
         }
-        for (GroupTransform.Member member : nearest.values()) ShapeTrackRegistry.apply(states.get(member));
+        LightPreview.apply(nearest.values(), states);
     }
 
     private Map<GroupTransform.Member, ShapeState> dragGroup(RayModelIntersection.Ray ray) {
@@ -395,8 +396,7 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
     }
 
     public void clearSelection() {
-        if (isDragging()) return;
-        if (keyframe != null) clear();
+        if (!isDragging() && keyframe != null) clear();
     }
 
     public void clear() {
@@ -598,8 +598,8 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
 
     private Vec3 placeAabb(BoxWireframeShape box, ShapeState state) {
         Shape target = ShapeTrackRegistry.shape(state.shapeId());
-        List<Vec3> vertices = target == null ? null : target.getModel(false);
         Vec3 origin = center(state);
+        List<Vec3> vertices = target == null ? LightProxy.marker(state, origin) : target.getModel(false);
         Quaternionf orientation = usesAbsolutePoints(state) ? new Quaternionf() : rotation(state);
         Quaternionf toLocal = new Quaternionf(orientation).invert();
         Vector3f min = new Vector3f();
@@ -1122,7 +1122,7 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         if (typedGroupStart != null) updateGroupMarkers();
     }
 
-    private ShapeState typedTransform(ShapeState start, Vec3 pivot, GizmoMode mode, GizmoTypedInput.Axis typed, double value) {
+    public static ShapeState typedTransform(ShapeState start, Vec3 pivot, GizmoMode mode, GizmoTypedInput.Axis typed, double value) {
         Axis axis = Axis.valueOf(typed.name());
         int index = index(axis);
         Vec3 worldAxis = axis == Axis.NONE ? null : axis(axis);

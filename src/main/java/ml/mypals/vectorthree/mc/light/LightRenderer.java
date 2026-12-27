@@ -34,7 +34,7 @@ import java.util.Optional;
 public final class LightRenderer {
     private static final List<Light> PENDING = new ArrayList<>();
     private static List<Light> current = List.of();
-    private static Light previewOriginal, previewReplacement;
+    private static Map<String, Light> previews = Map.of();
     private static final int MAP_SIZE = 256;
     private static RenderPipeline surfacePipeline, surfaceCompositePipeline, shadowPipeline, shadowBlurPipeline,
             volumePipeline, volumeCompositePipeline, visibilityPipeline;
@@ -50,20 +50,11 @@ public final class LightRenderer {
     public static void begin() { PENDING.clear(); }
     public static void request(Light light) { PENDING.add(light); }
     public static void finish() { current = List.copyOf(PENDING); }
-    public static void preview(Light original, Light replacement) {
-        previewOriginal = original;
-        previewReplacement = replacement;
-    }
-    public static void clearPreview() {
-        previewOriginal = null;
-        previewReplacement = null;
-    }
-    private static Light previewed(Light light) {
-        return previewOriginal != null && previewOriginal.equals(light) ? previewReplacement : light;
-    }
+    public static void preview(Map<String, Light> replacements) { previews = Map.copyOf(replacements); }
+    public static void clearPreview() { previews = Map.of(); }
 
     private static Light shown(Light requested) {
-        Light light = previewed(requested);
+        Light light = previews.getOrDefault(requested.id(), requested);
         return LightParents.hidden(light) ? null : LightParents.toWorld(light);
     }
     public static void clear() {

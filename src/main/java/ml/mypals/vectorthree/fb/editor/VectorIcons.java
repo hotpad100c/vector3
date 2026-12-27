@@ -48,6 +48,7 @@ public final class VectorIcons {
     }
 
     public static String withShapeIcon(@Nullable String shapeType, String label) {
+        if ("light".equals(shapeType)) return present.get(LIGHT_TRACK) ? LIGHT_TRACK + " " + label : label;
         int index = shapeType == null ? -1 : SHAPE_TYPES.indexOf(shapeType);
         if (index < 0) return label;
         char glyph = (char) (FIRST_SHAPE_TYPE + index);

@@ -38,7 +38,11 @@ import ml.mypals.vectorthree.fb.editor.PropertiesWindow;
 import ml.mypals.vectorthree.fb.editor.SceneWindow;
 import ml.mypals.vectorthree.fb.expression.ExpressionEditor;
 import ml.mypals.vectorthree.fb.fade.ScreenVFXKeyframeType;
+import ml.mypals.vectorthree.fb.light.LightIdentity;
 import ml.mypals.vectorthree.fb.light.LightKeyframeType;
+import ml.mypals.vectorthree.fb.light.LightProxy;
+import ml.mypals.vectorthree.fb.shape.SceneObjects;
+import ml.mypals.vectorthree.mc.light.LightRenderer;
 import ml.mypals.vectorthree.fb.multiedit.GroupTransform;
 import ml.mypals.vectorthree.fb.multiedit.MultiSelection;
 import ml.mypals.vectorthree.fb.pose.EntityPoseKeyframeType;
@@ -100,10 +104,9 @@ public final class ShapeTimeline {
             int bestDistance = Integer.MAX_VALUE;
             for (int trackIndex = 0; trackIndex < Timeline.scene().keyframeTracks.size(); trackIndex++) {
                 KeyframeTrack track = Timeline.scene().keyframeTracks.get(trackIndex);
-                if (track.keyframeType != ShapeKeyframeType.INSTANCE) continue;
+                if (!SceneObjects.holds(track.keyframeType)) continue;
                 for (Map.Entry<Integer, Keyframe> entry : track.keyframesByTick.entrySet()) {
-                    if (!(entry.getValue() instanceof ShapeKeyframe shape)
-                            || !shape.value.shapeId().equals(shapeId)) continue;
+                    if (!shapeId.equals(SceneObjects.id(entry.getValue()))) continue;
                     int distance = Math.abs(entry.getKey() - cursor);
                     if (distance < bestDistance) {
                         bestTrack = trackIndex;
@@ -116,7 +119,7 @@ public final class ShapeTimeline {
                 Timeline.selected().clear();
                 IntSet ticks = new IntOpenHashSet();
                 ticks.add(bestTick);
-                Timeline.selected().add(new SelectedKeyframes(ShapeKeyframeType.INSTANCE, bestTrack, ticks));
+                Timeline.selected().add(new SelectedKeyframes(Timeline.scene().keyframeTracks.get(bestTrack).keyframeType, bestTrack, ticks));
                 Timeline.setEditingTrack(bestTrack);
                 Timeline.setEditingTick(bestTick);
                 PropertiesWindow.requestFocus();
@@ -323,13 +326,27 @@ public final class ShapeTimeline {
         return ShapeCommands.shapesIn(Timeline.scene(), Timeline.selected());
     }
 
+    private static final List<LightProxy> lightProxies = new ArrayList<>();
+
+    // The gizmo tells members apart by their keyframe object, so a light keeps its proxy while it stays selected.
+    private static LightProxy proxy(Keyframe keyframe) {
+        CustomKeyframe<Light> light = LightIdentity.keyframe(keyframe);
+        if (light == null) return null;
+        for (LightProxy proxy : lightProxies) if (proxy.current(light)) return proxy;
+        LightProxy proxy = new LightProxy(light);
+        lightProxies.add(proxy);
+        return proxy;
+    }
+
     public static void selectShapeGroup() {
         List<GroupTransform.Member> members = new ArrayList<>();
         for (MultiSelection.Entry entry : MultiSelection.gather(Timeline.scene(), Timeline.selected(),
                 Timeline.editingTrack(), Timeline.editingTick())) {
-            if (entry.original instanceof ShapeKeyframe shape) members.add(new GroupTransform.Member(shape, entry.track, entry.tick));
+            ShapeKeyframe shape = entry.original instanceof ShapeKeyframe own ? own : proxy(entry.original);
+            if (shape != null) members.add(new GroupTransform.Member(shape, entry.track, entry.tick));
         }
-        if (members.isEmpty()) {
+        lightProxies.removeIf(proxy -> members.stream().noneMatch(member -> member.keyframe() == proxy));
+        if (members.isEmpty() || members.size() == 1 && members.getFirst().keyframe() instanceof LightProxy) {
             Editors.GIZMO_EDITOR.clearSelection();
             return;
         }
@@ -339,6 +356,14 @@ public final class ShapeTimeline {
             for (Map.Entry<GroupTransform.Member, ShapeState> changed : states.entrySet()) {
                 GroupTransform.Member member = changed.getKey();
                 if (changed.getValue().equals(member.keyframe().value)) continue;
+                if (member.keyframe() instanceof LightProxy proxy) {
+                    CustomKeyframe<Light> light = LightIdentity.keyframe(proxy.source().copy());
+                    light.value = proxy.light(changed.getValue());
+                    undo.add(new EditorSceneHistoryAction.SetKeyframe(LightKeyframeType.INSTANCE, member.track(), member.tick(),
+                            proxy.source().copy()));
+                    redo.add(new EditorSceneHistoryAction.SetKeyframe(LightKeyframeType.INSTANCE, member.track(), member.tick(), light));
+                    continue;
+                }
                 ShapeKeyframe replacement = (ShapeKeyframe) member.keyframe().copy();
                 replacement.value = changed.getValue();
                 undo.add(new EditorSceneHistoryAction.SetKeyframe(ShapeKeyframeType.INSTANCE, member.track(), member.tick(),
@@ -357,6 +382,7 @@ public final class ShapeTimeline {
                 || Editors.POSE_GIZMO.isDragging() || Editors.LIGHT_GIZMO.isDragging() || Editors.PREFABS.isDragging()) {
             return;
         }
+        if (!Editors.GIZMO_EDITOR.isTypingValue() && !Editors.LIGHT_GIZMO.isTypingValue()) LightRenderer.clearPreview();
         syncFocusPlaneSelection();
         if (autoKeyframe != null) {
             boolean cancelled = !EditorPreferences.isAutoKey()

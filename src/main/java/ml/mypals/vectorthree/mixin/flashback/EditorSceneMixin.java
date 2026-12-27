@@ -13,6 +13,7 @@ import ml.mypals.vectorthree.core.timeline.TrackGroup;
 import ml.mypals.vectorthree.fb.timeline.PlaybackRange;
 import ml.mypals.vectorthree.fb.timeline.TrackGroups;
 import ml.mypals.vectorthree.fb.shape.ShapeKeyframe;
+import ml.mypals.vectorthree.fb.light.LightIdentity;
 import ml.mypals.vectorthree.fb.prefab.PrefabGroupStore;
 import ml.mypals.vectorthree.fb.prefab.PrefabGroupHolder;
 import ml.mypals.vectorthree.fb.prefab.PrefabHistory;
@@ -92,6 +93,7 @@ public class EditorSceneMixin implements PrefabGroupHolder.Scene, ClipProject.Cl
 
     @Inject(method = "push", at = @At("HEAD"), remap = false)
     private void vector3$beforePush(EditorSceneHistoryEntry entry, CallbackInfo ci) {
+        LightIdentity.prepare((EditorScene) (Object) this, entry);
         PrefabHistory.beforePush((EditorScene) (Object) this);
     }
 
@@ -102,6 +104,7 @@ public class EditorSceneMixin implements PrefabGroupHolder.Scene, ClipProject.Cl
 
     @Inject(method = {"undo", "redo"}, at = @At("RETURN"), remap = false)
     private void vector3$refreshShapesAfterHistory(Consumer<String> message, CallbackInfo ci) {
+        LightIdentity.fill((EditorScene) (Object) this);
         ShapeTimelineSelection.requestRefresh();
     }
 }

@@ -35,7 +35,7 @@ public class ImGuiWindowerKeysMixin {
     @Inject(method = "shouldPassToMinecraft", at = @At("HEAD"), cancellable = true)
     private void vector3$keepTypedValueCancel(ImGuiIO io, SDL_KeyboardEvent event, int key, boolean shift, boolean ctrl,
             boolean alt, boolean superMod, CallbackInfoReturnable<Boolean> cir) {
-        if (key == ImGuiKey.Escape && Editors.GIZMO_EDITOR.isTypingValue()) cir.setReturnValue(false);
+        if (key == ImGuiKey.Escape && (Editors.GIZMO_EDITOR.isTypingValue() || Editors.LIGHT_GIZMO.isTypingValue())) cir.setReturnValue(false);
     }
 
     // Ctrl is also sprint, so its release can go to the game only and leave ImGui believing it is still held.

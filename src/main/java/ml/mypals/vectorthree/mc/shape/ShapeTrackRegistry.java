@@ -179,7 +179,7 @@ public final class ShapeTrackRegistry {
         String type = state != null ? state.shapeType() : SHAPE_TYPES.get(shapeId);
         Definition definition = type != null ? TYPES.get(type) : null;
         return definition != null ? I18n.get(definition.name())
-                : type != null ? type : I18n.get("vector3.shape.unknown");
+                : "light".equals(type) ? I18n.get("vector3.keyframe_type.light") : type != null ? type : I18n.get("vector3.shape.unknown");
     }
 
     private static String shortId(String shapeId) {

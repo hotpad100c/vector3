@@ -2,16 +2,29 @@ package ml.mypals.vectorthree.fb.light;
 
 import com.moulberry.flashback.keyframe.handler.KeyframeHandler;
 import imgui.moulberry90.ImGui;
+import imgui.moulberry90.type.ImBoolean;
+import imgui.moulberry90.type.ImString;
+import ml.mypals.vectorthree.core.entity.BodyPart;
 import ml.mypals.vectorthree.core.light.Light;
+import ml.mypals.vectorthree.core.shape.ShapeMount;
+import ml.mypals.vectorthree.fb.VectorCombos;
 import ml.mypals.vectorthree.fb.custom.CustomKeyframeType;
+import ml.mypals.vectorthree.fb.editor.EntityPicker;
 import ml.mypals.vectorthree.fb.editor.VectorIcons;
+import ml.mypals.vectorthree.fb.multiedit.MultiEditSession;
+import ml.mypals.vectorthree.fb.pose.ModelPartCombo;
 import ml.mypals.vectorthree.fb.shape.GizmoMode;
 import ml.mypals.vectorthree.mc.light.LightParents;
 import ml.mypals.vectorthree.mc.light.LightRenderer;
+import ml.mypals.vectorthree.mc.shape.ShapeMounts;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Objects;
+import java.util.UUID;
 
 public final class LightKeyframeType extends CustomKeyframeType<Light> {
     public static final LightKeyframeType INSTANCE = new LightKeyframeType();
@@ -26,18 +39,14 @@ public final class LightKeyframeType extends CustomKeyframeType<Light> {
         var camera = Minecraft.getInstance().gameRenderer.mainCamera();
         Vec3 position = camera.isInitialized()
                 ? camera.position().add(new Vec3(camera.forwardVector()).scale(5)) : Vec3.ZERO;
-        Light defaults = Light.defaults(position);
-        if (!camera.isInitialized()) return defaults;
-        return new Light(defaults.position(), defaults.red(), defaults.green(), defaults.blue(),
-                defaults.intensity(), defaults.radius(), defaults.volume(), defaults.shadow(),
-                defaults.type(), new Vec3(camera.forwardVector()), defaults.areaWidth(), defaults.areaHeight(),
-                defaults.innerAngle(), defaults.outerAngle(), defaults.areaReach(), "");
+        Light light = Light.defaults(position).withIdentity(LightIdentity.newId(), "");
+        return camera.isInitialized() ? light.placed(position, new Vec3(camera.forwardVector()), 1) : light;
     }
 
     @Override protected Light sanitize(Light value) { return value.sanitized(); }
     // Lights of different parents are blended in the world, where they have a common frame of reference.
     @Override protected Light lerp(Light from, Light to, double amount) {
-        if (java.util.Objects.equals(from.parent(), to.parent())) return from.lerp(to, (float) amount);
+        if (from.sameAttachment(to)) return from.lerp(to, (float) amount);
         return LightParents.toWorld(from).lerp(LightParents.toWorld(to), (float) amount);
     }
     @Override protected void apply(Light value, KeyframeHandler handler) { LightRenderer.request(value); }
@@ -51,12 +60,13 @@ public final class LightKeyframeType extends CustomKeyframeType<Light> {
         modeButton(GizmoMode.SCALE, "vector3.gizmo.scale"); ImGui.sameLine();
         modeButton(GizmoMode.GEOMETRY, "vector3.gizmo.geometry");
         ImGui.textDisabled(I18n.get("vector3.gizmo.place_hint"));
-        String parent = value.parent() == null ? "" : value.parent();
-        String chosenParent = parentCombo(parent);
-        if (!chosenParent.equals(parent)) {
-            return LightParents.toLocal(LightParents.toWorld(value), chosenParent).sanitized();
-        }
-        if (!parent.isEmpty()) ImGui.textDisabled(I18n.get("vector3.light.parent_hint"));
+        ImString name = new ImString(value.name(), 256);
+        if (!MultiEditSession.active() && ImGui.inputText(I18n.get("vector3.keyframe.name"), name)) return value.withName(name.get());
+        String chosenParent = parentCombo(value.parent());
+        if (!chosenParent.equals(value.parent())) return attach(value, chosenParent, null);
+        ShapeMount mount = MultiEditSession.active() ? value.mount() : mountEditor(value.mount());
+        if (!Objects.equals(mount, value.mount())) return attach(value, "", mount);
+        if (value.attached()) ImGui.textDisabled(I18n.get("vector3.light.parent_hint"));
         float[] position = {(float) value.position().x, (float) value.position().y, (float) value.position().z};
         float[] color = {value.red(), value.green(), value.blue()};
         float[] intensity = {value.intensity()}, radius = {value.radius()};
@@ -102,8 +112,29 @@ public final class LightKeyframeType extends CustomKeyframeType<Light> {
         double yaw = Math.toRadians(angles[0]), pitch = Math.toRadians(angles[1]);
         Vec3 axis = new Vec3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
         return new Light(new Vec3(position[0], position[1], position[2]), color[0], color[1], color[2],
-                intensity[0], radius[0], volume[0], shadow[0], type, axis,
-                width[0], height[0], inner[0], outer[0], reach[0], parent).sanitized();
+                intensity[0], radius[0], volume[0], shadow[0], type, axis, width[0], height[0], inner[0], outer[0],
+                reach[0], value.parent(), value.id(), value.name(), value.mount()).sanitized();
+    }
+
+    private static Light attach(Light light, String parent, @Nullable ShapeMount mount) {
+        return LightParents.toLocal(LightParents.toWorld(light), parent, mount).sanitized();
+    }
+
+    private static @Nullable ShapeMount mountEditor(@Nullable ShapeMount mount) {
+        UUID current = mount == null ? null : mount.entity();
+        UUID picked = EntityPicker.combo(I18n.get("vector3.keyframe.mount_entity"), current, false, true);
+        if (EntityPicker.NONE.equals(picked)) return null;
+        if (picked != null && !picked.equals(current)) {
+            return mount == null ? new ShapeMount(picked, BodyPart.ROOT, true)
+                    : new ShapeMount(picked, mount.part(), mount.followRotation());
+        }
+        if (mount == null) return null;
+        ShapeMount edited = mount.withPart(VectorCombos.bodyPart(I18n.get("flashback.body_part"), mount.part()));
+        edited = edited.withModelPart(ModelPartCombo.render(I18n.get("vector3.mount.model_part"),
+                ShapeMounts.resolve(mount), mount.modelPart()));
+        ImBoolean follow = new ImBoolean(mount.followRotation());
+        if (ImGui.checkbox(I18n.get("vector3.keyframe.mount_follow_rotation"), follow)) edited = edited.withFollowRotation(follow.get());
+        return ImGui.button(I18n.get("vector3.keyframe.unmount")) ? null : edited;
     }
 
     private static String parentCombo(String current) {

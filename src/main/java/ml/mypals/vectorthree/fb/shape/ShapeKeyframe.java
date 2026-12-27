@@ -50,7 +50,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.function.Consumer;
 
-public final class ShapeKeyframe extends CustomKeyframe<ShapeState> {
+public class ShapeKeyframe extends CustomKeyframe<ShapeState> {
     private static @Nullable ShapeTrackEditor editor;
 
     public ShapeKeyframe(ShapeState state) {

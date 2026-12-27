@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder;
 import com.moulberry.flashback.FlashbackGson;
 import ml.mypals.vectorthree.fb.custom.CustomKeyframe;
 import ml.mypals.vectorthree.fb.custom.CustomKeyframes;
+import ml.mypals.vectorthree.fb.light.LightIdentity;
 import ml.mypals.vectorthree.fb.prefab.PrefabGroupStore;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,5 +18,6 @@ public class FlashbackGsonMixin {
     private static void vector3$registerCustomKeyframeAdapter(CallbackInfoReturnable<GsonBuilder> cir) {
         cir.getReturnValue().registerTypeHierarchyAdapter(CustomKeyframe.class, CustomKeyframes.SERIALIZER);
         cir.getReturnValue().registerTypeAdapter(PrefabGroupStore.class, PrefabGroupStore.ADAPTER);
+        cir.getReturnValue().registerTypeAdapterFactory(LightIdentity.LOADER);
     }
 }

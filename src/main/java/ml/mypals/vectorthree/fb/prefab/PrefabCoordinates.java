@@ -14,8 +14,11 @@ import ml.mypals.vectorthree.core.camera.orbit.OrbitTilt;
 import ml.mypals.vectorthree.core.camera.target.Target;
 import ml.mypals.vectorthree.fb.shape.ShapeKeyframe;
 import ml.mypals.vectorthree.fb.custom.CustomKeyframe;
+import ml.mypals.vectorthree.core.light.Light;
 import ml.mypals.vectorthree.core.shape.ShapeState;
+import ml.mypals.vectorthree.fb.light.LightIdentity;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -47,8 +50,11 @@ public final class PrefabCoordinates {
         List<Prefab.Track> tracks = new ArrayList<>();
         for (Prefab.Track track : prefab.tracks()) {
             TreeMap<Integer, Keyframe> keyframes = new TreeMap<>();
+            String lightId = LightIdentity.newId();
             track.keyframes().forEach((tick, keyframe) ->
-                    keyframes.put(tick, withMask(keyframe, map(keyframe, transform, eyeIn, eyeOut, ids, contained))));
+                    keyframes.put(tick, LightIdentity.light(keyframe) != null
+                            ? mapLight(LightIdentity.keyframe(keyframe.copy()), transform, ids, contained, lightId)
+                            : withMask(keyframe, map(keyframe, transform, eyeIn, eyeOut, ids, contained))));
             tracks.add(new Prefab.Track(track.type(), track.customName(), track.customColour(), keyframes));
         }
         return new Prefab(prefab.name(), tracks);
@@ -81,6 +87,22 @@ public final class PrefabCoordinates {
             return new CustomKeyframe<>(DollyZoomKeyframeType.INSTANCE, mapped, custom.interpolationType());
         }
         return keyframe.copy();
+    }
+
+    // Prefabs saved before lights had IDs keep them where they were in the world, not relative to the prefab.
+    private static Keyframe mapLight(CustomKeyframe<Light> keyframe, PrefabTransform t, Map<String, String> ids,
+            Set<String> contained, String id) {
+        Light light = keyframe.value;
+        boolean relative = !light.id().isEmpty() && light.mount() == null && !contained.contains(light.parent());
+        if (relative) {
+            Vector3d position = t.point(new Vector3d(light.position().x, light.position().y, light.position().z));
+            Vector3d direction = t.direction(new Vector3d(light.direction().x, light.direction().y, light.direction().z));
+            light = light.placed(new Vec3(position.x, position.y, position.z),
+                    new Vec3(direction.x, direction.y, direction.z), (float) t.scale());
+        }
+        if (ids.containsKey(light.parent())) light = light.withParent(ids.get(light.parent()));
+        keyframe.value = light.id().isEmpty() ? light : light.withIdentity(id, light.name());
+        return keyframe;
     }
 
     private static Target mapTarget(Target target, PrefabTransform t, Map<String, String> ids) {

@@ -14,23 +14,28 @@ import ml.mypals.ryansrenderingkit.shapeManagers.ShapeManagers;
 import ml.mypals.vectorthree.core.Mod;
 import ml.mypals.vectorthree.core.light.Light;
 import ml.mypals.vectorthree.core.port.Ports;
+import ml.mypals.vectorthree.core.shape.ShapeState;
 import ml.mypals.vectorthree.fb.camera.ViewportPick;
 import ml.mypals.vectorthree.fb.custom.CustomKeyframe;
 import ml.mypals.vectorthree.fb.custom.CustomKeyframeChange;
 import ml.mypals.vectorthree.fb.expression.ExpressionBindings;
 import ml.mypals.vectorthree.fb.shape.GizmoMode;
+import ml.mypals.vectorthree.fb.shape.GizmoTypedInput;
 import ml.mypals.vectorthree.fb.shape.ShapeGizmoEditor;
 import ml.mypals.vectorthree.mc.light.LightParents;
 import ml.mypals.vectorthree.mc.light.LightRenderer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaterniond;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -62,6 +67,8 @@ public final class LightGizmoEditor {
     public boolean isDragging() { return dragging != null; }
     public boolean isHovering() { return hovered != null || dragging != null; }
 
+    public boolean isTypingValue() { return typedInput.active(); }
+
     public void select(CustomKeyframe<Light> keyframe, KeyframeTrack track, Consumer<Light> commit) {
         this.commit = commit;
         this.track = track;
@@ -79,6 +86,7 @@ public final class LightGizmoEditor {
 
     public void clear() {
         LightRenderer.clearPreview();
+        typedStart = null;
         for (Handle handle : handles) handle.shape().discard();
         for (LineShape edge : edges) edge.discard();
         if (ring != null) ring.discard();
@@ -96,13 +104,16 @@ public final class LightGizmoEditor {
     }
 
     public void frame() {
-        if (!ReplayUI.isActive() || keyframe == null) return;
+        if (!ReplayUI.isActive() || keyframe == null) {
+            typedInput.frame(false, null);
+            return;
+        }
         if (dragging != null && ReplayUI.imguiWindower.isGrabbed()) ReplayUI.imguiWindower.ungrab();
         if (dragging != null && !ImGui.isMouseDown(1)) {
             if (preview != null) {
-                String parent = parentOf(keyframe.value);
-                Light replacement = rebase(keyframe.value.sanitized(), LightParents.toLocal(dragStart, parent),
-                        LightParents.toLocal(preview, parent), dragging.kind());
+                Light stored = keyframe.value.sanitized();
+                Light replacement = rebase(stored, LightParents.toLocal(dragStart, stored),
+                        LightParents.toLocal(preview, stored), dragging.kind());
                 if (!replacement.equals(keyframe.value)) commit.accept(replacement);
             }
             LightRenderer.clearPreview();
@@ -112,8 +123,8 @@ public final class LightGizmoEditor {
             return;
         }
 
+        typedInput.frame(ShapeGizmoEditor.mouseInViewport(), dragging == null ? typedTarget : null);
         Light evaluatedLocal = evaluated();
-        String parent = parentOf(evaluatedLocal);
         Light light = preview != null ? preview : LightParents.toWorld(evaluatedLocal);
         ensureShapes();
         layout(light);
@@ -134,8 +145,8 @@ public final class LightGizmoEditor {
                     if (!point.equals(light.position())) {
                         Light edited = replace(light, point, light.direction(), light.radius(), light.areaWidth(),
                                 light.areaHeight(), light.areaReach(), light.innerAngle(), light.outerAngle());
-                        commit.accept(rebase(keyframe.value.sanitized(), LightParents.toLocal(light, parent),
-                                LightParents.toLocal(edited, parent), Kind.X));
+                        commit.accept(rebase(keyframe.value.sanitized(), LightParents.toLocal(light, evaluatedLocal),
+                                LightParents.toLocal(edited, evaluatedLocal), Kind.X));
                     }
                 }
             }
@@ -164,10 +175,76 @@ public final class LightGizmoEditor {
             }
             if (next != null) {
                 preview = next;
-                LightRenderer.preview(evaluatedLocal, LightParents.toLocal(next, parent));
+                LightRenderer.preview(Map.of(evaluatedLocal.id(), LightParents.toLocal(next, evaluatedLocal)));
                 layout(next);
             }
         }
+    }
+
+    private final GizmoTypedInput typedInput = new GizmoTypedInput();
+    private Light typedStart;
+    private GizmoMode typedMode;
+
+    private final GizmoTypedInput.Target typedTarget = new GizmoTypedInput.Target() {
+        @Override public Object identity() { return keyframe; }
+        @Override public void begin() { typedStart = LightParents.toWorld(evaluated()); }
+
+        @Override
+        public void preview(GizmoMode mode, GizmoTypedInput.Axis axis, double value) {
+            typedMode = mode;
+            preview = typed(typedStart, mode, axis, value);
+            Light local = evaluated();
+            LightRenderer.preview(Map.of(local.id(), LightParents.toLocal(preview, local)));
+        }
+
+        @Override
+        public void restore() {
+            preview = null;
+            LightRenderer.clearPreview();
+        }
+
+        @Override
+        public void commit() {
+            if (preview == null || typedStart == null) return;
+            Light stored = keyframe.value.sanitized();
+            Light start = LightParents.toLocal(typedStart, stored), end = LightParents.toLocal(preview, stored);
+            restore();
+            Light replacement = stored;
+            for (Kind kind : switch (typedMode) {
+                case MOVE -> List.of(Kind.FREE);
+                case ROTATE -> List.of(Kind.YAW);
+                default -> List.of(Kind.RADIUS, Kind.WIDTH, Kind.HEIGHT, Kind.REACH);
+            }) replacement = rebase(replacement, start, end, kind);
+            if (!replacement.equals(keyframe.value)) commit.accept(replacement);
+        }
+    };
+
+    static Light typed(Light start, GizmoMode mode, GizmoTypedInput.Axis axis, double value) {
+        ShapeState state = LightProxy.state(start);
+        if (mode == GizmoMode.SCALE) return scaled(start, axis, value);
+        if (mode == GizmoMode.ROTATE) {
+            if (start.type() == Light.Type.POINT || axis == GizmoTypedInput.Axis.NONE) return start;
+            int index = axis.ordinal() - 1;
+            return rotated(start, GizmoMode.localSpace() ? ShapeGizmoEditor.localAxis(state, index)
+                    : new Vec3(index == 0 ? 1 : 0, index == 1 ? 1 : 0, index == 2 ? 1 : 0), value);
+        }
+        return LightProxy.apply(start, ShapeGizmoEditor.typedTransform(state, start.position(), mode, axis, value));
+    }
+
+    static Light scaled(Light light, GizmoTypedInput.Axis axis, double value) {
+        ShapeState state = LightProxy.state(light);
+        double factor = Math.max(0.001, value);
+        boolean all = axis == GizmoTypedInput.Axis.NONE || light.type() != Light.Type.AREA;
+        return LightProxy.apply(light, state.withTransform(state.x(), state.y(), state.z(), state.pitch(), state.yaw(), state.roll(),
+                all || axis == GizmoTypedInput.Axis.X ? factor : 1, all || axis == GizmoTypedInput.Axis.Y ? factor : 1,
+                all || axis == GizmoTypedInput.Axis.Z ? factor : 1));
+    }
+
+    static Light rotated(Light light, Vec3 axis, double degrees) {
+        Vector3d turned = new Quaterniond().rotateAxis(Math.toRadians(degrees), axis.x, axis.y, axis.z)
+                .transform(new Vector3d(light.direction().x, light.direction().y, light.direction().z));
+        return light.shaped(light.position(), new Vec3(turned.x, turned.y, turned.z), light.radius(), light.areaWidth(),
+                light.areaHeight(), light.areaReach(), light.innerAngle(), light.outerAngle());
     }
 
     private void ensureShapes() {
@@ -396,13 +473,7 @@ public final class LightGizmoEditor {
 
     private static Light replace(Light start, Vec3 position, Vec3 direction, float radius,
             float width, float height, float reach, float inner, float outer) {
-        return new Light(position, start.red(), start.green(), start.blue(), start.intensity(), radius,
-                start.volume(), start.shadow(), start.type(), direction, width, height, inner, outer, reach,
-                start.parent()).sanitized();
-    }
-
-    private static String parentOf(Light light) {
-        return light.parent() == null ? "" : light.parent();
+        return start.shaped(position, direction, radius, width, height, reach, inner, outer);
     }
 
     private Light evaluated() {
@@ -441,10 +512,7 @@ public final class LightGizmoEditor {
         return replace(stored, position, direction, radius, width, height, reach, inner, outer);
     }
 
-    private static Vec3 right(Light light) {
-        Vec3 right = light.direction().cross(new Vec3(0, 1, 0));
-        return right.lengthSqr() < 1e-8 ? new Vec3(1, 0, 0) : right.normalize();
-    }
+    private static Vec3 right(Light light) { return LightProxy.right(light.direction()); }
 
     private static Vec3 up(Light light) { return right(light).cross(light.direction()).normalize(); }
 
