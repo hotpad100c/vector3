@@ -69,6 +69,13 @@ public class EditorSceneHistoryMixin implements ClipProject.ResettableHistory, m
 
     @Override public Map<EditorSceneHistoryEntry, PrefabHistory.Change> vector3$prefabChanges() { return vector3$changes; }
 
+    @Override
+    public boolean vector3$replaceLast(EditorSceneHistoryEntry entry, EditorSceneHistoryEntry replacement) {
+        if (position == 0 || position != entries.size() || entries.getLast() != entry) return false;
+        entries.set(position - 1, replacement);
+        return true;
+    }
+
     @Unique
     private static boolean vector3$onlySetsKeyframes(EditorSceneHistoryEntry entry) {
         for (EditorSceneHistoryAction action : entry.undo())

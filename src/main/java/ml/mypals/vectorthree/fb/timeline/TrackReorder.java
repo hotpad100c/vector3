@@ -16,18 +16,28 @@ public final class TrackReorder {
     private static @Nullable KeyframeTrack grabbedTrack;
     private static @Nullable String grabbedGroup;
     private static float startY;
+    private static @Nullable TrackCopy copy;
 
     private TrackReorder() {}
 
     public static void grab(KeyframeTrack track) {
         grabbedTrack = track;
         grabbedGroup = null;
+        copy = null;
         startY = Timeline.mouseY();
+    }
+
+    /** Drags fresh copies, keeping their undo step on them; {@code rows} is how far the grabbed copy is below the mouse. */
+    public static void grab(TrackCopy copied, KeyframeTrack track, int rows) {
+        grab(track);
+        copy = copied;
+        startY += rows * TrackLayout.lineHeight();
     }
 
     public static void grab(String group) {
         grabbedTrack = null;
         grabbedGroup = group;
+        copy = null;
         startY = Timeline.mouseY();
     }
 
@@ -40,6 +50,7 @@ public final class TrackReorder {
         if (!ImGui.isMouseDown(0)) {
             grabbedTrack = null;
             grabbedGroup = null;
+            copy = null;
             return;
         }
         drag(1);
@@ -79,6 +90,7 @@ public final class TrackReorder {
         for (int index : step.order()) ordered.add(tracks.get(index));
         tracks.clear();
         tracks.addAll(ordered);
+        if (copy != null) copy.moved(Timeline.scene());
         TrackRows after = TrackLayout.refresh();
         for (int i = 0; i < tracks.size(); i++) {
             int from = before.rowOf(step.order().get(i)), to = after.rowOf(i);

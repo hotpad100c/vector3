@@ -25,6 +25,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.IntUnaryOperator;
 
@@ -180,23 +181,50 @@ public final class TrackMove {
         return new EditorSceneHistoryEntry(undo, fullRedo, I18n.get("vector3.history.copy_keyframes", redo.size()));
     }
 
-    public static EditorSceneHistoryEntry copyTrack(EditorScene scene, int index) {
-        KeyframeTrack track = scene.keyframeTracks.get(index);
+    /** Copies the source tracks, in order, to the tracks from {@code at} on. */
+    public static EditorSceneHistoryEntry copyTracks(EditorScene scene, List<Integer> sources, int at) {
         Set<String> shapes = new LinkedHashSet<>();
-        for (Keyframe keyframe : track.keyframesByTick.values()) {
-            if (keyframe instanceof ShapeKeyframe shape) shapes.add(shape.value.shapeId());
+        for (int source : sources) {
+            for (Keyframe keyframe : scene.keyframeTracks.get(source).keyframesByTick.values()) {
+                if (keyframe instanceof ShapeKeyframe shape) shapes.add(shape.value.shapeId());
+            }
         }
         Map<String, String> ids = ShapeCommands.newIds(shapes);
-        List<EditorSceneHistoryAction> redo = new ArrayList<>();
-        redo.add(new EditorSceneHistoryAction.AddTrack(track.keyframeType, index));
-        for (Map.Entry<Integer, Keyframe> entry : track.keyframesByTick.entrySet()) {
-            Keyframe copy = entry.getValue() instanceof ShapeKeyframe shape
-                    ? ShapeCommands.copied(shape, ids) : entry.getValue().copy();
-            PrefabGroups.tag(copy, null);
-            redo.add(new EditorSceneHistoryAction.SetKeyframe(track.keyframeType, index, entry.getKey(), copy));
+        List<EditorSceneHistoryAction> undo = new ArrayList<>(), redo = new ArrayList<>(), sets = new ArrayList<>();
+        for (int i = 0; i < sources.size(); i++) {
+            KeyframeTrack track = scene.keyframeTracks.get(sources.get(i));
+            int target = at + i;
+            redo.add(new EditorSceneHistoryAction.AddTrack(track.keyframeType, target));
+            undo.addFirst(new EditorSceneHistoryAction.RemoveTrack(track.keyframeType, target));
+            for (Map.Entry<Integer, Keyframe> entry : track.keyframesByTick.entrySet()) {
+                Keyframe copy = entry.getValue() instanceof ShapeKeyframe shape
+                        ? ShapeCommands.copied(shape, ids) : entry.getValue().copy();
+                PrefabGroups.tag(copy, null);
+                sets.add(new EditorSceneHistoryAction.SetKeyframe(track.keyframeType, target, entry.getKey(), copy));
+            }
         }
-        return new EditorSceneHistoryEntry(List.of(new EditorSceneHistoryAction.RemoveTrack(track.keyframeType, index)),
-                redo, I18n.get("vector3.history.copy_track"));
+        redo.addAll(sets);
+        return new EditorSceneHistoryEntry(undo, redo, sources.size() == 1
+                ? I18n.get("vector3.history.copy_track") : I18n.get("vector3.history.copy_tracks", sources.size()));
+    }
+
+    /** The same copy with its tracks at other places, by the place each has in the given entry. */
+    public static EditorSceneHistoryEntry relocateCopies(EditorSceneHistoryEntry entry, Map<Integer, Integer> places) {
+        TreeMap<Integer, KeyframeType<?>> tracks = new TreeMap<>();
+        List<EditorSceneHistoryAction> undo = new ArrayList<>(), redo = new ArrayList<>(), sets = new ArrayList<>();
+        for (EditorSceneHistoryAction action : entry.redo()) {
+            if (action instanceof EditorSceneHistoryAction.AddTrack add) {
+                tracks.put(places.get(add.trackIndex()), add.type());
+            } else if (action instanceof EditorSceneHistoryAction.SetKeyframe set) {
+                sets.add(new EditorSceneHistoryAction.SetKeyframe(set.type(), places.get(set.trackIndex()), set.tick(), set.keyframe()));
+            }
+        }
+        tracks.forEach((index, type) -> {
+            redo.add(new EditorSceneHistoryAction.AddTrack(type, index));
+            undo.addFirst(new EditorSceneHistoryAction.RemoveTrack(type, index));
+        });
+        redo.addAll(sets);
+        return new EditorSceneHistoryEntry(undo, redo, entry.description());
     }
 
     private static long key(int track, int tick) {
