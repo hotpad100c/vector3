@@ -69,8 +69,7 @@ public final class ShapeCommands {
     public record Duplicate(EditorSceneHistoryEntry entry, List<SelectedKeyframes> selection) {}
 
     public static Duplicate duplicate(EditorScene scene, Set<String> shapes) {
-        Map<String, String> ids = new LinkedHashMap<>();
-        for (String shape : shapes) ids.put(shape, "vector3:timeline/" + UUID.randomUUID());
+        Map<String, String> ids = newIds(shapes);
         List<EditorSceneHistoryAction> undo = new ArrayList<>(), redo = new ArrayList<>();
         List<SelectedKeyframes> selection = new ArrayList<>();
         int index = scene.keyframeTracks.size();
@@ -83,8 +82,8 @@ public final class ShapeCommands {
                 for (Map.Entry<Integer, Keyframe> entry : track.keyframesByTick.entrySet()) {
                     if (!copy.getKey().equals(SceneObjects.id(entry.getValue()))) continue;
                     type = track.keyframeType;
-                    Keyframe duplicate = SceneObjects.duplicated(entry.getValue(), ids, copyName(SceneObjects.state(entry.getValue()).name()));
-                    if (duplicate instanceof ShapeKeyframe shape) shape.value = copied(shape.value, copy.getValue(), ids);
+                    Keyframe duplicate = entry.getValue() instanceof ShapeKeyframe shape ? copied(shape, ids)
+                            : SceneObjects.duplicated(entry.getValue(), ids, copyName(SceneObjects.state(entry.getValue()).name()));
                     PrefabGroups.tag(duplicate, null);
                     keyframes.add(new EditorSceneHistoryAction.SetKeyframe(type, index, entry.getKey(), duplicate));
                     ticks.add(entry.getKey().intValue());
@@ -102,8 +101,20 @@ public final class ShapeCommands {
                 selection);
     }
 
-    private static ShapeState copied(ShapeState state, String id, Map<String, String> ids) {
-        ShapeState copy = state.withIdentity(state.shapeType(), id);
+    public static Map<String, String> newIds(Set<String> shapes) {
+        Map<String, String> ids = new LinkedHashMap<>();
+        for (String shape : shapes) ids.put(shape, "vector3:timeline/" + UUID.randomUUID());
+        return ids;
+    }
+
+    public static ShapeKeyframe copied(ShapeKeyframe keyframe, Map<String, String> ids) {
+        ShapeKeyframe copy = (ShapeKeyframe) keyframe.copy();
+        copy.value = copied(keyframe.value, ids);
+        return copy;
+    }
+
+    private static ShapeState copied(ShapeState state, Map<String, String> ids) {
+        ShapeState copy = state.withIdentity(state.shapeType(), ids.get(state.shapeId()));
         String parent = state.parentShapeId();
         if (parent != null && ids.containsKey(parent)) copy = copy.withParent(ids.get(parent));
         if (state.name() != null && !state.name().isBlank()) copy = copy.withName(copyName(state.name()));

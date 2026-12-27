@@ -3,6 +3,8 @@ package ml.mypals.vectorthree.fb.timeline;
 import ml.mypals.vectorthree.core.timeline.TrackRows;
 import ml.mypals.vectorthree.fb.clips.ClipKeyframeType;
 import ml.mypals.vectorthree.fb.prefab.PrefabGroups;
+import ml.mypals.vectorthree.fb.shape.ShapeCommands;
+import ml.mypals.vectorthree.fb.shape.ShapeKeyframe;
 import com.moulberry.flashback.editor.SelectedKeyframes;
 import com.moulberry.flashback.keyframe.Keyframe;
 import com.moulberry.flashback.keyframe.KeyframeType;
@@ -19,6 +21,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -179,10 +182,16 @@ public final class TrackMove {
 
     public static EditorSceneHistoryEntry copyTrack(EditorScene scene, int index) {
         KeyframeTrack track = scene.keyframeTracks.get(index);
+        Set<String> shapes = new LinkedHashSet<>();
+        for (Keyframe keyframe : track.keyframesByTick.values()) {
+            if (keyframe instanceof ShapeKeyframe shape) shapes.add(shape.value.shapeId());
+        }
+        Map<String, String> ids = ShapeCommands.newIds(shapes);
         List<EditorSceneHistoryAction> redo = new ArrayList<>();
         redo.add(new EditorSceneHistoryAction.AddTrack(track.keyframeType, index));
         for (Map.Entry<Integer, Keyframe> entry : track.keyframesByTick.entrySet()) {
-            Keyframe copy = entry.getValue().copy();
+            Keyframe copy = entry.getValue() instanceof ShapeKeyframe shape
+                    ? ShapeCommands.copied(shape, ids) : entry.getValue().copy();
             PrefabGroups.tag(copy, null);
             redo.add(new EditorSceneHistoryAction.SetKeyframe(track.keyframeType, index, entry.getKey(), copy));
         }

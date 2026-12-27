@@ -114,7 +114,7 @@ Vector3 is an extension mod for [Flashback](https://modrinth.com/mod/flashback) 
 - **Grouping & Cross-Track Dragging**:
   - Group selected keyframes into color-coded bars for unified dragging, renaming, prefab saving, or ungrouping.
   - Drag keyframes or groups across compatible tracks; dragging below the bottom track creates a new track automatically (invalid drops highlight red).
-  - Hold `Alt` while dragging keyframes, groups, or track handles to duplicate in place (Flashback's pivot-scale shortcut is remapped to `Ctrl+Alt`).
+  - Hold `Alt` while dragging keyframes, groups, or track handles to duplicate in place. Copied keyframes still belong to the original object; a copied track is a new, independent object, and its shapes get new UUIDs (Flashback's pivot-scale shortcut is remapped to `Ctrl+Alt`).
 - **Editing Tools**:
   - **Ripple Delete**: `Ctrl+Delete` deletes selected keyframes and shifts all subsequent track content backward to close the gap.
   - **Distribute Evenly**: Spaces selected keyframes evenly across a specified tick duration.
