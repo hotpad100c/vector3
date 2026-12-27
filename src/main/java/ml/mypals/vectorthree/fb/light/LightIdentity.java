@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -63,6 +64,20 @@ public final class LightIdentity {
     }
 
     public static void fill(EditorScene scene) {
+        fill(scene, Map.of());
+    }
+
+    /** The light of each track, to hand back to {@link #fill} when old history without IDs has been undone or redone. */
+    public static Map<KeyframeTrack, String> ids(EditorScene scene) {
+        Map<KeyframeTrack, String> ids = new IdentityHashMap<>();
+        for (KeyframeTrack track : scene.keyframeTracks) {
+            Light light = track.keyframesByTick.isEmpty() ? null : light(track.keyframesByTick.firstEntry().getValue());
+            if (light != null) ids.put(track, light.id());
+        }
+        return ids;
+    }
+
+    public static void fill(EditorScene scene, Map<KeyframeTrack, String> known) {
         if (scene.keyframeTracks == null) return;
         Set<String> used = new HashSet<>();
         for (int index = 0; index < scene.keyframeTracks.size(); index++) {
@@ -76,6 +91,7 @@ public final class LightIdentity {
                     break;
                 }
             }
+            if (id == null && !used.contains(known.get(track))) id = known.get(track);
             if (id == null) id = derivedId(index, track);
             used.add(id);
             for (Keyframe keyframe : track.keyframesByTick.values()) {

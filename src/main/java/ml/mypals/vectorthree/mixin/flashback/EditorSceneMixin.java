@@ -27,6 +27,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 @Mixin(EditorScene.class)
@@ -102,9 +103,16 @@ public class EditorSceneMixin implements PrefabGroupHolder.Scene, ClipProject.Cl
         PrefabHistory.afterPush((EditorScene) (Object) this, entry);
     }
 
+    @Unique private transient Map<KeyframeTrack, String> vector3$lightIds = Map.of();
+
+    @Inject(method = {"undo", "redo"}, at = @At("HEAD"), remap = false)
+    private void vector3$rememberLights(Consumer<String> message, CallbackInfo ci) {
+        vector3$lightIds = LightIdentity.ids((EditorScene) (Object) this);
+    }
+
     @Inject(method = {"undo", "redo"}, at = @At("RETURN"), remap = false)
     private void vector3$refreshShapesAfterHistory(Consumer<String> message, CallbackInfo ci) {
-        LightIdentity.fill((EditorScene) (Object) this);
+        LightIdentity.fill((EditorScene) (Object) this, vector3$lightIds);
         ShapeTimelineSelection.requestRefresh();
     }
 }

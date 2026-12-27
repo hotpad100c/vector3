@@ -74,12 +74,13 @@ Vector3 is an extension mod for [Flashback](https://modrinth.com/mod/flashback) 
 ## Light
 
 - **Light Types & Properties**: Dedicated track supporting `PointLight`, `AreaLight` (configurable width, height, and range), and `SpotLight` (configurable inner/outer cone angles and length). Interpolates position, color, intensity (0–100), radius (up to 256 blocks), volumetric fog, and shadow strength; position supports expressions.
-- **Parenting**: Can be parented to any shape to inherit transforms (automatically recalculating local coordinates upon reparenting) and hide when a mounted entity disappears.
+- **Parenting**: Can be parented to any shape to inherit transforms, or mounted on an entity (body part, model part, optional rotation), automatically recalculating local coordinates upon reparenting, and hide when the mounted entity disappears. Lights cannot be parents.
 - **Voxel Lighting & Occlusion Pipeline**:
   - Surface lighting reconstructs normals from depth and samples an unshaded albedo buffer for accurate reflection without tinting black surfaces; multiple lights accumulate in a high-precision buffer with dithering to prevent banding.
   - Dynamically voxelizes blocks within `±190` blocks horizontally (`±96` vertically) around the camera into VRAM (slabs, stairs, fences and the like cast the shape of their model, stained glass tints the light that passes, and entities cast the parts of their posed model) and bakes octahedral / hemispherical-octahedral visibility maps, reused while the light and its surroundings stay the same. Provides off-screen, screen-space-independent voxel shadows and volumetric fog occlusion, falling back to screen-space estimation only outside the loaded voxel window.
   - Compensates for View Bobbing matrices to prevent light drift during movement.
-- **Viewport Gizmos**: Direct in-world handles for position, direction, radius, AreaLight dimensions/distance, and SpotLight cone angles.
+- **Edited Like Shapes**: Each light track is one light with a fixed UUID and a name (old projects get theirs when opened). Lights are listed in the Scene window, where they can be searched, renamed, duplicated (`Ctrl+D`), deleted (`Del`) and dragged onto a parent, and they can be selected, moved, rotated and scaled together with shapes. Lights in a prefab transform with it.
+- **Viewport Gizmos**: Direct in-world handles for position, direction, radius, AreaLight dimensions/distance, and SpotLight cone angles, plus typed values (such as `G X 9`; `B` scales the radius, or an AreaLight's width, height or range with `X`/`Y`/`Z`).
 
 ## Viewport Gizmo
 
@@ -153,7 +154,7 @@ Vector3 is an extension mod for [Flashback](https://modrinth.com/mod/flashback) 
 
 - **Consolidated Menus & Dockable Windows**: Top-bar toggles consolidated into a "Window" dropdown; keyframe editing converted into a dockable "Properties" window. All custom windows remember open states and docking layouts across sessions.
 - **Core Panels**:
-  - **Scene Window**: Lists the terrain, entities and every shape, including ones not active at the playhead. Shapes form a parent-child tree with search, click to edit, drag to reparent, a right-click menu, and middle-click ID copying.
+  - **Scene Window**: Lists the terrain, entities and every shape and light, including ones not active at the playhead. They form a parent-child tree with search, click to edit, drag to reparent, right-click renaming and duplicating, and middle-click ID copying.
   - **History Window**: Interactive undo/redo stack list allowing direct jumps to any state.
   - **Help Menu**: Press `?` to open a searchable, live-updated keybind reference and daily tips list.
   - **Preferences Migration**: Global editor toggles (Editor Mode, Instant Preview, Auto Keyframe) moved to `Flashback Preferences → Vector3`.
