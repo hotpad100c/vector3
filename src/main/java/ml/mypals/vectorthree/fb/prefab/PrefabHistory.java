@@ -1,6 +1,7 @@
 package ml.mypals.vectorthree.fb.prefab;
 
 import com.moulberry.flashback.state.EditorScene;
+import com.moulberry.flashback.state.EditorSceneHistoryAction;
 import com.moulberry.flashback.state.EditorSceneHistoryEntry;
 import com.moulberry.flashback.state.KeyframeTrack;
 import ml.mypals.vectorthree.fb.editor.HistoryWindow;
@@ -36,6 +37,7 @@ public final class PrefabHistory {
 
     public interface Store {
         Map<EditorSceneHistoryEntry, Change> vector3$prefabChanges();
+        boolean vector3$replaceLast(EditorSceneHistoryEntry entry, EditorSceneHistoryEntry replacement);
     }
 
     private static @Nullable List<KeyframeTrack> beforePush;
@@ -63,6 +65,21 @@ public final class PrefabHistory {
             if (!old.contains(scene.keyframeTracks.get(i))) added.put(i, Meta.of(scene.keyframeTracks.get(i)));
         }
         if (!removed.isEmpty() || !added.isEmpty()) changes(scene).put(entry, new Change(removed, added));
+    }
+
+    /** Swaps the step just taken for one that adds the same tracks elsewhere; false when it is no longer the last. */
+    public static boolean replaceLast(EditorScene scene, EditorSceneHistoryEntry entry, EditorSceneHistoryEntry replacement) {
+        Store store = (Store) ((HistoryWindow.SceneHistory) scene).vector3$history();
+        if (!store.vector3$replaceLast(entry, replacement)) return false;
+        Map<Integer, Meta> added = new LinkedHashMap<>();
+        for (EditorSceneHistoryAction action : replacement.redo()) {
+            if (action instanceof EditorSceneHistoryAction.AddTrack add) {
+                added.put(add.trackIndex(), Meta.of(scene.keyframeTracks.get(add.trackIndex())));
+            }
+        }
+        store.vector3$prefabChanges().remove(entry);
+        store.vector3$prefabChanges().put(replacement, new Change(new LinkedHashMap<>(), added));
+        return true;
     }
 
     public static void refreshAdded(EditorScene scene, EditorSceneHistoryEntry entry) {

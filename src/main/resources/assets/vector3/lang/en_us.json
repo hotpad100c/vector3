@@ -614,6 +614,7 @@
   "vector3.history.copy_keyframes": "Copy %s keyframes",
   "vector3.history.delete_tracks": "Delete %s tracks",
   "vector3.history.copy_track": "Copy track",
+  "vector3.history.copy_tracks": "Copy %s tracks",
   "vector3.keyframe_type.clips": "Clips",
   "vector3.clips.title": "Clips",
   "vector3.clips.apply": "Apply clip changes",

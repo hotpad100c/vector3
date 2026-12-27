@@ -379,19 +379,29 @@ public final class TrackTimeline {
             TrackReorder.grab(original);
             return;
         }
-        TrackSelection.only(original);
-        TrackReorder.grab(original);
-        if (!ImGui.getIO().getKeyAlt()) return;
-        if (original.keyframeType == ClipKeyframeType.INSTANCE || original.keyframeType == SkipKeyframeType.INSTANCE) return;
+        if (!ImGui.getIO().getKeyAlt() || original.keyframeType == SkipKeyframeType.INSTANCE) {
+            TrackSelection.only(original);
+            TrackReorder.grab(original);
+            return;
+        }
+        List<Integer> sources = new ArrayList<>();
+        if (TrackSelection.contains(original)) {
+            for (int i = 0; i < Timeline.scene().keyframeTracks.size(); i++) {
+                KeyframeTrack track = Timeline.scene().keyframeTracks.get(i);
+                if (TrackSelection.contains(track) && track.keyframeType != ClipKeyframeType.INSTANCE
+                        && track.keyframeType != SkipKeyframeType.INSTANCE) sources.add(i);
+            }
+        } else {
+            sources.add(index);
+        }
+        int row = TrackLayout.refresh().rowOf(index);
         Timeline.upgradeToSceneWrite();
-        Timeline.scene().push(TrackMove.copyTrack(Timeline.scene(), index));
-        KeyframeTrack copy = Timeline.scene().keyframeTracks.get(index);
-        copy.enabled = original.enabled;
-        copy.customName = original.customName;
-        copy.customColour = original.customColour;
-        TrackGroups.setTag(copy, TrackGroups.tag(original));
-        TrackLayout.refresh();
-        Timeline.setRepositioningTrack(index + 1);
+        TrackCopy copy = TrackCopy.make(Timeline.scene(), sources);
+        KeyframeTrack grabbed = copy.copies().get(sources.indexOf(index));
+        int place = Timeline.scene().keyframeTracks.indexOf(grabbed);
+        TrackSelection.replace(copy.copies());
+        TrackReorder.grab(copy, grabbed, TrackLayout.refresh().rowOf(place) - row);
+        Timeline.setRepositioningTrack(sources.size() == 1 ? place : -1);
         Timeline.selected().clear();
         Timeline.keyframesChanged();
     }
