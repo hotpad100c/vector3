@@ -229,9 +229,9 @@ public abstract class TimelineWindowMixin {
     }
 
     @WrapOperation(method = "renderKeyframes", at = @At(value = "INVOKE", ordinal = 0, target = "Ljava/util/List;size()I"))
-    private static int vector3$skipFoldedKeyframes(List<?> tracks, Operation<Integer> original,
-            @Local(name = "trackIndex") LocalIntRef trackIndex) {
-        int count = original.call(tracks), next = TrackLayout.nextVisible(trackIndex.get(), count);
+    private static int vector3$skipHiddenKeyframes(List<?> tracks, Operation<Integer> original,
+            @Local(name = "trackIndex") LocalIntRef trackIndex, @Local(argsOnly = true, ordinal = 1) float rowsY) {
+        int count = original.call(tracks), next = TrackLayout.nextOnScreen(trackIndex.get(), count, rowsY);
         trackIndex.set(next);
         return next < count ? count : 0;
     }

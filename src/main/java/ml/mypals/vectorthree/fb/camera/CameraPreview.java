@@ -8,6 +8,7 @@ import com.moulberry.flashback.keyframe.change.KeyframeChangeCameraPositionOrbit
 import com.moulberry.flashback.keyframe.change.KeyframeChangeFov;
 import com.moulberry.flashback.keyframe.change.KeyframeChangeTrackEntity;
 import com.moulberry.flashback.keyframe.handler.KeyframeHandler;
+import com.moulberry.flashback.playback.ReplayServer;
 import com.moulberry.flashback.state.EditorState;
 import com.moulberry.flashback.state.EditorStateManager;
 import com.moulberry.flashback.visuals.ReplayVisuals;
@@ -37,6 +38,15 @@ public final class CameraPreview {
     private static final ImBoolean withShaders = new ImBoolean(Preferences.get("camera_preview_shaders", false));
     private static final ImBoolean detachMainView = new ImBoolean(Preferences.get("camera_preview_detach", true));
     private static @Nullable PreviewPass.Shot shot;
+
+    // Drawing the world a second time is only worth every frame while something moves.
+    private static final long STILL_INTERVAL_NANOS = 100_000_000L;
+    private static @Nullable View lastView;
+    private static @Nullable PreviewPass.Shot lastShot;
+    private static long lastRender;
+
+    private record View(int modCount, double tick, Vector3d position, float yaw, float pitch, float roll, float fov,
+            int width, int height, boolean shaders) {}
 
     private CameraPreview() {}
 
@@ -151,6 +161,18 @@ public final class CameraPreview {
         }
         problem = null;
 
+        View view = new View(editorState.modCount.get(), Ports.clock().effectTick(), capture.position, capture.yaw,
+                capture.pitch, capture.roll, capture.fov, minecraft.getWindow().getWidth(), minecraft.getWindow().getHeight(),
+                withShaders.get());
+        ReplayServer server = Flashback.getReplayServer();
+        long now = System.nanoTime();
+        if (server != null && server.replayPaused && view.equals(lastView) && PreviewPass.textureView() != null
+                && now - lastRender < STILL_INTERVAL_NANOS) {
+            shot = lastShot;
+            fresh = true;
+            return;
+        }
+
         ReplayVisuals visuals = editorState.replayVisuals;
         boolean overrideFov = visuals.overrideFov, overrideRoll = visuals.overrideRoll;
         float fovAmount = visuals.overrideFovAmount, rollAmount = visuals.overrideRollAmount;
@@ -171,6 +193,9 @@ public final class CameraPreview {
             visuals.overrideRollAmount = rollAmount;
         });
         fresh = true;
+        lastView = view;
+        lastShot = shot;
+        lastRender = now;
         renders++;
     }
 

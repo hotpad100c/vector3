@@ -66,6 +66,7 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import java.awt.Color;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -88,6 +89,8 @@ public final class ShapeTrackRegistry {
     private static List<String> particleIds;
     private static String previewHighlightId;
     private static boolean fixedSeeThroughPipelines;
+    private static boolean batching;
+    private static boolean areaParentsStale;
 
     private ShapeTrackRegistry() {}
 
@@ -431,7 +434,8 @@ public final class ShapeTrackRegistry {
         if (state.visible() && !WireframeSettings.orDefault(state.wireframe()).hideFaces() && hiddenByMount(state.shapeId())) {
             shape.disable();
         }
-        refreshAreaParents();
+        if (batching && RenderSystem.isOnRenderThread()) areaParentsStale = true;
+        else refreshAreaParents();
     }
 
     // Shapes standing still are applied every frame of playback too, and rebuilding their geometry isn't free.
@@ -505,6 +509,19 @@ public final class ShapeTrackRegistry {
     }
 
     // Areas draw themselves instead of through RRK's transformer, so parent motion is pushed to them here.
+    /** Until endBatch, applied shapes leave the areas' parents to be refreshed once at the end. */
+    public static void beginBatch() {
+        if (RenderSystem.isOnRenderThread()) batching = true;
+    }
+
+    public static void endBatch() {
+        if (!RenderSystem.isOnRenderThread()) return;
+        batching = false;
+        if (!areaParentsStale) return;
+        areaParentsStale = false;
+        refreshAreaParents();
+    }
+
     private static void refreshAreaParents() {
         for (Map.Entry<String, Shape> entry : SHAPES.entrySet()) {
             if (!(entry.getValue() instanceof AreaShape area)) continue;

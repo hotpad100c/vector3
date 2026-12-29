@@ -212,6 +212,7 @@ public final class ChannelTimeline {
             KeyframeTrack track = Timeline.scene().keyframeTracks.get(rows.trackAt(row));
             if (!Channels.enabled(track)) continue;
             ChannelSpec spec = Channels.spec(track.keyframeType);
+            if (!TrackLayout.onScreen(y + 2 + row * lineHeight)) continue;
             float middle = y + 2 + row * lineHeight + lineHeight / 2;
             for (Map.Entry<Integer, Keyframe> entry : track.keyframesByTick.entrySet()) {
                 java.util.Set<String> mask = ChannelMasks.of(entry.getValue());

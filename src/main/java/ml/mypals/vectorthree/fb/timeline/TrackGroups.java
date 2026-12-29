@@ -60,9 +60,14 @@ public final class TrackGroups {
 
     public static TrackRows rows(EditorScene scene) {
         List<String> groups = new ArrayList<>(scene.keyframeTracks.size());
-        for (KeyframeTrack track : scene.keyframeTracks) groups.add(groupOf(scene, track));
-        Set<String> collapsed = new HashSet<>();
-        for (TrackGroup group : all(scene)) if (group.collapsed()) collapsed.add(group.id());
+        Set<String> known = new HashSet<>(), collapsed = new HashSet<>();
+        for (TrackGroup group : all(scene)) {
+            known.add(group.id());
+            if (group.collapsed()) collapsed.add(group.id());
+        }
+        for (KeyframeTrack track : scene.keyframeTracks) {
+            groups.add(groupable(track) && known.contains(tag(track)) ? tag(track) : null);
+        }
         return new TrackRows(groups, collapsed);
     }
 

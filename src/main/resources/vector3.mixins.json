@@ -108,6 +108,7 @@
 		"flashback.ImGuiWindowerKeysMixin",
 		"flashback.ImplB3DAccessor",
 		"flashback.ImplB3DDualMixin",
+		"flashback.ImplB3DVertexOffsetMixin",
 		"flashback.ReplayReaderCompatMixin",
 		"flashback.ReplayServerPacketCompatMixin",
 		"flashback.ReplayServerSkipMixin",

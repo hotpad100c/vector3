@@ -13,10 +13,13 @@ import ml.mypals.vectorthree.fb.clips.ProjectClock;
 import ml.mypals.vectorthree.fb.custom.KeyframeFaults;
 import ml.mypals.vectorthree.fb.editor.ScriptedEdit;
 import ml.mypals.vectorthree.fb.shape.ShapeKeyframeType;
+import ml.mypals.vectorthree.fb.timeline.KeyframeScope;
 import ml.mypals.vectorthree.fb.timeline.Timeline;
 import ml.mypals.vectorthree.mcp.tool.ToolException;
 import net.minecraft.client.Minecraft;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -26,6 +29,7 @@ import java.util.function.Function;
 public final class Editor {
     private static final String PREFIX = "AI: ";
     private static final Set<Integer> PUSHED = new TreeSet<>();
+    private static final Set<KeyframeTrack> PUSHED_TRACKS = Collections.newSetFromMap(new IdentityHashMap<>());
 
     private Editor() {}
 
@@ -56,6 +60,7 @@ public final class Editor {
         EditorState state = state();
         T result;
         PUSHED.clear();
+        PUSHED_TRACKS.clear();
         long stamp = state.acquireWrite();
         try {
             EditorScene scene = state.getCurrentScene(stamp);
@@ -71,8 +76,11 @@ public final class Editor {
 
     private static void verify(EditorState state) {
         long faults = KeyframeFaults.count();
-        for (int tick : PUSHED) state.applyKeyframes(ShapeKeyframeType.REFRESH_HANDLER, tick);
+        KeyframeScope.only(PUSHED_TRACKS, () -> {
+            for (int tick : PUSHED) state.applyKeyframes(ShapeKeyframeType.REFRESH_HANDLER, tick);
+        });
         PUSHED.clear();
+        PUSHED_TRACKS.clear();
         if (KeyframeFaults.count() == faults) return;
         String fault = KeyframeFaults.last();
         long stamp = state.acquireWrite();
@@ -91,7 +99,9 @@ public final class Editor {
     public static void push(EditorScene scene, String description, List<EditorSceneHistoryAction> undo, List<EditorSceneHistoryAction> redo) {
         scene.push(new EditorSceneHistoryEntry(undo, redo, PREFIX + description));
         for (EditorSceneHistoryAction action : redo) {
-            if (action instanceof EditorSceneHistoryAction.SetKeyframe set) PUSHED.add(set.tick());
+            if (!(action instanceof EditorSceneHistoryAction.SetKeyframe set)) continue;
+            PUSHED.add(set.tick());
+            if (set.trackIndex() < scene.keyframeTracks.size()) PUSHED_TRACKS.add(scene.keyframeTracks.get(set.trackIndex()));
         }
     }
 

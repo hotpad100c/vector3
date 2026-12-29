@@ -37,6 +37,20 @@ public final class TrackLayout {
         return track;
     }
 
+    /** With some rows to spare, for tracks sliding into place while they are reordered. */
+    public static boolean onScreen(float rowTop) {
+        float margin = 3 * lineHeight();
+        return rowTop + lineHeight() + margin >= ImGui.getWindowPosY()
+                && rowTop - margin <= ImGui.getWindowPosY() + ImGui.getWindowHeight();
+    }
+
+    /** Flashback draws every track's keyframes, scrolled out of sight or not. */
+    public static int nextOnScreen(int track, int trackCount, float rowsY) {
+        int next = nextVisible(track, trackCount);
+        while (next < trackCount && !onScreen(rowsY + 2 + rows.rowOf(next) * lineHeight())) next = nextVisible(next + 1, trackCount);
+        return next;
+    }
+
     public static void placeCursor(int track, float panelX, float panelY) {
         if (rows.headers().isEmpty()) return;
         int row = rows.rowOf(track);

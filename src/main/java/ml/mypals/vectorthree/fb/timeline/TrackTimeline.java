@@ -1,5 +1,6 @@
 package ml.mypals.vectorthree.fb.timeline;
 
+import com.moulberry.flashback.state.EditorScene;
 import com.moulberry.flashback.editor.SelectedKeyframes;
 import com.moulberry.flashback.editor.ui.ReplayUI;
 import com.moulberry.flashback.editor.ui.windows.TimelineWindow;
@@ -176,6 +177,25 @@ public final class TrackTimeline {
         return null;
     }
 
+    private static List<PrefabGroups.Span> spans = List.of();
+    private static EditorScene spansScene;
+    private static int spansModCount;
+    private static long spansTime;
+
+    // Going over every keyframe each frame is slow in a big scene. The age limit covers an edit that marks nothing dirty.
+    private static List<PrefabGroups.Span> drawnSpans() {
+        EditorScene scene = Timeline.scene();
+        int modCount = Timeline.state().modCount.get();
+        long now = System.nanoTime();
+        if (scene != spansScene || modCount != spansModCount || now - spansTime > 500_000_000L) {
+            spans = PrefabGroups.spans(scene);
+            spansScene = scene;
+            spansModCount = modCount;
+            spansTime = now;
+        }
+        return spans;
+    }
+
     public static void drawOverlays(float x, float y, float mouseX) {
         groupHandles.clear();
         timelineX = x;
@@ -188,7 +208,8 @@ public final class TrackTimeline {
         ClipTimeline.clipEdges(x, y, lineHeight);
         TrackRows rows = TrackGroups.rows(Timeline.scene());
         TrackGroupHeaders.drawBars(drawList, rows, x, y + 2, lineHeight);
-        List<Integer> visible = rows.visibleTracks(0, Integer.MAX_VALUE);
+        List<Integer> visible = rows.visibleTracks(0, Integer.MAX_VALUE).stream()
+                .filter(track -> TrackLayout.onScreen(y + 2 + rows.rowOf(track) * lineHeight)).toList();
         for (int index : visible) {
             KeyframeTrack track = Timeline.scene().keyframeTracks.get(index);
             float top = y + 2 + rows.rowOf(index) * lineHeight;
@@ -211,7 +232,7 @@ public final class TrackTimeline {
         }
         drawTrackMoveTargets(drawList, x, y, lineHeight, trackMovePlan(y));
         drawTrackMoveTargets(drawList, x, y, lineHeight, groupMovePlan(y));
-        for (PrefabGroups.Span span : PrefabGroups.spans(Timeline.scene())) {
+        for (PrefabGroups.Span span : drawnSpans()) {
             float left = x + Timeline.xOf(span.firstTick()) - 5;
             float right = Math.max(left + 10, x + Timeline.xOf(span.lastTick()) + 5);
             int colour = groupColour(span.group().id());
@@ -220,7 +241,7 @@ public final class TrackTimeline {
             if (tracks.isEmpty()) continue;
             for (int track : tracks) {
                 float top = y + 2 + rows.rowOf(track) * lineHeight;
-                drawList.addRectFilled(left, top, right, top + lineHeight, (colour & 0x00FFFFFF) | 0x28000000, 3);
+                if (TrackLayout.onScreen(top)) drawList.addRectFilled(left, top, right, top + lineHeight, (colour & 0x00FFFFFF) | 0x28000000, 3);
             }
             float top = y + 2 + rows.rowOf(tracks.getFirst()) * lineHeight;
             drawList.addRectFilled(left, top, right, top + barHeight, (colour & 0x00FFFFFF) | 0xD0000000, 2);
@@ -556,6 +577,7 @@ public final class TrackTimeline {
     public static void drawRepeats(ImDrawList drawList, TrackRows rows, float x, float y, float lineHeight) {
         float right = x + Timeline.width();
         for (int index : rows.visibleTracks(0, Integer.MAX_VALUE)) {
+            if (!TrackLayout.onScreen(y + 2 + rows.rowOf(index) * lineHeight)) continue;
             KeyframeTrack track = Timeline.scene().keyframeTracks.get(index);
             TrackRepeat repeat = TrackRepeat.of(track);
             if (repeat == TrackRepeat.NONE || track.keyframesByTick.size() < 2) continue;

@@ -19,7 +19,10 @@ public class KeyframeTrackManagementMixin implements TrackManagement.Holder {
     @Override public boolean vector3$locked() { return vector3$locked; }
     @Override public void vector3$setLocked(boolean value) { vector3$locked = value; }
     @Override public boolean vector3$solo() { return vector3$solo; }
-    @Override public void vector3$setSolo(boolean value) { vector3$solo = value; }
+    @Override public void vector3$setSolo(boolean value) {
+        vector3$solo = value;
+        TrackManagement.soloChanged();
+    }
 
     @Inject(method = "createKeyframeChange", at = @At("HEAD"), cancellable = true)
     private void vector3$applySolo(float tick, RealTimeMapping mapping, CallbackInfoReturnable<KeyframeChange> cir) {
