@@ -97,7 +97,7 @@ public final class AreaSuppression {
         for (long packed : chunks) {
             int cx = ChunkPos.getX(packed), cz = ChunkPos.getZ(packed);
             LevelChunk chunk = level.getChunkSource().getChunk(cx, cz, false);
-            if (chunk == null) continue;
+            if (chunk == null || !hasSkySources(chunk)) continue;
             int[] before = new int[256];
             for (int i = 0; i < 256; i++) before[i] = chunk.getSkyLightSources().getLowestSourceY(i & 15, i >> 4);
             chunk.initializeLightSources();
@@ -131,9 +131,14 @@ public final class AreaSuppression {
         PENDING.clear();
         for (long packed : chunks) {
             LevelChunk chunk = level.getChunkSource().getChunk(ChunkPos.getX(packed), ChunkPos.getZ(packed), false);
-            if (chunk == null) continue;
+            if (chunk == null || !hasSkySources(chunk)) continue;
             for (Bounds bounds : ACTIVE.values()) relight(level, chunk, bounds, null);
         }
+    }
+
+    // ScalableLux replaces the light engine and nulls these on every chunk; it reads blocks past our suppression anyway.
+    private static boolean hasSkySources(LevelChunk chunk) {
+        return chunk.getSkyLightSources() != null;
     }
 
     private static void relight(ClientLevel level, LevelChunk chunk, Bounds bounds, int[] sourcesBefore) {
