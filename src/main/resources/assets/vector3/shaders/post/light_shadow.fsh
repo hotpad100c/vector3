@@ -1,4 +1,5 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 uniform sampler2D DistanceSampler;
 layout(std140) uniform LightSettings {
     vec4 LightPositionRadius;
@@ -20,8 +21,8 @@ layout(std140) uniform LightSettings {
     ivec4 VoxelDims;
 };
 #moj_import <vector3:light_voxel.glsl>
-in vec2 texCoord;
-out vec4 fragColor;
+layout(location = 0) in vec2 texCoord;
+layout(location = 0) out vec4 fragColor;
 
 const int ORDER[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
 const int STEPS = 24;
@@ -48,9 +49,14 @@ vec3 snapToBlockAxes(vec3 n) {
     return n;
 }
 
-vec3 surfaceNormal(vec3 surface, float depth) {
+// 1/z is affine across a plane in screen space, however steeply the plane is seen.
+bool flatAcross(float before, float here, float after) {
+    return before > 0.01 && after > 0.01 && before < 50000.0 && after < 50000.0
+            && abs(here / before + here / after - 2.0) < 0.004;
+}
+
+vec3 surfaceNormal(vec3 surface, float depth, ivec2 pixel) {
     ivec2 size = textureSize(DistanceSampler, 0);
-    ivec2 pixel = clamp(ivec2(texCoord * vec2(size)), ivec2(0), size - 1);
     ivec2 left = max(pixel - ivec2(1, 0), ivec2(0));
     ivec2 right = min(pixel + ivec2(1, 0), size - 1);
     ivec2 down = max(pixel - ivec2(0, 1), ivec2(0));
@@ -64,7 +70,8 @@ vec3 surfaceNormal(vec3 surface, float depth) {
     float ed = dd > 0.01 && dd < 50000.0 ? abs(dd - depth) : 1e20;
     float eu = du > 0.01 && du < 50000.0 ? abs(du - depth) : 1e20;
     vec3 facing = normalize(-surface);
-    if (min(el, er) > depth * 0.08 || min(ed, eu) > depth * 0.08)
+    bool plane = flatAcross(dl, depth, dr) && flatAcross(dd, depth, du);
+    if (!plane && (min(el, er) > depth * 0.08 || min(ed, eu) > depth * 0.08))
         return facing;
     vec3 dx = er <= el
             ? viewPosition((vec2(right) + 0.5) / vec2(size), dr) - surface
@@ -77,6 +84,7 @@ vec3 surfaceNormal(vec3 surface, float depth) {
     normal = normalize(normal);
     if (dot(normal, facing) < 0.0) normal = -normal;
     normal = snapToBlockAxes(normal);
+    if (plane) return normal;
     float edge = max(min(el, er), min(ed, eu)) / max(depth, 0.25);
     float confidence = 1.0 - smoothstep(0.015, 0.08, edge);
     return normalize(mix(facing, normal, confidence));
@@ -109,12 +117,14 @@ float blocked(vec3 start, vec3 target, float jitter, float slope) {
 }
 
 void main() {
-    float depth = texture(DistanceSampler, texCoord).r;
+    ivec2 size = textureSize(DistanceSampler, 0);
+    ivec2 pixel = clamp(ivec2(floor(texCoord * vec2(size))), ivec2(0), size - 1);
+    float depth = texelFetch(DistanceSampler, pixel, 0).r;
     if (depth <= 0.01 || depth >= 50000.0) {
         fragColor = vec4(0.0, 0.0, 0.0, 1.0);
         return;
     }
-    vec3 surface = viewPosition(texCoord, depth);
+    vec3 surface = viewPosition((vec2(pixel) + 0.5) / vec2(size), depth);
     float reach = LightPositionRadius.w * 2.5;
     if (LightDirectionType.w > 0.5 && LightDirectionType.w < 1.5)
         reach = length(vec2(AreaRight.w, reach + length(AreaCone.xy) * 0.5));
@@ -122,9 +132,9 @@ void main() {
         fragColor = vec4(0.0, 0.0, 0.0, 1.0);
         return;
     }
-    vec3 normal = surfaceNormal(surface, depth);
+    vec3 normal = surfaceNormal(surface, depth, pixel);
     float slope = max(abs(dot(normal, normalize(-surface))), 0.15);
-    vec3 start = surface + normal * (0.03 + 0.002 * depth);
+    vec3 start = surface + normal * (0.03 + 0.002 * depth + footprint(depth));
 
     // One ray per pixel to one point of the light; the 16 pixels of a 4x4 tile take 16 different points and
     // different march offsets, and the blur that follows averages them back into one soft shadow.
@@ -148,7 +158,7 @@ void main() {
         float angle = float(order) * 2.39996323;
         target = center + (first * cos(angle) + second * sin(angle)) * (radius * spread);
     }
-    float known = 0.0;
+    vec3 known = vec3(0.0);
     if (VoxelOrigin.w > 0.5) {
         vec3 from = voxelFromView(start);
         vec3 to = voxelFromView(target);
@@ -157,16 +167,16 @@ void main() {
             float length_ = length(path);
             bool unknown;
             // The last half block is left out, so a light set into a block is not shut in by it.
-            float transmit = voxelTransmit(from, path / max(length_, 1e-4), max(length_ - 0.5, 0.0), 160, unknown);
-            if (voxelEntityBlocked(from, to)) transmit = 0.0;
+            vec3 transmit = voxelTransmit(from, path / max(length_, 1e-4), max(length_ - 0.5, 0.0), 160, unknown);
+            if (voxelEntityBlocked(from, to)) transmit = vec3(0.0);
             known = 1.0 - transmit;
             // The voxel copy decides alone when it knew every section on the way; only a path through sections
             // that are not copied yet (or out of the window) is left to what the screen shows.
-            if (known > 0.99 || !unknown) {
-                fragColor = vec4(known, 0.0, 0.0, 1.0);
+            if (min(min(known.r, known.g), known.b) > 0.99 || !unknown) {
+                fragColor = vec4(known, 1.0);
                 return;
             }
         }
     }
-    fragColor = vec4(max(known, blocked(start, target, jitter, slope)), 0.0, 0.0, 1.0);
+    fragColor = vec4(max(known, vec3(blocked(start, target, jitter, slope))), 1.0);
 }

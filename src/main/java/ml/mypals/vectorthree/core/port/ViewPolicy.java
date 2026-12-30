@@ -2,17 +2,13 @@ package ml.mypals.vectorthree.core.port;
 
 import org.jetbrains.annotations.Nullable;
 
-/** How the editor wants the game view drawn. Implemented on the Flashback side, asked from render code. */
 public interface ViewPolicy {
-    /** The main view ignores the camera keyframes (the camera preview window shows them instead). */
     boolean mainViewDetached();
 
     boolean focusOverlayActive();
 
-    /** The flat colour the editor draws instead of the sky, or null while the sky renders normally. */
     @Nullable SkyOverride skyOverride();
 
-    /** Extra camera movement from shake keyframes, or null. */
     @Nullable CameraOffset cameraShake();
 
     record SkyOverride(float r, float g, float b, float a) {}

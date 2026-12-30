@@ -10,11 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * The parts of a model and which part hangs from which, under names that are unique across the whole tree. The first
- * part (in depth-first order) called {@code head} keeps that name; a later one of the same name becomes
- * {@code head#2}, and so on, so names saved in keyframes keep meaning what they did.
- */
 public final class PartTree {
     public static final PartTree EMPTY = new PartTree(new LinkedHashMap<>(), new int[0], List.of());
 
@@ -36,14 +31,12 @@ public final class PartTree {
         return new Builder();
     }
 
-    /** Parts are added in any order; a parent that is missing, itself or part of a cycle makes the part a root. */
     public static final class Builder {
         private final List<String> raws = new ArrayList<>();
         private final List<Integer> parents = new ArrayList<>();
 
         private Builder() {}
 
-        /** @return the index of the part, to be given as the parent of its children */
         public int add(String rawName, int parent) {
             raws.add(rawName);
             parents.add(parent);
@@ -67,7 +60,6 @@ public final class PartTree {
             List<String> roots = new ArrayList<>();
             String[] unique = new String[n];
             for (int root : top) visit(root, null, 0, kids, unique, used, seen, nodes, roots);
-            // whatever no root reaches hangs in a cycle: the first of each becomes a root
             for (int i = 0; i < n; i++) {
                 if (!seen.contains(i)) visit(i, null, 0, kids, unique, used, seen, nodes, roots);
             }
@@ -97,10 +89,6 @@ public final class PartTree {
         }
     }
 
-    /**
-     * The same parts under the same names with some hung from other parts: {@code parents} maps a part to its new
-     * parent. A link that would make a part its own ancestor, or names a part this tree does not have, is left out.
-     */
     public PartTree withParents(Map<String, String> parents) {
         Map<String, String> parentOf = new LinkedHashMap<>();
         for (String name : order) parentOf.put(name, nodes.get(name).parent());
@@ -134,7 +122,6 @@ public final class PartTree {
         for (String child : children) place(child, name, depth + 1, kids, out);
     }
 
-    /** Every part, parents before their children, siblings in the order they were added. */
     public List<String> names() {
         return order;
     }
@@ -166,20 +153,17 @@ public final class PartTree {
         return node == null ? -1 : node.depth();
     }
 
-    /** The name the part was added under, without any {@code #n} suffix. */
     public String rawName(String name) {
         Node node = nodes.get(name);
         return node == null ? name : node.raw();
     }
 
-    /** The parts from the root down to (not including) {@code name}. */
     public List<String> ancestors(String name) {
         List<String> chain = new ArrayList<>();
         for (String at = parent(name); at != null; at = parent(at)) chain.addFirst(at);
         return chain;
     }
 
-    /** Everything below {@code name}, parents before children. */
     public List<String> descendants(String name) {
         List<String> out = new ArrayList<>();
         collect(name, out);
@@ -195,7 +179,6 @@ public final class PartTree {
         }
     }
 
-    /** The unique name of the {@code index}th part given to the builder. */
     public String nameOfInput(int index) {
         return order.get(inputToOrder[index]);
     }

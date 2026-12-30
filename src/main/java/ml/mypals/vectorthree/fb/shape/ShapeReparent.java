@@ -82,7 +82,6 @@ public final class ShapeReparent {
         return worldAt(scene, state.parentShapeId(), tick, visited).mul(local(state));
     }
 
-    /** The shape's interpolated state at {@code tick}, the same way its track would apply it. */
     public static @Nullable ShapeState stateAt(EditorScene scene, String shapeId, float tick) {
         for (KeyframeTrack track : scene.keyframeTracks) {
             if (track.keyframeType != ShapeKeyframeType.INSTANCE || !track.enabled || track.keyframesByTick.isEmpty()) continue;

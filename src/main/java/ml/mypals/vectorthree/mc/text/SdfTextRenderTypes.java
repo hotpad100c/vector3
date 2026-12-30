@@ -21,7 +21,7 @@ import java.util.Map;
 
 /**
  * Render types for SDF text. The PARTICLE vertex format is used because Iris never widens it (it only
- * extends BLOCK/ENTITY/glyph formats), so the layout stays fixed when drawn through IrisBypassTarget.
+ * extends BLOCK/ENTITY/glyph formats), so the layout stays fixed when drawn through an EXIT portal.
  * Sampled with linear filtering, which the distance field needs to reconstruct smooth edges.
  */
 final class SdfTextRenderTypes {
@@ -42,7 +42,7 @@ final class SdfTextRenderTypes {
             seeThroughPipeline = register("sdf_text_see_through", new DepthStencilState(CompareOp.ALWAYS_PASS, true));
         }
         Map<Identifier, RenderType> cache = seeThrough ? SEE_THROUGH : NORMAL;
-        return cache.computeIfAbsent(atlasPage, page -> RenderType.create(
+        return cache.computeIfAbsent(atlasPage, page -> ml.mypals.vectorthree.mixin.minecraft.TypeAccess.create(
                 seeThrough ? "vector3_sdf_text_see_through" : "vector3_sdf_text",
                 RenderSetup.builder(seeThrough ? seeThroughPipeline : normalPipeline)
                         .withTexture("Sampler0", page, () -> RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR))
@@ -57,7 +57,7 @@ final class SdfTextRenderTypes {
             glowSeeThroughPipeline = registerGlow("sdf_text_glow_see_through", CompareOp.ALWAYS_PASS);
         }
         Map<Identifier, RenderType> cache = seeThrough ? GLOW_SEE_THROUGH : GLOW;
-        return cache.computeIfAbsent(atlasPage, page -> RenderType.create(
+        return cache.computeIfAbsent(atlasPage, page -> ml.mypals.vectorthree.mixin.minecraft.TypeAccess.create(
                 seeThrough ? "vector3_sdf_text_glow_see_through" : "vector3_sdf_text_glow",
                 RenderSetup.builder(seeThrough ? glowSeeThroughPipeline : glowPipeline)
                         .withTexture("Sampler0", page, () -> RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR))
@@ -66,7 +66,7 @@ final class SdfTextRenderTypes {
     }
 
     private static RenderPipeline registerGlow(String name, CompareOp depthTest) {
-        return RenderPipelines.register(RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+        return ml.mypals.vectorthree.mixin.minecraft.PipelineAccess.register(RenderPipeline.builder(ml.mypals.vectorthree.mixin.minecraft.PipelineAccess.gui())
                 .withLocation(Identifier.fromNamespaceAndPath("vector3", name))
                 .withVertexShader(Identifier.fromNamespaceAndPath("vector3", "core/sdf_text"))
                 .withFragmentShader(Identifier.fromNamespaceAndPath("vector3", "core/sdf_text_glow"))
@@ -80,7 +80,7 @@ final class SdfTextRenderTypes {
 
     private static RenderPipeline register(String name, DepthStencilState depth) {
         Identifier shader = Identifier.fromNamespaceAndPath("vector3", "core/sdf_text");
-        RenderPipeline pipeline = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+        RenderPipeline pipeline = ml.mypals.vectorthree.mixin.minecraft.PipelineAccess.register(RenderPipeline.builder(ml.mypals.vectorthree.mixin.minecraft.PipelineAccess.gui())
                 .withLocation(Identifier.fromNamespaceAndPath("vector3", name))
                 .withVertexShader(shader)
                 .withFragmentShader(shader)

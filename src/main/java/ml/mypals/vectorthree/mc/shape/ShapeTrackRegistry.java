@@ -6,12 +6,10 @@ import ml.mypals.vectorthree.core.shape.WireframeSettings;
 
 import ml.mypals.vectorthree.core.port.Ports;
 import ml.mypals.vectorthree.mc.compat.IrisCompat;
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.ColorTargetState;
-import com.mojang.blaze3d.platform.CompareOp;
-import com.mojang.blaze3d.pipeline.DepthStencilState;
+import com.mojang.blaze3d.pipeline.*;
 import com.mojang.blaze3d.PrimitiveTopology;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.platform.CompareOp;
+import com.mojang.blaze3d.shaders.UniformType;
 import ml.mypals.ryansrenderingkit.RyansRenderingKit;
 import ml.mypals.ryansrenderingkit.builderManager.BuilderManager;
 import ml.mypals.ryansrenderingkit.builderManager.BuilderManagers;
@@ -30,6 +28,9 @@ import ml.mypals.vectorthree.mc.shape.entity.ProjectedEntityShape;
 import ml.mypals.vectorthree.mc.shape.entity.ShapeEntities;
 import ml.mypals.vectorthree.mc.render.ScreenLayer;
 import ml.mypals.ryansrenderingkit.shape.round.SphereShape;
+import ml.mypals.ryansrenderingkit.shape.minecraftBuiltIn.BlockShape;
+import ml.mypals.ryansrenderingkit.shape.minecraftBuiltIn.EntityShape;
+import ml.mypals.ryansrenderingkit.shape.minecraftBuiltIn.ItemShape;
 import ml.mypals.ryansrenderingkit.shape.minecraftBuiltIn.TextShape;
 import ml.mypals.ryansrenderingkit.shape.model.ObjModelShape;
 import ml.mypals.ryansrenderingkit.shape.round.FaceCircleShape;
@@ -45,7 +46,7 @@ import ml.mypals.vectorthree.mc.shape.model.TexturedObjShape;
 import ml.mypals.vectorthree.core.shape.point.ShapePoint;
 import ml.mypals.vectorthree.mc.shape.text.FontTextShape;
 import ml.mypals.vectorthree.core.shape.text.TextSettings;
-import ml.mypals.vectorthree.mc.render.IrisBypassTarget;
+import ml.mypals.vectorthree.mc.render.ShapeExit;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
@@ -184,7 +185,6 @@ public final class ShapeTrackRegistry {
         return id.length() > 8 ? id.substring(0, 8) : id;
     }
 
-    /** UI-layer shapes under the mouse win over the world ones behind them. */
     public static String pickShape(RayModelIntersection.Ray ray) {
         RayModelIntersection.Ray screenRay = hasScreenShapes() ? ScreenLayer.mouseRay() : null;
         String onScreen = screenRay == null ? null : pickShape(screenRay, true);
@@ -299,7 +299,6 @@ public final class ShapeTrackRegistry {
         return false;
     }
 
-    /** Whether an RRK shape id is a UI-layer shape or one of its wireframe parts. */
     public static boolean onScreenLayer(Identifier id) {
         ShapeState state = LAST_STATES.get(id.toString());
         if (state == null && id.getPath().startsWith("wireframe/")) {
@@ -311,11 +310,16 @@ public final class ShapeTrackRegistry {
         return state != null && state.screen();
     }
 
-    // Pivots only move parts of an OBJ that is already loaded, so editing them must not rebuild it.
-    private static java.util.Map<String, String> withoutPivots(java.util.Map<String, String> properties) {
-        if (properties == null || !properties.containsKey(TexturedObjShape.PIVOTS)) return properties;
+    // Pivots and the per-part overrides only re-pose or re-texture parts of an OBJ that is already loaded, so
+    // editing them must not rebuild it.
+    private static final java.util.List<String> LIVE_PROPERTIES = java.util.List.of(TexturedObjShape.PIVOTS,
+            TexturedObjShape.PART_TEXTURES, TexturedObjShape.PART_NORMALS, TexturedObjShape.PART_SPECULARS,
+            TexturedObjShape.PART_COLORS, TexturedObjShape.PART_VISIBLE);
+
+    private static java.util.Map<String, String> withoutLiveProperties(java.util.Map<String, String> properties) {
+        if (properties == null || LIVE_PROPERTIES.stream().noneMatch(properties::containsKey)) return properties;
         java.util.Map<String, String> rest = new java.util.HashMap<>(properties);
-        rest.remove(TexturedObjShape.PIVOTS);
+        LIVE_PROPERTIES.forEach(rest::remove);
         return rest;
     }
 
@@ -330,7 +334,8 @@ public final class ShapeTrackRegistry {
                         || state.shapeType().equals("image")
                         || state.shapeType().equals("video"))
                 && (!java.util.Objects.equals(previous.model(), state.model())
-                        || !java.util.Objects.equals(withoutPivots(previous.blockProperties()), withoutPivots(state.blockProperties())));
+                        || !java.util.Objects.equals(withoutLiveProperties(previous.blockProperties()),
+                                withoutLiveProperties(state.blockProperties())));
         boolean areaBoundsChanged = previous != null && (state.shapeType().equals("area") || state.shapeType().equals("blast"))
                 && !java.util.Objects.equals(previous.points(), state.points());
         if (shape != null && (!state.shapeType().equals(SHAPE_TYPES.get(state.shapeId()))
@@ -360,6 +365,12 @@ public final class ShapeTrackRegistry {
             shape.forceSetWorldScale(new Vec3(1, 1, 1));
         }
         if (shape instanceof TexturedObjShape obj) obj.setPivots(TexturedObjShape.pivots(state.blockProperties()));
+        if (shape instanceof TexturedObjShape obj) obj.setPartConfig(
+                TexturedObjShape.partTextures(state.blockProperties()),
+                TexturedObjShape.partNormals(state.blockProperties()),
+                TexturedObjShape.partSpeculars(state.blockProperties()),
+                TexturedObjShape.partColors(state.blockProperties()),
+                TexturedObjShape.hiddenParts(state.blockProperties()));
         if (shape instanceof AreaShape area) area.updateTransform(state);
         updateGeometry(shape, state);
         if (shape instanceof VideoShape video) video.setPlayback(state.videoStartTick(),
@@ -373,7 +384,7 @@ public final class ShapeTrackRegistry {
             textShape.shadow = settings.shadow();
             textShape.outline = settings.outline();
             textShape.setBillboardMode(state.screen() ? TextShape.BillBoardMode.FIXED
-                    : TextShape.BillBoardMode.valueOf(settings.billboard()));
+                    : FontTextShape.billboard(settings.billboard()));
             if (textShape instanceof FontTextShape fontShape) {
                 fontShape.font = settings.fontOrDefault();
                 fontShape.outlineColor = state.outlineColor();
@@ -403,7 +414,9 @@ public final class ShapeTrackRegistry {
             textShape.colors.clear();
             textShape.colors.add(color);
         }
-        if (usesBypassOption(state.shapeType())) shape.customData.put(IrisBypassTarget.SHAPE_FLAG, state.bypassShaders());
+        if (usesBypassOption(state.shapeType())) shape.customData.put(ShapeExit.SHAPE_FLAG, state.bypassShaders());
+        if (shape instanceof ItemShape || shape instanceof BlockShape || shape instanceof EntityShape)
+            shape.setDrawScope(state.bypassShaders() ? ShapeExit.DRAW_SCOPE : null);
         shape.customData.put(ScreenLayer.SHAPE_FLAG, state.screen());
         if (state.visible() && !WireframeSettings.orDefault(state.wireframe()).hideFaces() && !editorOnlyHidden(state)) shape.enable();
         else shape.disable();
@@ -417,7 +430,6 @@ public final class ShapeTrackRegistry {
         refreshAreaParents();
     }
 
-    // The particle emitter's shape is only its editor gizmo.
     private static boolean editorOnlyHidden(ShapeState state) {
         return state.shapeType().equals("particle") && Ports.clock().exporting();
     }
@@ -430,11 +442,6 @@ public final class ShapeTrackRegistry {
 
     private static final java.util.Set<String> MOUNTED = new java.util.LinkedHashSet<>();
 
-    /**
-     * Mounted shapes follow their entity every frame, not only when keyframes apply: the RRK shape gets the
-     * mount transform baked into its world pose, and the shape with everything under it hides while the
-     * entity isn't loaded.
-     */
     public static void updateMounts() {
         if (MOUNTED.isEmpty()) return;
         for (String shapeId : List.copyOf(MOUNTED)) {
@@ -453,7 +460,6 @@ public final class ShapeTrackRegistry {
         refreshAreaParents();
     }
 
-    // Bakes the mount transform into the RRK shape's world pose; leaves it alone while the entity is missing.
     private static void placeMounted(ShapeState state, Shape shape) {
         Matrix4f mount = ShapeMounts.transform(state.mount());
         if (mount == null) return;
@@ -468,7 +474,6 @@ public final class ShapeTrackRegistry {
         shape.forceSetWorldScale(new Vec3(scale.x, scale.y, scale.z));
     }
 
-    // Whether the shape, or the ancestor that carries the mount, rides an entity that isn't loaded.
     public static boolean hiddenByMount(String shapeId) {
         java.util.Set<String> visited = new java.util.HashSet<>();
         for (String current = shapeId; current != null && !current.isEmpty() && visited.add(current); ) {
@@ -480,7 +485,6 @@ public final class ShapeTrackRegistry {
         return false;
     }
 
-    /** The transform a shape's own x/y/z, rotation and scale are relative to: its mount point or parent shape. */
     public static Matrix4f parentTransform(ShapeState state) {
         if (state.mount() != null) {
             Matrix4f mount = ShapeMounts.transform(state.mount());
@@ -552,7 +556,6 @@ public final class ShapeTrackRegistry {
 
     private static final Map<String, Matrix4f> PARTICLE_GIZMO_WORLD = new java.util.HashMap<>();
 
-    /** The emitter outline in world space; the shape's own transform is left at identity. */
     private static void bakeParticleGizmo(StripLineShape strip, ShapeState state) {
         Matrix4f world = worldTransform(state);
         PARTICLE_GIZMO_WORLD.put(state.shapeId(), world);
@@ -567,7 +570,6 @@ public final class ShapeTrackRegistry {
         strip.syncLastToTarget();
     }
 
-    /** A parent may have moved after this shape was last applied; called every frame for emitters. */
     public static void refreshParticleGizmo(String shapeId) {
         ShapeState state = LAST_STATES.get(shapeId);
         if (state == null || !(SHAPES.get(shapeId) instanceof StripLineShape strip)) return;
@@ -575,7 +577,6 @@ public final class ShapeTrackRegistry {
         bakeParticleGizmo(strip, state);
     }
 
-    /** Vanilla-content shapes, which can either be shaded by the shader pack or drawn in the bypass pass. */
     public static boolean usesBypassOption(String type) {
         return switch (type) {
             case "block", "item", "entity", "obj" -> true;
@@ -788,7 +789,6 @@ public final class ShapeTrackRegistry {
         convertTo(state, transform == null ? new Matrix4f() : transform, position, rotation, scale);
     }
 
-    // Keeps where the shape appears while its x/y/z, rotation and scale move under a new reference frame.
     private static void convertTo(ShapeState state, Matrix4f newParent,
             float[] position, float[] rotation, float[] scale) {
         Matrix4f oldWorld = parentTransform(state)
@@ -807,7 +807,6 @@ public final class ShapeTrackRegistry {
         rotation[2] = (float) Math.toDegrees(euler.z);
     }
 
-    /** Where a shape in this state sits in the world: its parent or mount, then its own position, rotation and scale. */
     public static Matrix4f worldTransform(ShapeState state) {
         return parentTransform(state).mul(localTransform(state.x(), state.y(), state.z(),
                 state.pitch(), state.yaw(), state.roll(), state.scaleX(), state.scaleY(), state.scaleZ()));
@@ -846,10 +845,9 @@ public final class ShapeTrackRegistry {
     // RRK registers its own line and triangle pipelines but leaves them unmapped for Iris.
     public static void fixSeeThroughPipelines() {
         if (fixedSeeThroughPipelines || BuilderManagers.LINES_BUILDER_MANAGER == null
-                || BuilderManagers.LINE_STRIP_BUILDER_MANAGER == null
                 || BuilderManagers.TRIANGLES_BUILDER_MANAGER == null) return;
         for (BuilderManager manager : new BuilderManager[]{BuilderManagers.LINES_BUILDER_MANAGER,
-                BuilderManagers.LINE_STRIP_BUILDER_MANAGER, BuilderManagers.TRIANGLES_BUILDER_MANAGER}) {
+                BuilderManagers.TRIANGLES_BUILDER_MANAGER}) {
             RenderMethod method = manager.renderMethod;
             IrisCompat.Program program = method.mode() == PrimitiveTopology.TRIANGLES
                     ? IrisCompat.Program.PARTICLES_TRANSLUCENT : IrisCompat.Program.LINES;
@@ -877,7 +875,7 @@ public final class ShapeTrackRegistry {
                 .withTexture("Sampler0", textureId)
                 .sortOnUpload()
                 .createRenderSetup();
-        return RenderType.create(seeThrough ? "vector3_image_see_through" : "vector3_image", setup);
+        return ml.mypals.vectorthree.mixin.minecraft.TypeAccess.create(seeThrough ? "vector3_image_see_through" : "vector3_image", setup);
     }
 
     private static RenderPipeline objLitPipeline;
@@ -894,13 +892,12 @@ public final class ShapeTrackRegistry {
                 .withTexture("Sampler0", textureId)
                 .sortOnUpload()
                 .createRenderSetup();
-        return RenderType.create(seeThrough ? "vector3_obj_lit_see_through" : "vector3_obj_lit", setup);
+        return ml.mypals.vectorthree.mixin.minecraft.TypeAccess.create(seeThrough ? "vector3_obj_lit_see_through" : "vector3_obj_lit", setup);
     }
 
-    // The image pipeline with core/obj_lit, which shades each face like vanilla lights entities.
     private static RenderPipeline registerObjLitPipeline(String name, DepthStencilState depth) {
         Identifier shader = Identifier.fromNamespaceAndPath("vector3", "core/obj_lit");
-        RenderPipeline pipeline = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+        RenderPipeline pipeline = ml.mypals.vectorthree.mixin.minecraft.PipelineAccess.register(RenderPipeline.builder(ml.mypals.vectorthree.mixin.minecraft.PipelineAccess.gui())
                 .withLocation(Identifier.fromNamespaceAndPath("vector3", name))
                 .withVertexShader(shader)
                 .withFragmentShader(shader)
@@ -913,7 +910,7 @@ public final class ShapeTrackRegistry {
     }
 
     private static RenderPipeline registerImagePipeline(String name, DepthStencilState depth) {
-        RenderPipeline pipeline = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+        RenderPipeline pipeline = ml.mypals.vectorthree.mixin.minecraft.PipelineAccess.register(RenderPipeline.builder(ml.mypals.vectorthree.mixin.minecraft.PipelineAccess.gui())
                 .withLocation(Identifier.fromNamespaceAndPath("vector3", name))
                 .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
                 .withDepthStencilState(depth)

@@ -2,6 +2,7 @@ package ml.mypals.vectorthree.fb.clips;
 
 import ml.mypals.vectorthree.core.Mod;
 import com.moulberry.flashback.Flashback;
+import com.moulberry.flashback.record.FlashbackMeta;
 import com.moulberry.flashback.record.Recorder;
 import com.moulberry.flashback.record.ReplayExporter;
 import net.minecraft.client.Minecraft;
@@ -44,6 +45,10 @@ public final class EmptyProject {
     private static int ticks;
 
     private EmptyProject() {}
+
+    public static boolean isEmptyProject(FlashbackMeta meta) {
+        return WORLD.equals(meta.worldName);
+    }
 
     private static Path template() {
         return Flashback.getDataDirectory().resolve("vector3_empty_template.zip");

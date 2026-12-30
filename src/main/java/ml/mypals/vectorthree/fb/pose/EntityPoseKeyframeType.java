@@ -23,7 +23,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Poses a living entity's model parts (head, arms, legs, ...); keyframes blend part by part. */
 public final class EntityPoseKeyframeType extends CustomKeyframeType<EntityPose> {
     public static final EntityPoseKeyframeType INSTANCE = new EntityPoseKeyframeType();
 
@@ -63,7 +62,6 @@ public final class EntityPoseKeyframeType extends CustomKeyframeType<EntityPose>
 
         Map<String, EntityPose.Limb> snapshot = obj != null ? null : EntityPoses.takeSnapshot(edited.entity());
         if (snapshot != null) {
-            // Captured values are absolute; in additive mode the captured rotations start from zero instead.
             boolean zeroed = edited.mode() == EntityPose.Mode.ADDITIVE;
             Map<String, EntityPose.Limb> captured = new LinkedHashMap<>();
             snapshot.forEach((name, limb) -> captured.put(name, zeroed ? EntityPose.Limb.NONE.withRotate(true) : limb));
@@ -86,7 +84,6 @@ public final class EntityPoseKeyframeType extends CustomKeyframeType<EntityPose>
         return PartTreeEditor.render(edited, tree, rest);
     }
 
-    // "right_hind_leg" -> "Right Hind Leg"; the common part names are translated.
     public static String label(String part) {
         String key = "vector3.entity_pose.part." + part;
         if (Language.getInstance().has(key)) return I18n.get(key);

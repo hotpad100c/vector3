@@ -20,16 +20,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * A parsed Wavefront OBJ: v / vt / vn / f (negative indices, polygons fanned into triangles), plus the MTL
- * libraries it names (newmtl, Kd, d / Tr, map_Kd, norm / bump / map_Bump, and LabPBR _n / _s companions). Triangle corners are grouped by material so each material is one
- * contiguous range. Files are resolved relative to the OBJ; a resource OBJ ("ns:path") resolves them as resources
- * beside it.
- */
 final class ObjModel {
     static final String ROOT = "root";
 
-    /** A texture either on disk or in a resource pack. */
     record TextureRef(@Nullable Path file, @Nullable Identifier resource) {
         NativeImage read() throws IOException {
             if (file != null) return ImageDecoder.decode(file);
@@ -49,7 +42,6 @@ final class ObjModel {
             return resource != null && Minecraft.getInstance().getResourceManager().getResource(resource).isPresent();
         }
 
-        /** The LabPBR companion ("stone.png" -> "stone_n.png"), if it exists. */
         @Nullable TextureRef companion(String suffix) {
             TextureRef ref;
             if (file != null) {
@@ -69,12 +61,10 @@ final class ObjModel {
         }
     }
 
-    /** Colour, opacity and textures. Normal and specular maps only matter to shader packs (through Iris). */
     record Material(String name, float red, float green, float blue, float alpha, @Nullable TextureRef texture,
             @Nullable TextureRef normal, @Nullable TextureRef specular) {
         static final Material DEFAULT = new Material("", 1, 1, 1, 1, null, null, null);
 
-        /** A plain material around one texture, with its LabPBR companions if they sit next to it. */
         static Material of(@Nullable TextureRef texture) {
             return new Material("", 1, 1, 1, 1, texture, texture == null ? null : texture.companion("_n"),
                     texture == null ? null : texture.companion("_s"));
@@ -83,10 +73,8 @@ final class ObjModel {
 
     record Corner(int position, int uv, int normal) {}
 
-    /** Corners {@code [first, first + count)} use {@code material} and belong to part {@code part}. */
     record Range(Material material, int first, int count, int part) {}
 
-    /** An {@code o} / {@code g} group: its parent part (-1 for none) and the centre of its own faces' bounds. */
     record Part(String name, int parent, Vector3f center) {}
 
     private record Group(Material material, int part) {}
@@ -216,8 +204,6 @@ final class ObjModel {
         return model;
     }
 
-    // "g a b c" nests a > b > c, and "arm/hand" is "hand" under "arm". Returns the innermost part's index; the
-    // first parent given to a part stays.
     private static int declare(Map<String, PartBuilder> parts, String[] names) {
         String parent = null;
         for (String group : names) {
@@ -236,8 +222,6 @@ final class ObjModel {
         return parent == null ? 0 : new ArrayList<>(parts.keySet()).indexOf(parent);
     }
 
-    // A missing or broken MTL only loses its materials; the geometry still loads. Many OBJs name an MTL they
-    // don't ship with, so that case is one line in the log rather than a stack trace.
     private static void readMaterials(Location location, Map<String, Material> materials) {
         try (BufferedReader reader = reader(location)) {
             String name = null;
@@ -262,10 +246,8 @@ final class ObjModel {
                     }
                     case "d" -> alpha = (float) number(parts, 1);
                     case "Tr" -> alpha = 1 - (float) number(parts, 1);
-                    // Options (-s, -o, -bm ...) come first; the file name is last.
                     case "map_Kd" -> texture = location.sibling(parts[parts.length - 1]).texture();
                     case "norm", "bump", "map_Bump", "map_bump" -> normal = location.sibling(parts[parts.length - 1]).texture();
-                    // Not standard MTL: a LabPBR specular map ("_s"), which is what shader packs read.
                     case "map_Pbr", "map_pbr_s" -> specular = location.sibling(parts[parts.length - 1]).texture();
                     default -> {}
                 }
@@ -279,7 +261,6 @@ final class ObjModel {
         }
     }
 
-    // Maps the MTL doesn't name fall back to LabPBR companions next to the colour texture.
     private static Material material(String name, float red, float green, float blue, float alpha,
             @Nullable TextureRef texture, @Nullable TextureRef normal, @Nullable TextureRef specular) {
         if (texture != null && normal == null) normal = texture.companion("_n");

@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Consumer;
 
-/** The change of every {@link CustomKeyframeType}: either a value to apply, or a plain action. */
 public final class CustomKeyframeChange implements KeyframeChange {
     private final @Nullable CustomKeyframeType<?> type;
     private final @Nullable Object value;
@@ -28,13 +27,17 @@ public final class CustomKeyframeChange implements KeyframeChange {
 
     @Override
     public void apply(KeyframeHandler handler) {
-        action.accept(handler);
+        KeyframeFaults.run(type == null ? "custom" : type.id(), () -> action.accept(handler));
     }
 
     @Override
     public KeyframeChange interpolate(KeyframeChange other, double amount) {
         if (type != null && other instanceof CustomKeyframeChange target && target.type == type) {
-            return lerp(type, value, target.value, amount);
+            try {
+                return lerp(type, value, target.value, amount);
+            } catch (RuntimeException exception) {
+                KeyframeFaults.record(type.id(), exception);
+            }
         }
         return amount < 0.5 ? this : other;
     }

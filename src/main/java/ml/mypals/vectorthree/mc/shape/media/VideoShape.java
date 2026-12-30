@@ -8,7 +8,7 @@ import ml.mypals.ryansrenderingkit.builders.vertexBuilders.VertexBuilder;
 import ml.mypals.ryansrenderingkit.shape.Shape;
 import ml.mypals.ryansrenderingkit.shape.basics.tags.EmptyMesh;
 import ml.mypals.ryansrenderingkit.utils.Helpers;
-import ml.mypals.vectorthree.mc.render.IrisBypassTarget;
+import ml.mypals.vectorthree.mc.render.ShapeExit;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeStorage;
@@ -49,7 +49,6 @@ public final class VideoShape extends Shape implements EmptyMesh {
         this.playbackSeconds = playbackSeconds;
     }
 
-    /** Video length in seconds, or 0 while the decoder is still opening / failed to open. */
     public double duration() {
         return source == null ? 0 : source.duration();
     }
@@ -101,14 +100,13 @@ public final class VideoShape extends Shape implements EmptyMesh {
         float halfWidth = aspect * 0.5f;
         submits.submitCustomGeometry(poseStack, ShapeTrackRegistry.imageType(textureId, seeThrough),
                 (pose, consumer) -> quad(pose, consumer, halfWidth, argb));
-        IrisBypassTarget.renderFeatures(() -> Helpers.renderFeatures(minecraft, submits));
+        ShapeExit.portal(() -> Helpers.renderFeatures(minecraft, submits));
         if (!exporting && source.isLoading()) drawProgress(builder, false);
     }
 
     private static final int TRACK = 0x90181818, FILL = 0xE650C8FF, FAILED = 0xE6E04040;
     private static Identifier white;
 
-    // No percentage is available from ffmpeg while opening or seeking, so the bar sweeps.
     private void drawProgress(VertexBuilder builder, boolean failed) {
         float halfWidth = aspect * 0.5f * 0.8f, y = sized ? -0.5f + 0.08f : 0, half = 0.03f;
         float sweep = (System.nanoTime() % 1_400_000_000L) / 1_400_000_000f;
@@ -124,7 +122,7 @@ public final class VideoShape extends Shape implements EmptyMesh {
             if (failed) box(consumer, pose, -halfWidth - grow, y - half - grow, -half - grow, halfWidth + grow, y + half + grow, half + grow, FAILED);
             else if (to > from) box(consumer, pose, from, y - half - grow, -half - grow, to, y + half + grow, half + grow, FILL);
         });
-        IrisBypassTarget.renderFeatures(() -> Helpers.renderFeatures(Minecraft.getInstance(), submits));
+        ShapeExit.portal(() -> Helpers.renderFeatures(Minecraft.getInstance(), submits));
     }
 
     private static Identifier white() {

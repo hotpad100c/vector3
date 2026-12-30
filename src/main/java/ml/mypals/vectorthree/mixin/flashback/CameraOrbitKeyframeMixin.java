@@ -1,12 +1,12 @@
 package ml.mypals.vectorthree.mixin.flashback;
 
 import com.google.common.collect.Maps;
+import com.moulberry.flashback.editor.ui.ImGuiHelper;
 import com.moulberry.flashback.keyframe.Keyframe;
 import com.moulberry.flashback.keyframe.change.KeyframeChange;
 import com.moulberry.flashback.keyframe.impl.CameraOrbitKeyframe;
 import com.moulberry.flashback.spline.CatmullRom;
 import com.moulberry.flashback.spline.Hermite;
-import imgui.moulberry90.ImGui;
 import ml.mypals.vectorthree.core.camera.orbit.OrbitTilt;
 import net.minecraft.client.resources.language.I18n;
 import org.spongepowered.asm.mixin.Mixin;
@@ -70,7 +70,7 @@ public abstract class CameraOrbitKeyframeMixin implements OrbitTilt {
     @Inject(method = "renderEditKeyframe", at = @At("TAIL"))
     private void vector3$editTilt(Consumer<Consumer<Keyframe>> update, CallbackInfo ci) {
         float[] tilt = {vector3$tiltX, vector3$tiltZ};
-        if (ImGui.dragFloat2(I18n.get("vector3.orbit.tilt"), tilt, 0.5f)) {
+        if (ImGuiHelper.inputFloat(I18n.get("vector3.orbit.tilt"), tilt)) {
             float tiltX = tilt[0], tiltZ = tilt[1];
             update.accept(keyframe -> ((OrbitTilt) keyframe).vector3$setTilt(tiltX, tiltZ));
         }

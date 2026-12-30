@@ -27,7 +27,6 @@ public final class PrefabGroups {
     public record Span(PrefabGroup group, List<Integer> tracks, int firstTick, int lastTick,
                        Map<Integer, IntSortedSet> members) {}
 
-    /** A clickable part of a group on the timeline; {@code row} is -1 for the bar, else a track row. */
     public record Handle(String groupId, float left, float top, float right, float bottom, int row) {}
 
     public static final class Drag {
@@ -140,7 +139,6 @@ public final class PrefabGroups {
         if (json.has("vector3_group")) tag(keyframe, json.get("vector3_group").getAsString());
     }
 
-    // Saves from before per-keyframe groups tagged whole tracks.
     private static void migrateTrackTags(EditorScene scene) {
         for (KeyframeTrack track : scene.keyframeTracks) {
             PrefabGroupHolder.Track holder = (PrefabGroupHolder.Track) track;
@@ -224,7 +222,6 @@ public final class PrefabGroups {
         return new EditorSceneHistoryEntry(undo, redo, I18n.get("vector3.prefab.history.edit", span.group().name()));
     }
 
-    // Tracks holding nothing but the group's keyframes go with it; other tracks only lose those keyframes.
     private static void removeMembers(EditorScene scene, Span span, List<EditorSceneHistoryAction> undo,
             List<EditorSceneHistoryAction> redo) {
         List<OldTrack> whole = new ArrayList<>();

@@ -6,11 +6,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * A compiled expression: {@code let name = ...;} statements, then the result. Text parameters use templates instead:
- * literal text with {expressions} in braces ("Score: {round(time * 10)}"), where {{ and }} are literal braces; a let
- * in one {...} can be used in the later ones, and a {...} of only lets shows nothing.
- */
 public final class Program {
     private final Parser.Expr expr;
     private final boolean usesValue;
@@ -115,7 +110,6 @@ public final class Program {
         return expr.eval(new Frame(scope, locals.size()));
     }
 
-    /** The names its lets define, in order. */
     public Set<String> locals() {
         return locals.keySet();
     }

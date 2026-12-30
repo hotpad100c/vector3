@@ -8,11 +8,6 @@ import net.minecraft.network.FriendlyByteBuf;
 
 import java.io.IOException;
 
-/**
- * Cuts a Flashback chunk file to a tick range. The actions before the cut are folded into the snapshot with their tick breaks
- * removed, so entering the chunk plays them all at once and the chunk starts right at the new first tick; actions
- * after the last kept tick are dropped.
- */
 final class ChunkCutter {
     private ChunkCutter() {}
 

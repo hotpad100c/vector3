@@ -6,7 +6,6 @@ import ml.mypals.vectorthree.core.entity.BodyPart;
 
 import java.util.function.Function;
 
-/** Combo boxes for core enums, which can't implement Flashback's combo interface themselves. */
 public final class VectorCombos {
     private VectorCombos() {}
 

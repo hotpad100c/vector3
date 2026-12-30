@@ -18,7 +18,6 @@ import org.lwjgl.system.MemoryStack;
 
 import java.util.Optional;
 
-/** Five-level HDR blur pyramid, composited onto the LDR scene. */
 public final class BloomEffect {
     private static final int LEVELS = 5;
     private static final GpuFormat FORMAT = GpuFormat.RGBA16_FLOAT;

@@ -11,14 +11,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 
-/** A browse button beside a path field, using Flashback's native file dialog. */
 public final class FileBrowse {
     private static CompletableFuture<String> pending;
     private static String pendingId;
 
     private FileBrowse() {}
 
-    /** Returns true on the frame the picked path is written into {@code value}. */
     public static boolean button(String id, ImString value, String description, String... extensions) {
         ImGui.sameLine();
         if (ImGui.button(I18n.get("vector3.file.browse") + "##browse_" + id) && pending == null && !AsyncFileDialogs.hasDialog()) {

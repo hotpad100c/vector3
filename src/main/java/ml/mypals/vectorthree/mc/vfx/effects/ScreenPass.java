@@ -46,7 +46,7 @@ public final class ScreenPass {
 
     public static RenderPipeline pipeline(String name, BindGroupLayout layout, GpuFormat format,
                                           BlendFunction blend) {
-        return RenderPipelines.register(RenderPipeline.builder()
+        return ml.mypals.vectorthree.mixin.minecraft.PipelineAccess.register(RenderPipeline.builder()
                 .withLocation(Mod.id("pipeline/" + name))
                 .withVertexShader("core/screenquad")
                 .withFragmentShader(Mod.id("post/" + name))

@@ -16,18 +16,20 @@
 	"environment": "client",
 	"entrypoints": {
 		"client": [
-			"ml.mypals.vectorthree.Vector3"
+			"ml.mypals.vectorthree.Vector3",
+			"ml.mypals.vectorthree.mcp.McpMod"
 		]
 	},
 	"mixins": [
 		"vector3.mixins.json"
 	],
 	"depends": {
-		"fabricloader": ">=0.19.5",
-		"minecraft": "~26.2",
+		"fabricloader": ">=0.19.3",
+		"minecraft": "26.2",
 		"java": ">=25",
 		"fabric-api": "*",
-		"flashback": "*",
-		"ryansrenderingkit": "*"
+		"flashback": "0.43.6",
+		"ryansrenderingkit": ">=2.2.0",
+		"emergency_exit": "*"
 	}
 }

@@ -1,5 +1,9 @@
 package ml.mypals.vectorthree.mixin.minecraft.area;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.Minecraft;
+import java.util.Optional;
+import java.util.OptionalDouble;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
 import ml.mypals.vectorthree.mc.shape.area.AreaShape;
 import ml.mypals.vectorthree.mc.shape.model.TexturedObjShape;
@@ -28,17 +32,22 @@ public class AreaMainPassMixin {
         }
     }
 
-    // The main frame pass (addMainPass's executes lambda): opaque after the solid features, translucent just before
-    // the translucent terrain, where vanilla draws its own translucent features.
     @Inject(method = "lambda$addMainPass$0", at = @At(value = "INVOKE", shift = At.Shift.AFTER,
             target = "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;executeSolid()V"))
     private void vector3$drawAreaOpaque(CallbackInfo ci) {
-        AreaShape.drawPreparedOpaque();
-        TexturedObjShape.drawPreparedOpaque();
+        if (!AreaShape.hasPrepared() && !TexturedObjShape.hasPrepared()) return;
+        var main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+        try (var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                () -> "vector3_solid", main.getColorTextureView(), Optional.empty(),
+                main.useDepth ? main.getDepthTextureView() : null, OptionalDouble.empty())) {
+            RenderSystem.bindDefaultUniforms(pass);
+            AreaShape.drawPreparedOpaque(pass);
+            TexturedObjShape.drawPreparedOpaque(pass);
+        }
     }
 
-    @Inject(method = "lambda$addMainPass$0", at = @At(value = "INVOKE", ordinal = 1,
-            target = "Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;renderGroup(Lnet/minecraft/client/renderer/chunk/ChunkSectionLayerGroup;Lcom/mojang/blaze3d/textures/GpuSampler;)V"))
+    @Inject(method = "lambda$addMainPass$0", at = @At(value = "INVOKE",shift = At.Shift.AFTER,
+            target = "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;executeTranslucent()V"))
     private void vector3$drawAreaTranslucent(CallbackInfo ci) {
         AreaShape.drawPreparedTranslucent();
         TexturedObjShape.drawPreparedTranslucent();

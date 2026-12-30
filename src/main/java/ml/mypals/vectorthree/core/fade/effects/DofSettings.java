@@ -2,7 +2,6 @@ package ml.mypals.vectorthree.core.fade.effects;
 
 import java.util.List;
 
-/** Lens options of the depth-of-field effect; focus distance, sharp range, blur size and mode live on ScreenVFX. */
 public record DofSettings(float aperture, boolean autofocus, float autofocusSmoothing, int shape, float samples,
                           int rings, float rotation, boolean chromatic, float chromaticStrength, boolean anamorphic,
                           boolean fovScaled, float tiltX, float tiltY) {
@@ -70,7 +69,6 @@ public record DofSettings(float aperture, boolean autofocus, float autofocusSmoo
         };
     }
 
-    /** Focus distance at a screen position, matching the shaders' tilt. */
     public double focusAt(double focus, double u, double v) {
         return focus * Math.pow(2, (tiltX * (u * 2 - 1) + tiltY * (v * 2 - 1)) * 0.1);
     }

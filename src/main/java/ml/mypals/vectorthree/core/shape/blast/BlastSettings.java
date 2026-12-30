@@ -2,10 +2,6 @@ package ml.mypals.vectorthree.core.shape.blast;
 
 import ml.mypals.vectorthree.core.curve.SpeedCurve;
 
-/**
- * A blast shape's motion. Its positions (path start, origin, sweep end, scatter center, path points) are the
- * shape's points, in its local space; times in ticks; spin in degrees; clump sizes in blocks.
- */
 public record BlastSettings(
         Mode mode, Driver driver, int startTick, int duration, float progress,
         Trajectory trajectory, float arcHeight, float burst,
@@ -16,10 +12,8 @@ public record BlastSettings(
         SpeedCurve motionCurve, SpeedCurve spinCurve, SpeedCurve alphaCurve, SpeedCurve scaleCurve, SpeedCurve clumpCurve,
         ClumpShape clumpShape, float clumpJitter) {
 
-    /** How blocks are grouped into clumps: nested boxes, boxes with noisy borders, or nested Voronoi cells. */
     public enum ClumpShape { GRID, NOISE, VORONOI }
 
-    /** Which of the per-property curves; a property without its own curve follows the motion curve. */
     public enum Curve { MOTION, SPIN, ALPHA, SCALE, CLUMP }
 
     public enum Mode { DISPERSE, GATHER }
@@ -44,7 +38,6 @@ public record BlastSettings(
         if (clumpShape == null) clumpShape = ClumpShape.GRID;
     }
 
-    /** The motion curve; without one, the easing preset. */
     public SpeedCurve motion() {
         if (motionCurve != null) return motionCurve;
         return SpeedCurve.preset(switch (easing) {

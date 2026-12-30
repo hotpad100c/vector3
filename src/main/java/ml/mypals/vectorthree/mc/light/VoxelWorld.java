@@ -2,6 +2,8 @@ package ml.mypals.vectorthree.mc.light;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.buffers.GpuBuffer;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import ml.mypals.vectorthree.core.light.Light;
 import ml.mypals.vectorthree.core.light.VoxelLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -9,15 +11,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.vehicle.VehicleEntity;
-import net.minecraft.world.level.EmptyBlockGetter;
-import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
@@ -26,16 +27,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
-/**
- * A copy of the world's occluding blocks on the GPU, for light shadows that do not depend on what the screen shows.
- * It covers a window of sections around the camera; sections are scanned nearest first within a small time budget,
- * and rescanned when a block in them changes or their chunk is loaded or unloaded.
- */
 public final class VoxelWorld {
     private static final long BUDGET_NANOS = 2_500_000L;
     private static final long NONE = Long.MIN_VALUE;
@@ -44,40 +38,28 @@ public final class VoxelWorld {
     private static final Set<Long> DIRTY_COLUMNS = new HashSet<>();
 
     private static ClientLevel world;
-    private static GpuBuffer tagBuffer, bitBuffer, boxBuffer;
+    private static GpuBuffer tagBuffer, bitBuffer, pageBuffer, boxBuffer;
     private static int boxCount;
+    private static final List<Occluder> OCCLUDERS = new ArrayList<>();
+    private static final IntArrayList FREE_PAGES = new IntArrayList();
+    private static int generation;
     private static long[] slotKey;
     private static int[] tags, bits;
-    private static ByteBuffer scratch;
+    private static final int[] page = new int[VoxelLayout.PAGE_WORDS];
     private static boolean tagsDirty;
     private static int minX, minY, minZ;
     private static boolean ready;
 
+    private record Occluder(AABB hitbox, AABB bounds, List<Matrix4f> parts) {}
+
     private VoxelWorld() {}
 
-    private static final byte NOTHING = 0, SOLID = 1, GLASS = 2;
-    private static final Map<BlockState, Byte> KINDS = new IdentityHashMap<>();
-
-    /** What a block does to light: nothing, stops it, or passes it dimmed (glass, ice and other see-through cubes). */
-    static byte kind(BlockState state) {
-        Byte known = KINDS.get(state);
-        if (known != null) return known;
-        byte kind = NOTHING;
-        if (!state.isAir()) {
-            if (state.isSolidRender() || state.is(BlockTags.LEAVES)) kind = SOLID;
-            else if (state.getRenderShape() != RenderShape.INVISIBLE
-                    && state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)) kind = GLASS;
-        }
-        KINDS.put(state, kind);
-        return kind;
-    }
-
     public static boolean occluder(BlockState state) {
-        return kind(state) != NOTHING;
+        return BlockShapes.kind(state) != BlockShapes.NOTHING;
     }
 
     public static void blockChanged(BlockPos pos, BlockState before, BlockState after) {
-        if (world == null || kind(before) == kind(after)) return;
+        if (tagBuffer == null || world == null || BlockShapes.kind(before) == BlockShapes.kind(after)) return;
         DIRTY_SECTIONS.add(VoxelLayout.key(pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4));
     }
 
@@ -86,7 +68,6 @@ public final class VoxelWorld {
         DIRTY_COLUMNS.add(VoxelLayout.key(chunkX, 0, chunkZ));
     }
 
-    /** Whether a world position is inside the copied window. */
     public static boolean contains(Vec3 position) {
         double x = position.x - minX * 16.0, y = position.y - minY * 16.0, z = position.z - minZ * 16.0;
         return x >= 0 && y >= 0 && z >= 0 && x < VoxelLayout.GX * 16 && y < VoxelLayout.GY * 16
@@ -95,10 +76,27 @@ public final class VoxelWorld {
 
     public static GpuBuffer tags() { return tagBuffer; }
     public static GpuBuffer bits() { return bitBuffer; }
+    public static GpuBuffer pages() { return pageBuffer; }
+    public static GpuBuffer shapes() { return BlockShapes.buffer(); }
     public static GpuBuffer boxes() { return boxBuffer; }
     public static int boxCount() { return ready ? boxCount : 0; }
 
-    /** Window corner and wrap offsets for the shader; a camera at {@code camera}, in blocks from the corner. */
+    /** Changes whenever the copy of the blocks does. */
+    public static int generation() { return generation; }
+
+    public static boolean entityNear(Light light) {
+        AABB reach = reach(light);
+        for (Occluder occluder : OCCLUDERS) if (occluder.bounds.intersects(reach)) return true;
+        return false;
+    }
+
+    private static AABB reach(Light light) {
+        double reach = light.radius() * 2.5;
+        if (light.type() == Light.Type.AREA)
+            reach = Math.max(reach, light.areaReach() + light.radius() + Math.max(light.areaWidth(), light.areaHeight()));
+        return new AABB(light.position(), light.position()).inflate(reach);
+    }
+
     public static boolean ready() { return ready; }
     public static float originX(Vec3 camera) { return (float) (camera.x - minX * 16.0); }
     public static float originY(Vec3 camera) { return (float) (camera.y - minY * 16.0); }
@@ -114,29 +112,29 @@ public final class VoxelWorld {
         DIRTY_COLUMNS.clear();
         if (tagBuffer != null) tagBuffer.close();
         if (bitBuffer != null) bitBuffer.close();
+        if (pageBuffer != null) pageBuffer.close();
         if (boxBuffer != null) boxBuffer.close();
+        BlockShapes.clear();
+        OCCLUDERS.clear();
+        FREE_PAGES.clear();
+        generation++;
         tagBuffer = null;
         bitBuffer = null;
+        pageBuffer = null;
         boxBuffer = null;
         boxCount = 0;
         slotKey = null;
         tags = null;
         bits = null;
-        if (scratch != null) MemoryUtil.memFree(scratch);
-        scratch = null;
     }
 
-    /**
-     * Brings the copy up to date around the camera, when {@code scan} says it is needed; false when it is not
-     * usable. The buffers exist either way, so they can always be bound.
-     */
-    public static boolean update(ClientLevel level, Vec3 camera, boolean scan, Entity hidden) {
+    public static boolean update(ClientLevel level, Vec3 camera, List<Light> lights, Entity hidden) {
         if (level != null && world != level) {
             clear();
             world = level;
         }
         ensureBuffers();
-        if (level == null || !scan) {
+        if (level == null || lights.isEmpty()) {
             ready = false;
             return false;
         }
@@ -155,13 +153,14 @@ public final class VoxelWorld {
             if (slotKey[slot] == key) continue;
             scan(level, sx, sy, sz, slot);
             slotKey[slot] = key;
+            generation++;
             if ((++built & 3) == 0 && System.nanoTime() > deadline) break;
         }
         if (tagsDirty) {
-            upload(tagBuffer, tags, 0, tags.length);
+            upload(tagBuffer, tags, 0, tags.length, 0);
             tagsDirty = false;
         }
-        collectBoxes(level, camera, hidden);
+        collectBoxes(level, camera, lights, hidden);
         ready = true;
         return true;
     }
@@ -170,20 +169,25 @@ public final class VoxelWorld {
         if (tagBuffer != null) return;
         slotKey = new long[VoxelLayout.SLOTS];
         Arrays.fill(slotKey, NONE);
-        tags = new int[VoxelLayout.SLOTS];
+        tags = new int[VoxelLayout.SLOTS * 2];
+        Arrays.fill(tags, VoxelLayout.SLOTS, tags.length, -1);
+        for (int i = VoxelLayout.PAGES - 1; i >= 0; i--) FREE_PAGES.add(i);
         bits = new int[VoxelLayout.SLOTS * VoxelLayout.WORDS];
-        scratch = MemoryUtil.memAlloc(VoxelLayout.WORDS * 4).order(ByteOrder.nativeOrder());
         tagBuffer = RenderSystem.getDevice().createBuffer(() -> "vector3_voxel_tags",
-                GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER | GpuBuffer.USAGE_COPY_DST, VoxelLayout.SLOTS * 4);
+                GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER | GpuBuffer.USAGE_COPY_DST, VoxelLayout.SLOTS * 8);
         bitBuffer = RenderSystem.getDevice().createBuffer(() -> "vector3_voxel_bits",
                 GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER | GpuBuffer.USAGE_COPY_DST,
                 VoxelLayout.SLOTS * VoxelLayout.WORDS * 4);
+        pageBuffer = RenderSystem.getDevice().createBuffer(() -> "vector3_voxel_pages",
+                GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER | GpuBuffer.USAGE_COPY_DST,
+                VoxelLayout.PAGES * VoxelLayout.PAGE_WORDS * 4);
+        BlockShapes.ensure();
         boxBuffer = RenderSystem.getDevice().createBuffer(() -> "vector3_voxel_boxes",
-                GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER | GpuBuffer.USAGE_COPY_DST, VoxelLayout.MAX_BOXES * 32);
+                GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER | GpuBuffer.USAGE_COPY_DST, (VoxelLayout.MAX_BOXES * VoxelLayout.BOX_TEXELS
+                + VoxelLayout.MAX_PARTS * VoxelLayout.PART_TEXELS) * 16);
         tagsDirty = true;
     }
 
-    // A changed section or column is only marked stale; the nearest-first pass rebuilds it, keeping the old data meanwhile.
     private static void applyDirty() {
         if (!DIRTY_SECTIONS.isEmpty()) {
             for (long key : DIRTY_SECTIONS) {
@@ -213,23 +217,12 @@ public final class VoxelWorld {
             if (index >= 0 && index < level.getSectionsCount()) {
                 LevelChunkSection section = chunk.getSection(index);
                 if (!section.hasOnlyAir() && section.maybeHas(VoxelWorld::occluder)) {
-                    Arrays.fill(bits, base, base + VoxelLayout.WORDS, 0);
-                    for (int y = 0; y < 16; y++)
-                        for (int z = 0; z < 16; z++)
-                            for (int x = 0; x < 16; x++) {
-                                byte kind = kind(section.getBlockState(x, y, z));
-                                if (kind == SOLID) {
-                                    VoxelLayout.set(bits, base, x, y, z);
-                                    flags |= VoxelLayout.FILLED;
-                                } else if (kind == GLASS) {
-                                    VoxelLayout.setGlass(bits, base, x, y, z);
-                                    flags |= VoxelLayout.FILLED | VoxelLayout.GLASS;
-                                }
-                            }
-                    if ((flags & VoxelLayout.FILLED) != 0) upload(bitBuffer, bits, base, VoxelLayout.WORDS);
+                    flags = fill(section, base, slot, flags);
+                    if ((flags & VoxelLayout.FILLED) != 0) upload(bitBuffer, bits, base, VoxelLayout.WORDS, base);
                 }
             }
         }
+        if ((flags & VoxelLayout.SHAPED) == 0) releasePage(slot);
         int tag = chunk == null ? 0 : VoxelLayout.tag(sx, sy, sz, flags);
         if (tags[slot] != tag) {
             tags[slot] = tag;
@@ -237,10 +230,53 @@ public final class VoxelWorld {
         }
     }
 
-    // Living things and vehicles near the camera as boxes, in blocks from the window corner; they move every frame.
-    private static void collectBoxes(ClientLevel level, Vec3 camera, Entity hidden) {
+    private static int fill(LevelChunkSection section, int base, int slot, int flags) {
+        Arrays.fill(bits, base, base + VoxelLayout.WORDS, 0);
+        Arrays.fill(page, 0);
+        boolean paged = false;
+        for (int y = 0; y < 16; y++)
+            for (int z = 0; z < 16; z++)
+                for (int x = 0; x < 16; x++) {
+                    int kind = BlockShapes.kind(section.getBlockState(x, y, z));
+                    if (kind == BlockShapes.NOTHING) continue;
+                    if (kind == BlockShapes.SOLID) {
+                        VoxelLayout.set(bits, base, x, y, z);
+                        flags |= VoxelLayout.FILLED;
+                        continue;
+                    }
+                    if (!paged) {
+                        if (!takePage(slot)) continue;
+                        paged = true;
+                    }
+                    VoxelLayout.setShaped(bits, base, x, y, z);
+                    VoxelLayout.setShape(page, x, y, z, kind - BlockShapes.FIRST_SHAPE);
+                    flags |= VoxelLayout.FILLED | VoxelLayout.SHAPED;
+                }
+        if (paged) upload(pageBuffer, page, 0, page.length, tags[VoxelLayout.SLOTS + slot] * VoxelLayout.PAGE_WORDS);
+        return flags;
+    }
+
+    private static boolean takePage(int slot) {
+        int at = VoxelLayout.SLOTS + slot;
+        if (tags[at] >= 0) return true;
+        if (FREE_PAGES.isEmpty()) return false;
+        tags[at] = FREE_PAGES.removeInt(FREE_PAGES.size() - 1);
+        tagsDirty = true;
+        return true;
+    }
+
+    private static void releasePage(int slot) {
+        int at = VoxelLayout.SLOTS + slot;
+        if (tags[at] < 0) return;
+        FREE_PAGES.add(tags[at]);
+        tags[at] = -1;
+        tagsDirty = true;
+    }
+
+    private static void collectBoxes(ClientLevel level, Vec3 camera, List<Light> lights, Entity hidden) {
         float partial = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
         List<Entity> found = new ArrayList<>();
+        List<AABB> reaches = lights.stream().map(VoxelWorld::reach).toList();
         double limit = VoxelLayout.GX * 8.0;
         for (Entity entity : level.entitiesForRendering()) {
             if (entity == hidden || entity.isRemoved() || entity.isInvisible() || entity.isSpectator()) continue;
@@ -249,43 +285,81 @@ public final class VoxelWorld {
             if (box.getXsize() > 6 || box.getYsize() > 6 || box.getZsize() > 6) continue;
             if (box.getXsize() < 0.2 || box.getYsize() < 0.2 || box.getZsize() < 0.2) continue;
             if (entity.distanceToSqr(camera) > limit * limit) continue;
+            AABB near = box.inflate(2);
+            if (reaches.stream().noneMatch(near::intersects)) continue;
             found.add(entity);
         }
         found.sort(Comparator.comparingDouble(entity -> entity.distanceToSqr(camera)));
+        OCCLUDERS.clear();
         boxCount = Math.min(found.size(), VoxelLayout.MAX_BOXES);
         if (boxCount == 0) return;
-        ByteBuffer data = MemoryUtil.memAlloc(boxCount * 32).order(ByteOrder.nativeOrder());
-        try {
-            for (int i = 0; i < boxCount; i++) {
-                Entity entity = found.get(i);
-                Vec3 shift = entity.getPosition(partial).subtract(entity.position());
-                AABB box = entity.getBoundingBox().move(shift);
-                data.putFloat((float) (box.minX - minX * 16.0)).putFloat((float) (box.minY - minY * 16.0))
-                        .putFloat((float) (box.minZ - minZ * 16.0)).putFloat(0);
-                data.putFloat((float) (box.maxX - minX * 16.0)).putFloat((float) (box.maxY - minY * 16.0))
-                        .putFloat((float) (box.maxZ - minZ * 16.0)).putFloat(0);
+        int partCount = 0;
+        for (Entity entity : found.subList(0, boxCount)) {
+            AABB hitbox = entity.getBoundingBox().move(entity.getPosition(partial).subtract(entity.position()));
+            List<Matrix4f> parts = EntityParts.of(entity, camera, partial);
+            if (partCount + parts.size() > VoxelLayout.MAX_PARTS) parts = List.of();
+            partCount += parts.size();
+            OCCLUDERS.add(new Occluder(hitbox, parts.isEmpty() ? hitbox : bounds(parts, camera), parts));
+        }
+        uploadOccluders(camera, partCount);
+    }
+
+    private static AABB bounds(List<Matrix4f> parts, Vec3 camera) {
+        Vector3f low = new Vector3f(Float.MAX_VALUE), high = new Vector3f(-Float.MAX_VALUE), corner = new Vector3f();
+        for (Matrix4f part : parts)
+            for (int i = 0; i < 8; i++) {
+                part.transformPosition(i & 1, i >> 1 & 1, i >> 2, corner);
+                low.min(corner);
+                high.max(corner);
             }
-            data.flip();
-            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(boxBuffer.slice(0, boxCount * 32L), data);
+        return new AABB(low.x, low.y, low.z, high.x, high.y, high.z).move(camera);
+    }
+
+    private static void uploadOccluders(Vec3 camera, int partCount) {
+        int head = VoxelLayout.MAX_BOXES * VoxelLayout.BOX_TEXELS * 16;
+        int size = head + partCount * VoxelLayout.PART_TEXELS * 16;
+        ByteBuffer data = MemoryUtil.memCalloc(size).order(ByteOrder.nativeOrder());
+        try {
+            int first = 0;
+            for (Occluder occluder : OCCLUDERS) {
+                corner(data, occluder.bounds.getMinPosition(), first);
+                corner(data, occluder.bounds.getMaxPosition(), occluder.parts.size());
+                corner(data, occluder.hitbox.getMinPosition(), 0);
+                corner(data, occluder.hitbox.getMaxPosition(), 0);
+                first += occluder.parts.size();
+            }
+            data.position(head);
+            Vector3f origin = new Vector3f(originX(camera), originY(camera), originZ(camera));
+            for (Occluder occluder : OCCLUDERS)
+                for (Matrix4f part : occluder.parts) {
+                    Matrix4f inverse = new Matrix4f().translation(origin).mul(part).invert();
+                    data.putFloat(inverse.m00()).putFloat(inverse.m10()).putFloat(inverse.m20()).putFloat(inverse.m30());
+                    data.putFloat(inverse.m01()).putFloat(inverse.m11()).putFloat(inverse.m21()).putFloat(inverse.m31());
+                    data.putFloat(inverse.m02()).putFloat(inverse.m12()).putFloat(inverse.m22()).putFloat(inverse.m32());
+                }
+            data.position(0).limit(size);
+            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(boxBuffer.slice(0, size), data);
         } finally {
             MemoryUtil.memFree(data);
         }
     }
 
-    private static void upload(GpuBuffer buffer, int[] source, int offset, int count) {
-        ByteBuffer data = count == VoxelLayout.WORDS ? scratch : MemoryUtil.memAlloc(count * 4);
+    private static void corner(ByteBuffer data, Vec3 corner, float extra) {
+        data.putFloat((float) (corner.x - minX * 16.0)).putFloat((float) (corner.y - minY * 16.0))
+                .putFloat((float) (corner.z - minZ * 16.0)).putFloat(extra);
+    }
+
+    static void upload(GpuBuffer buffer, int[] source, int offset, int count, int target) {
+        ByteBuffer data = MemoryUtil.memAlloc(count * 4);
         try {
-            data.clear();
             data.order(ByteOrder.nativeOrder()).asIntBuffer().put(source, offset, count);
-            data.limit(count * 4);
             RenderSystem.getDevice().createCommandEncoder().writeToBuffer(
-                    buffer.slice((long) offset * 4, (long) count * 4), data);
+                    buffer.slice((long) target * 4, (long) count * 4), data);
         } finally {
-            if (data != scratch) MemoryUtil.memFree(data);
+            MemoryUtil.memFree(data);
         }
     }
 
-    // Window offsets, nearest to the window's center first.
     private static int[][] windowOrder() {
         List<int[]> offsets = new ArrayList<>();
         for (int y = 0; y < VoxelLayout.GY; y++)

@@ -10,15 +10,8 @@ import org.joml.Vector3f;
 
 import java.util.List;
 
-/**
- * Where every block of a blast is at a given progress. Blocks are grouped into nested clumps (sizes 16, 8, ... 1
- * blocks: boxes, noisy boxes or Voronoi cells, every clump inside one clump of the level above); a clump flies as one
- * rigid piece until its size level ends, then its children carry on from where it was, each towards its own scatter
- * point, so the break-up is continuous. Everything is seeded, so any progress can be evaluated on its own.
- */
 public final class BlastMotion {
     public static final int MAX_LEVEL = 4;
-    /** Floats per block in {@link #evaluate}'s output: rotation xyzw, position xyz, scale, clump center xyz, alpha. */
     public static final int PACK = 12;
 
     private final int count;
@@ -37,7 +30,6 @@ public final class BlastMotion {
     private Vector3f start = new Vector3f(), origin = new Vector3f(), scatter = new Vector3f();
     private Long2FloatOpenHashMap sweepTimes;
 
-    /** {@code grid*}: each block's integer position from the region's min corner; {@code centers}: its local center. */
     public BlastMotion(int[] gridX, int[] gridY, int[] gridZ, Vector3f[] centers) {
         this.count = centers.length;
         this.gx = gridX;
@@ -65,10 +57,6 @@ public final class BlastMotion {
         return Ports.clock().effectTick();
     }
 
-    /**
-     * Fills each block's local-to-local transform and alpha for progress {@code p}. The custom path runs from
-     * {@code start} through {@code path}; the order and the explosion radiate from {@code origin}.
-     */
     public void evaluate(BlastSettings s, Vector3f start, List<Vector3f> path, Vector3f origin, Vector3f sweepEnd,
             Vector3f scatter, float p, float[] pack, int[] levels) {
         prepare(s);
@@ -115,7 +103,6 @@ public final class BlastMotion {
         }
     }
 
-    /** Block i's transform (local to local) from {@link #evaluate}'s output. */
     public static Matrix4f matrix(float[] pack, int i, Matrix4f into) {
         int at = i * PACK;
         return into.translation(pack[at + 4], pack[at + 5], pack[at + 6])
@@ -123,7 +110,6 @@ public final class BlastMotion {
                 .scale(pack[at + 7]).translate(-pack[at + 8], -pack[at + 9], -pack[at + 10]);
     }
 
-    /** The blocks sorted so that at every level each clump is one run of consecutive entries. */
     public int[] order(BlastSettings s) {
         prepare(s);
         return order;
@@ -133,7 +119,6 @@ public final class BlastMotion {
         return keys[level][block];
     }
 
-    /** The lowest level at which the two blocks share a clump (they do at every level above it), or MAX_LEVEL + 1. */
     public int sharedLevel(int a, int b) {
         for (int level = 0; level <= MAX_LEVEL; level++) if (keys[level][a] == keys[level][b]) return level;
         return MAX_LEVEL + 1;
@@ -146,8 +131,6 @@ public final class BlastMotion {
         return Math.max(0, s.scaleStart() + (s.scaleEnd() - s.scaleStart()) * scaleCurve.evaluate(t));
     }
 
-    // splits[level]: the local time at which the clumps of that level break off from their parents, the first
-    // time the clump size falls below 2^(level + 1); 2 if never. A clump that has split stays split.
     private static float[] splitTimes(BlastSettings s, int top) {
         SpeedCurve curve = s.curve(BlastSettings.Curve.CLUMP);
         float[] splits = new float[MAX_LEVEL + 1];
@@ -177,8 +160,6 @@ public final class BlastMotion {
         return s.clumpStart() + (s.clumpEnd() - s.clumpStart()) * curve.evaluate(t);
     }
 
-    // The clump holding block i at this level, at local time t (which the clump's root sets). Position follows the
-    // motion curve along the trajectory, rotation the spin curve.
     private State state(BlastSettings s, List<Vector3f> path, int level, int top, int block, float t) {
         long key = key(block, level);
         Vector3f center = clumpCenters[level].get(key);
@@ -224,7 +205,6 @@ public final class BlastMotion {
         return position;
     }
 
-    // Through the path start, the path points and the scatter center.
     private static Vector3f catmullRom(Vector3f start, List<Vector3f> path, Vector3f end, float t) {
         int n = path.size() + 2;
         Vector3f[] points = new Vector3f[n];
@@ -251,8 +231,6 @@ public final class BlastMotion {
         return direction.add(scatter);
     }
 
-    // 0 moves first. Gathering plays the blast backwards, so there the order is flipped: the pieces that would
-    // leave first are the first to settle into the shape.
     private float delay(BlastSettings s, int level, long key, Vector3f center) {
         float height = Math.max(1.0e-4f, boundsMax.y - boundsMin.y);
         float value = switch (s.order()) {
@@ -266,7 +244,6 @@ public final class BlastMotion {
         return s.mode() == BlastSettings.Mode.GATHER ? 1 - value : value;
     }
 
-    // Each top clump starts when the sweep first touches one of its blocks; untouched clumps stay (NaN).
     private Long2FloatOpenHashMap sweepTimes(BlastSettings s, Vector3f from, Vector3f to) {
         int top = level(Math.max(s.clumpStart(), 1));
         Long2FloatOpenHashMap times = new Long2FloatOpenHashMap();
@@ -282,7 +259,6 @@ public final class BlastMotion {
         return times;
     }
 
-    /** The first u in [0, 1] at which the sweep volume, centered at u * d, holds the point w; NaN if never. */
     static float firstTouch(BlastSettings s, Vector3f w, Vector3f d) {
         float r = s.sweepRadius();
         float lo = 0, hi = 1;
@@ -309,7 +285,6 @@ public final class BlastMotion {
         return Math.max(0, first);
     }
 
-    /** Where the sweep is along its line at progress {@code p} (after BlastMotion#progress). */
     public static float sweepPosition(BlastSettings s, float p) {
         float real = s.mode() == BlastSettings.Mode.GATHER ? 1 - p : p;
         float stagger = s.stagger();
@@ -318,7 +293,6 @@ public final class BlastMotion {
         return Math.clamp(u, 0, 1);
     }
 
-    // The farthest corner of the blocks' bounds from a point.
     private float reach(Vector3f from) {
         float x = Math.max(Math.abs(boundsMin.x - from.x), Math.abs(boundsMax.x - from.x));
         float y = Math.max(Math.abs(boundsMin.y - from.y), Math.abs(boundsMax.y - from.y));
@@ -374,8 +348,6 @@ public final class BlastMotion {
         return keys[level][block];
     }
 
-    // Boxes on one seeded origin, so every box lies inside one box of the level above. A displacement field shared
-    // by all levels bends their borders without breaking that.
     private void gridKeys(int seed, float amplitude) {
         for (int level = 0; level <= MAX_LEVEL; level++) keys[level] = new long[count];
         for (int i = 0; i < count; i++) {
@@ -393,8 +365,6 @@ public final class BlastMotion {
         }
     }
 
-    // Nested Voronoi cells: the top level splits the region around jittered seeds; each lower level splits every
-    // parent around the seeds (on a finer jittered grid) that fall inside that parent.
     private void voronoiKeys(int seed, float jitter) {
         for (int level = 0; level <= MAX_LEVEL; level++) keys[level] = new long[count];
         @SuppressWarnings("unchecked")
@@ -411,7 +381,6 @@ public final class BlastMotion {
         }
     }
 
-    // The cell at this level holding the point, given the cell it has at the level above.
     private long voronoi(int seed, float jitter, Vector3f point, int level, long parent,
             it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap[] seedParents) {
         float size = 1 << level;
@@ -440,7 +409,6 @@ public final class BlastMotion {
         return level == MAX_LEVEL ? best : hash(0, level, parent, (int) best ^ (int) (best >>> 32));
     }
 
-    // Which cell of this level (and so of every level above) a seed point lies in.
     private long ownerAbove(int seed, float jitter, Vector3f site, int level,
             it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap[] seedParents) {
         long parent = voronoi(seed, jitter, site, MAX_LEVEL, 0, seedParents);
@@ -459,7 +427,6 @@ public final class BlastMotion {
         return (x & 0x1FFFFFL) | (y & 0x1FFFFFL) << 21 | (z & 0x1FFFFFL) << 42;
     }
 
-    // Smooth value noise in [-1, 1], about four blocks across.
     private static float noise(int seed, int salt, float x, float y, float z) {
         x /= 4;
         y /= 4;

@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
 
-/** Something the camera can be aimed at: an entity, a fixed position or a shape. */
 public record Target(Kind kind, @Nullable UUID entity, BodyPart bodyPart, double x, double y, double z,
                      @Nullable String shapeId) {
 
@@ -31,7 +30,6 @@ public record Target(Kind kind, @Nullable UUID entity, BodyPart bodyPart, double
         return new Target(Kind.POSITION, null, BodyPart.HEAD, position.x, position.y, position.z, null);
     }
 
-    /** Fills fields that older saves lack. */
     public Target sanitized() {
         return new Target(kind == null ? Kind.POSITION : kind, entity, bodyPart == null ? BodyPart.HEAD : bodyPart,
                 x, y, z, shapeId);

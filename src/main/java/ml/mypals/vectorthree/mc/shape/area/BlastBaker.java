@@ -5,7 +5,6 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.BlockQuadOutput;
 import net.minecraft.client.renderer.block.FluidRenderer;
@@ -27,19 +26,11 @@ import org.jspecify.annotations.NonNull;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
-/**
- * Bakes a region block by block for BlastShape: each block keeps its own vertices (block-local, 0..1) so it can
- * move on its own. Every block is meshed as if alone, so no face is missing once they fly apart; the light comes
- * from the region's own light (AreaBakeView).
- */
 final class BlastBaker {
     static final int MAX_BLOCKS = 32768;
 
-    /**
-     * One layer's vertices of one block: x, y, z, u, v, nx, ny, nz per vertex, plus color and packed light. Quads
-     * (4 vertices each) on the block's boundary that a neighbor would cull record that neighbor's piece index.
-     */
     static final class Layer {
         final FloatArrayList data = new FloatArrayList();
         final IntArrayList colors = new IntArrayList();
@@ -72,14 +63,20 @@ final class BlastBaker {
         this.fluidRenderer = new FluidRenderer(minecraft.getModelManager().getFluidStateModelSet());
     }
 
-    Result bake(ClientLevel level, BlockPos min, BlockPos max) {
+    /** Null when {@code stale} turns true before it finishes. */
+    Result bake(BlockAndTintGetter level, BlockPos min, BlockPos max, BooleanSupplier stale) {
         List<Piece> pieces = new ArrayList<>();
         boolean[] truncated = {false};
+        boolean[] abandoned = {false};
         AreaBakeView region = new AreaBakeView(level, min, max);
         IsolatedView view = new IsolatedView(region);
         AreaSuppression.bypassing(() -> {
             BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
             for (int x = min.getX(); x <= max.getX(); x++) {
+                if (stale.getAsBoolean()) {
+                    abandoned[0] = true;
+                    return;
+                }
                 for (int y = min.getY(); y <= max.getY(); y++) {
                     for (int z = min.getZ(); z <= max.getZ(); z++) {
                         pos.set(x, y, z);
@@ -111,6 +108,7 @@ final class BlastBaker {
                 }
             }
         });
+        if (abandoned[0]) return null;
         findOccluders(pieces);
         return new Result(pieces, truncated[0]);
     }
@@ -133,7 +131,6 @@ final class BlastBaker {
         }
     }
 
-    // The side of the unit block a quad lies flat on (and faces out of), or null.
     private static Direction boundaryFace(Layer layer, int quad) {
         float[] data = layer.data.elements();
         int first = quad * 4 * 8;
@@ -255,6 +252,7 @@ final class BlastBaker {
         }
 
         @Override public VertexConsumer setUv1(int u, int v) { return this; }
+
         @Override public VertexConsumer setLineWidth(float width) { return this; }
 
         void finish() {
@@ -262,7 +260,6 @@ final class BlastBaker {
         }
     }
 
-    /** Only the block being meshed exists; light comes from the region, open air around blocks that are hidden. */
     private static final class IsolatedView implements BlockAndTintGetter {
         private final AreaBakeView region;
         BlockPos current = BlockPos.ZERO;
@@ -286,7 +283,6 @@ final class BlastBaker {
             return null;
         }
 
-        // A face against a neighbor inside the region is hidden until the blocks separate, then it is in the open.
         @Override
         public int getBrightness(@NonNull LightLayer layer, @NonNull BlockPos pos) {
             if (pos.equals(current) || region.getBlockState(pos).isAir()) return region.getBrightness(layer, pos);

@@ -4,11 +4,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/**
- * Maps project ticks (the timeline) to replay ticks (the open archive). Each segment plays {@code length} replay ticks
- * starting at {@code physical} from project tick {@code start}. Between and around segments the project has gaps,
- * where the replay holds the last frame it showed (before the first segment, that segment's first frame).
- */
 public final class TimeMap {
     public static final TimeMap EMPTY = new TimeMap(List.of());
 
@@ -24,7 +19,6 @@ public final class TimeMap {
         this.segments = segments;
     }
 
-    /** Segments in any order; empty ones are dropped and a segment overlapped by the next one is cut short. */
     public static TimeMap of(List<Segment> raw) {
         List<Segment> sorted = new ArrayList<>(raw.stream().filter(segment -> segment.length() > 0).toList());
         sorted.sort(Comparator.comparingInt(Segment::start));
@@ -37,11 +31,14 @@ public final class TimeMap {
         return new TimeMap(List.copyOf(result));
     }
 
+    public List<Segment> segments() {
+        return segments;
+    }
+
     public boolean isEmpty() {
         return segments.isEmpty();
     }
 
-    /** The tick after the last segment ends. */
     public int end() {
         return segments.isEmpty() ? 0 : segments.getLast().end();
     }
@@ -65,7 +62,6 @@ public final class TimeMap {
         return index < 0 || project >= segments.get(index).end();
     }
 
-    /** The replay tick shown at project tick {@code project}. */
     public int physical(int project) {
         if (segments.isEmpty()) return project;
         int index = indexAtOrBefore(project);
@@ -73,5 +69,30 @@ public final class TimeMap {
         Segment segment = segments.get(index);
         if (project < segment.end()) return segment.physical() + project - segment.start();
         return segment.physical() + segment.length() - 1;
+    }
+
+    public int project(int physical, int near) {
+        int best = near;
+        long bestDistance = Long.MAX_VALUE;
+        for (Segment segment : segments) {
+            if (physical < segment.physical() || physical >= segment.physical() + segment.length()) continue;
+            int project = segment.start() + physical - segment.physical();
+            long distance = Math.abs((long) project - near);
+            if (distance < bestDistance) {
+                best = project;
+                bestDistance = distance;
+            }
+        }
+        return best;
+    }
+
+    public List<Integer> projectAll(int physical) {
+        List<Integer> result = new ArrayList<>();
+        for (Segment segment : segments) {
+            if (physical >= segment.physical() && physical < segment.physical() + segment.length()) {
+                result.add(segment.start() + physical - segment.physical());
+            }
+        }
+        return result;
     }
 }

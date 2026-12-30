@@ -11,7 +11,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Collection;
 import java.util.List;
 
-/** Channels of one of vector3's own keyframe types, whose tracks evaluate to the keyframe value itself. */
 public abstract class ValueChannels<T> implements ChannelSpec<T> {
     private final CustomKeyframeType<T> type;
     private final List<String> channels;

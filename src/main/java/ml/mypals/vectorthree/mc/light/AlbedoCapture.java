@@ -1,6 +1,5 @@
 package ml.mypals.vectorthree.mc.light;
 
-import ml.mypals.vectorthree.mc.render.Pipelines;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -38,7 +37,6 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Captures base texture and tint without lightmap, fog or shader-pack lighting. */
 public final class AlbedoCapture {
     private static final Map<RenderType, RenderType> TYPES = new ConcurrentHashMap<>();
     private static RenderPipeline pipeline;
@@ -65,13 +63,13 @@ public final class AlbedoCapture {
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static void model(Model<?> model, Object state, PoseStack pose,
-            RenderType original, int color, TextureAtlasSprite sprite) {
+            RenderType original, int color, TextureAtlasSprite uvMapping) {
         if (!collecting || copying || submits == null) return;
         RenderType albedo = TYPES.computeIfAbsent(original, AlbedoCapture::albedoType);
         if (albedo == null) return;
         copying = true;
         try {
-            submits.submitModel((Model) model, state, pose, albedo, 0xF000F0, 0, color, sprite, 0, null);
+            submits.submitModel((Model) model, state, pose, albedo, 0xF000F0, 0, color, uvMapping, 0, null);
             modelCount++;
         } finally {
             copying = false;
@@ -99,27 +97,22 @@ public final class AlbedoCapture {
             if (modelCount > 0) prepared = dispatcher.prepareFrame(frame);
             RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
                     target.getColorTexture(), new Vector4f(0), target.getDepthTexture(), 0.0);
-            RenderPassDescriptor descriptor = RenderPassDescriptor.create(() -> "vector3_geometry_albedo")
-                    .withColorAttachment(target.getColorTextureView(), Optional.empty())
-                    .withDepthAttachment(target.getDepthTextureView(), OptionalDouble.empty())
-                    .withRenderArea(new RenderPass.RenderArea(0, 0, target.width, target.height));
-            if (blocks) {
-                try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(descriptor)) {
-                    RenderSystem.bindDefaultUniforms(pass);
-                    BlockAlbedoCapture.draw(pass);
-                }
+            try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                    () -> "vector3_geometry_albedo", target.getColorTextureView(), Optional.empty(),
+                    target.getDepthTextureView(), OptionalDouble.empty())) {
+                RenderSystem.bindDefaultUniforms(pass);
+                if (blocks) BlockAlbedoCapture.draw(pass);
             }
             if (prepared != null) {
-                // 26.2's feature renderers open a pass per draw; the output override points them at the capture.
-                GpuTextureView oldColor = RenderSystem.outputColorTextureOverride;
-                GpuTextureView oldDepth = RenderSystem.outputDepthTextureOverride;
-                RenderSystem.outputColorTextureOverride = target.getColorTextureView();
-                RenderSystem.outputDepthTextureOverride = target.getDepthTextureView();
+                var color=RenderSystem.outputColorTextureOverride;
+                var depth=RenderSystem.outputDepthTextureOverride;
                 try {
+                    RenderSystem.outputColorTextureOverride=target.getColorTextureView();
+                    RenderSystem.outputDepthTextureOverride=target.getDepthTextureView();
                     prepared.executeSolid();
                 } finally {
-                    RenderSystem.outputColorTextureOverride = oldColor;
-                    RenderSystem.outputDepthTextureOverride = oldDepth;
+                    RenderSystem.outputColorTextureOverride=color;
+                    RenderSystem.outputDepthTextureOverride=depth;
                 }
             }
             ready = true;
@@ -164,18 +157,22 @@ public final class AlbedoCapture {
         Object binding = textures.get("Sampler0");
         if (binding == null) return null;
         Identifier texture = ((TextureBindingAccessor) binding).vector3$location();
-        if (texture == null || !original.format().equals(RenderPipelines.ENTITY_CUTOUT.getVertexFormatBinding(0)))
+        if (texture == null || !original.format().equals(RenderPipelines.ENTITY_CUTOUT.getVertexFormatBindings()[0]))
             return null;
         RenderSetup setup = RenderSetup.builder(pipeline()).withTexture("Sampler0", texture)
                 .useLightmap().useOverlay().createRenderSetup();
-        return RenderType.create("vector3_albedo_" + texture, setup);
+        return ml.mypals.vectorthree.mixin.minecraft.TypeAccess.create("vector3_albedo_" + texture, setup);
     }
 
     private static RenderPipeline pipeline() {
         if (pipeline != null) return pipeline;
         RenderPipeline base = RenderPipelines.ENTITY_CUTOUT;
-        RenderPipeline.Snippet snippet = Pipelines.snippetOf(base);
-        pipeline = RenderPipelines.register(RenderPipeline.builder(snippet)
+        RenderPipeline.Snippet snippet = new RenderPipeline.Snippet(Optional.of(base.getVertexShader()), Optional.of(base.getFragmentShader()), Optional.of(base.getShaderDefines()),
+                Optional.of(base.getBindGroupLayouts()), base.getColorTargetStates(),
+                base.getColorTargetStates().length, Optional.ofNullable(base.getDepthStencilState()),
+                Optional.of(base.getPolygonMode()), Optional.of(base.isCull()),
+                base.getVertexFormatBindings(), Optional.of(base.getPrimitiveTopology()));
+        pipeline = ml.mypals.vectorthree.mixin.minecraft.PipelineAccess.register(RenderPipeline.builder(snippet)
                 .withLocation(Mod.id("pipeline/entity_albedo"))
                 .withVertexShader(Mod.id("core/entity_albedo"))
                 .withFragmentShader(Mod.id("core/entity_albedo"))

@@ -18,11 +18,6 @@ import org.lwjgl.system.MemoryStack;
 
 import java.util.Optional;
 
-/**
- * Light shafts, in four steps: the frame is taken whole, a mask pass keeps only what emits light (the sky, and
- * optionally very bright pixels) and blacks out the rest, that mask is radially blurred towards the sun, and the
- * result is added onto the original frame.
- */
 public final class GodRaysEffect {
     private static final GpuFormat FORMAT = GpuFormat.RGBA16_FLOAT;
     private static final float MOON_SKY = 0.6f;
@@ -39,7 +34,6 @@ public final class GodRaysEffect {
         if (light == null) return;
         ensure(main);
         boolean moon = light.kind() == SunScreen.Kind.MOON;
-        // The night sky is too dark to send out rays by its own brightness, so the moon's sky has a floor.
         write(maskSettings, value.sky() ? 1 : 0, value.bright() ? 1 : 0, value.threshold(), moon ? MOON_SKY : 0);
         write(blurSettings, value.length(), value.decay(), value.samples(), value.falloff(),
                 light.x(), light.y(), (float) main.width / main.height, 0);

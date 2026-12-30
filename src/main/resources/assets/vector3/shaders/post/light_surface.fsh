@@ -1,4 +1,5 @@
 #version 330
+#extension GL_ARB_separate_shader_objects : require
 uniform sampler2D InSampler;
 uniform sampler2D AlbedoSampler;
 uniform sampler2D AlbedoDepthSampler;
@@ -19,8 +20,8 @@ layout(std140) uniform LightSettings {
     vec4 WorldY;
     vec4 WorldZ;
 };
-in vec2 texCoord;
-out vec4 fragColor;
+layout(location = 0) in vec2 texCoord;
+layout(location = 0) out vec4 fragColor;
 
 vec3 viewPosition(vec2 uv, float depth) {
     vec4 point = InverseProjectionMatrix * vec4(uv * 2.0 - 1.0, 0.5, 1.0);
@@ -73,22 +74,22 @@ vec3 surfaceNormal(vec3 surface, float depth) {
     return normalize(mix(facing, normal, confidence));
 }
 
-float shadowOcclusion(float depth) {
+vec3 shadowOcclusion(float depth) {
     ivec2 size = textureSize(ShadowSampler, 0);
     vec2 pixel = texCoord * vec2(size) - 0.5;
     ivec2 base = ivec2(floor(pixel));
     vec2 fraction = fract(pixel);
     float scale = max(0.2, depth * 0.02);
-    float sum = 0.0;
+    vec3 sum = vec3(0.0);
     float total = 0.0;
     float closest = 1e30;
-    float nearest = 0.0;
+    vec3 nearest = vec3(0.0);
     for (int y = 0; y < 2; y++) {
         for (int x = 0; x < 2; x++) {
             ivec2 samplePixel = clamp(base + ivec2(x, y), ivec2(0), size - 1);
             vec2 sampleUv = (vec2(samplePixel) + 0.5) / vec2(size);
             float difference = abs(depth - texture(DistanceSampler, sampleUv).r);
-            float occlusion = texelFetch(ShadowSampler, samplePixel, 0).r;
+            vec3 occlusion = texelFetch(ShadowSampler, samplePixel, 0).rgb;
             if (difference < closest) {
                 closest = difference;
                 nearest = occlusion;
@@ -100,21 +101,46 @@ float shadowOcclusion(float depth) {
             total += weight;
         }
     }
-    return total > 1e-5 ? sum / total : nearest;
+    if (closest < scale) return sum / total;
+    // At an outline all four can lie on what is behind; look one further for one on this surface.
+    for (int y = -1; y < 3; y++) {
+        for (int x = -1; x < 3; x++) {
+            ivec2 samplePixel = clamp(base + ivec2(x, y), ivec2(0), size - 1);
+            float difference = abs(depth - texture(DistanceSampler, (vec2(samplePixel) + 0.5) / vec2(size)).r);
+            if (difference < closest) {
+                closest = difference;
+                nearest = texelFetch(ShadowSampler, samplePixel, 0).rgb;
+            }
+        }
+    }
+    return nearest;
+}
+
+float slopeAlong(float depth, vec2 offset) {
+    float ahead = abs(texture(DistanceSampler, texCoord + offset).r - depth);
+    float behind = abs(texture(DistanceSampler, texCoord - offset).r - depth);
+    return min(ahead, behind);
+}
+
+// TAA shader packs shift the scene by part of a pixel, which on ground seen at a low angle moves the depth a lot.
+float pixelSlope(float depth) {
+    return slopeAlong(depth, vec2(Projection.z, 0.0)) + slopeAlong(depth, vec2(0.0, Projection.w));
 }
 
 // Smooth only the light's material response. The original scene remains sharp in the composite.
 vec3 surfaceAlbedo(float depth) {
+    vec4 material = vec4(0.0);
     if (AreaUp.w > 0.5) {
-        vec4 material = texture(AlbedoSampler, texCoord);
-        if (material.a > 0.5) {
+        material = texture(AlbedoSampler, texCoord);
+        if (material.a > 0.0) {
             float rawDepth = texture(AlbedoDepthSampler, texCoord).r;
             float ndc = AreaUp.w > 1.5 ? rawDepth : rawDepth * 2.0 - 1.0;
             float denominator = ndc * ProjectionMatrix[2][3] - ProjectionMatrix[2][2];
             float materialDepth = abs(denominator) < 1e-7 ? 60000.0
                     : (ndc * ProjectionMatrix[3][3] - ProjectionMatrix[3][2]) / denominator;
-            if (abs(materialDepth - depth) < max(0.05, depth * 0.01))
-                return material.rgb;
+            float tolerance = max(0.05, depth * 0.01) + 2.0 * pixelSlope(depth);
+            material.a *= 1.0 - smoothstep(tolerance, tolerance * 2.0, abs(materialDepth - depth));
+            if (material.a >= 1.0) return material.rgb;
         }
     }
     vec3 center = texture(InSampler, texCoord).rgb;
@@ -136,8 +162,9 @@ vec3 surfaceAlbedo(float depth) {
         total += weight;
     }
     // Keep the source texel's dark and colored material boundaries, even after smoothing.
-    return mix(center, sum / total, 0.6) * smoothstep(0.0, 0.1,
+    vec3 fallback = mix(center, sum / total, 0.6) * smoothstep(0.0, 0.1,
             max(max(center.r, center.g), center.b));
+    return mix(fallback, material.rgb, material.a);
 }
 
 void main() {
@@ -182,8 +209,9 @@ void main() {
     vec3 toLight = emitter - surface;
     float diffuse = max(dot(surfaceNormal(surface, depth),
             toLight / max(length(toLight), 0.001)), 0.0);
-    diffuse = 0.08 + 0.92 * diffuse;
-    float visibility = Effects.y > 0.001 ? 1.0 - Effects.y * shadowOcclusion(depth) : 1.0;
+    // Nothing for a face turned away: the shadow is too coarse at outlines to hide a floor there.
+    diffuse = 0.08 * smoothstep(0.0, 0.1, diffuse) + 0.92 * diffuse;
+    vec3 visibility = Effects.y > 0.001 ? 1.0 - Effects.y * shadowOcclusion(depth) : vec3(1.0);
     vec3 albedo = surfaceAlbedo(depth);
     fragColor = vec4(LightColorIntensity.rgb * LightColorIntensity.a * attenuation * shape
             * diffuse * visibility * albedo, 1.0);

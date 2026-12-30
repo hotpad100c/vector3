@@ -1,11 +1,11 @@
 package ml.mypals.vectorthree.fb.camera;
 
-import ml.mypals.vectorthree.fb.editor.EditorInput;
 import ml.mypals.vectorthree.core.camera.ViewportCamera;
 
 import ml.mypals.vectorthree.mixin.flashback.ReplayUIAccessor;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.moulberry.flashback.editor.ui.ReplayUI;
+import ml.mypals.vectorthree.fb.InputHelper;
 import imgui.moulberry90.ImGui;
 import ml.mypals.ryansrenderingkit.collision.RayModelIntersection;
 import ml.mypals.vectorthree.core.shape.ShapeState;
@@ -39,7 +39,7 @@ public final class EditorCameraController {
     private boolean focusKeyWasDown;
 
     public void reset() {
-        if (dragging != Drag.NONE) EditorInput.ungrab();
+        if (dragging != Drag.NONE) ReplayUI.imguiGlfw.ungrab();
         dragging = Drag.NONE;
         mouseWasDown = false;
         focusKeyWasDown = false;
@@ -53,17 +53,17 @@ public final class EditorCameraController {
 
         Camera mcCamera = Minecraft.getInstance().gameRenderer.mainCamera();
         boolean inViewport = mouseInViewport();
-        boolean mouseDownNow = EditorInput.isMouseDown(0);
+        boolean mouseDownNow = InputHelper.isMouseDownRaw(0);
 
         if (dragging != Drag.NONE) {
             if (!mouseDownNow) {
-                EditorInput.ungrab();
+                ReplayUI.imguiGlfw.ungrab();
                 dragging = Drag.NONE;
                 mouseWasDown = false;
                 return;
             }
-            double dx = EditorInput.grabbedDeltaX();
-            double dy = EditorInput.grabbedDeltaY();
+            double dx = ReplayUI.imguiGlfw.getGrabbedMouseDeltaX();
+            double dy = ReplayUI.imguiGlfw.getGrabbedMouseDeltaY();
             if (dragging == Drag.ORBIT) camera.orbit(dx, dy);
             else camera.pan(dx, dy, viewportHeight(), mcCamera.getFov());
             applyCamera(mcCamera);
@@ -71,7 +71,7 @@ public final class EditorCameraController {
             return;
         }
 
-        if (EditorInput.isGrabbed()) EditorInput.ungrab();
+        if (ReplayUI.imguiGlfw.isGrabbed()) ReplayUI.imguiGlfw.ungrab();
 
         boolean focusPressed = keyJustPressed(InputConstants.KEY_F);
         boolean hotkeysAllowed = !ImGui.getIO().getWantTextInput() && (inViewport || !ImGui.isAnyItemActive());
@@ -84,8 +84,8 @@ public final class EditorCameraController {
 
         if (inViewport && justPressed) {
             if (syncCamera(mcCamera)) {
-                dragging = EditorInput.isShiftDown() ? Drag.PAN : Drag.ORBIT;
-                EditorInput.grab();
+                dragging = InputHelper.isShiftDownRaw() ? Drag.PAN : Drag.ORBIT;
+                ReplayUI.imguiGlfw.setGrabbed(false, 0, false, -1, -1);
             }
             return;
         }
@@ -103,7 +103,7 @@ public final class EditorCameraController {
     }
 
     private boolean keyJustPressed(int key) {
-        boolean down = EditorInput.isKeyDown(key);
+        boolean down = InputConstants.isKeyDown(net.minecraft.client.Minecraft.getInstance().getWindow(), key);
         boolean wasDown = focusKeyWasDown;
         focusKeyWasDown = down;
         return down && !wasDown;

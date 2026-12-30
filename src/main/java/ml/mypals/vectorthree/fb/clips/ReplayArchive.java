@@ -21,7 +21,6 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
-/** Reads Flashback replay archives (zip files holding metadata.json, chunk files and level chunk caches). */
 public final class ReplayArchive {
     public record Chunk(String name, int start, int duration) {
         int end() {
@@ -72,7 +71,6 @@ public final class ReplayArchive {
         return new Info(meta, chunks);
     }
 
-    /** The chunks a clip from {@code in} to {@code out} needs; never empty for a non-empty replay. */
     static List<Chunk> span(Info info, int in, int out) {
         List<Chunk> span = new ArrayList<>();
         for (Chunk chunk : info.chunks()) {
@@ -82,11 +80,6 @@ public final class ReplayArchive {
         return span;
     }
 
-    /**
-     * Writes a copy of {@code source} holding only {@code keep}'s chunks. Everything else in the archive (level
-     * chunk caches, icon) is copied as is, which ReplayCombiner then remaps when it joins archives.
-     */
-    /** Like {@link #writeSubset(Path, List, Path)}, but the first and last chunks are cut to exactly in..out. */
     static void writeRange(Path source, List<Chunk> keep, int in, int out, Path target) throws IOException {
         writeSubset(source, keep, target);
         try (FileSystem zip = FileSystems.newFileSystem(target)) {
@@ -141,7 +134,6 @@ public final class ReplayArchive {
         }
     }
 
-    /** Rewrites an archive's metadata in place. */
     static void editMeta(Path archive, java.util.function.Consumer<FlashbackMeta> edit) throws IOException {
         try (FileSystem zip = FileSystems.newFileSystem(archive)) {
             FlashbackMeta meta = readMeta(zip);

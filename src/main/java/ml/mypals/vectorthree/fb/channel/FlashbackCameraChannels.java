@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** Channel tables of Flashback's other camera keyframes, with vector3's additions (orbit tilt, shake parameters). */
 final class FlashbackCameraChannels {
     private FlashbackCameraChannels() {}
 
@@ -46,7 +45,6 @@ final class FlashbackCameraChannels {
         @Override public String label(String channel) { return I18n.get("vector3.channel." + channel); }
     }
 
-    /** Centre, distance, angles (yaw / pitch) and vector3's tilt. */
     private static final class Orbit extends Fixed<KeyframeChangeCameraPositionOrbit> {
         Orbit() {
             super(KeyframeChangeCameraPositionOrbit.class, List.of("center", "distance", "angles", "tilt"));
@@ -95,7 +93,6 @@ final class FlashbackCameraChannels {
         }
     }
 
-    /** Horizontal and vertical shake, and vector3's extra parameters; the noise phases follow the whole track. */
     private static final class Shake extends Fixed<KeyframeChangeCameraShake> {
         Shake() {
             super(KeyframeChangeCameraShake.class, List.of("shake_x", "shake_y", "shake_params"));
@@ -129,7 +126,6 @@ final class FlashbackCameraChannels {
         }
     }
 
-    /** The tracked entity and body part aren't a channel (they follow the nearest keyframe); the offsets are. */
     private static final class TrackEntity extends Fixed<KeyframeChangeTrackEntity> {
         TrackEntity() {
             super(KeyframeChangeTrackEntity.class, List.of("angles", "position_offset", "view_offset", "roll"));

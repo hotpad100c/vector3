@@ -177,6 +177,7 @@ public final class ShapeTimeline {
 
     public static void afterRender() {
         Eyedropper.endFrame();
+        ml.mypals.vectorthree.fb.editor.SceneWindow.render();
         ShapeManagerWindow.render();
         PrefabBasketWindow.render(!Timeline.selected().isEmpty());
         ClipsWindow.render(ClipTimeline.clipsDirty);
@@ -190,9 +191,10 @@ public final class ShapeTimeline {
         if (ShapeTimelineSelection.consumeRefresh()) refreshKeyframes = true;
         if (Timeline.state() == null) return;
         previewDrag();
-   
-        if (lastEditorModCount != Timeline.state().modCount) {
-            lastEditorModCount = Timeline.state().modCount;
+
+        int modCount = Timeline.state().modCount;
+        if (lastEditorModCount != modCount) {
+            lastEditorModCount = modCount;
             refreshKeyframes = true;
         }
         if (!refreshKeyframes) return;
@@ -218,8 +220,6 @@ public final class ShapeTimeline {
         ShapeTrackRegistry.retainOnly(liveShapeIds);
     }
 
-    // Auto key: a shape picked with nothing selected is edited at the playhead, through a stand-in keyframe
-    // holding its interpolated state; the first commit turns it into a real keyframe at the playhead.
     static ShapeKeyframe autoKeyframe;
     static int autoKeyTrack;
     static String autoKeyShape;
@@ -282,8 +282,6 @@ public final class ShapeTimeline {
         PropertiesWindow.requestFocus();
     }
 
-    // Over the viewport or the Shape Manager, Ctrl+D duplicates the selected shapes and Delete removes them whole;
-    // over the timeline, Delete keeps deleting just the selected keyframes.
     public static void shapeShortcuts() {
         if (ImGui.getIO().getWantTextInput() || Timeline.selected().isEmpty()
                 || Editors.GIZMO_EDITOR.isDragging() || Editors.CAMERA_GIZMO.isDragging()) return;

@@ -1,10 +1,10 @@
 package ml.mypals.vectorthree.fb.prefab;
 
-import ml.mypals.vectorthree.fb.editor.EditorInput;
 import ml.mypals.vectorthree.core.prefab.PrefabTransform;
 
 import ml.mypals.vectorthree.core.Mod;
 import com.moulberry.flashback.editor.ui.ReplayUI;
+import ml.mypals.vectorthree.fb.InputHelper;
 import imgui.moulberry90.ImGui;
 import ml.mypals.ryansrenderingkit.collision.RayModelIntersection;
 import ml.mypals.ryansrenderingkit.shape.Shape;
@@ -24,7 +24,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/** Move / rotate / uniform-scale handles for a prefab's placement, dragged with the right mouse button. */
 public final class PrefabGizmoEditor {
     private enum Operation { MOVE_AXIS, MOVE_FREE, ROTATE, SCALE }
 
@@ -66,7 +65,7 @@ public final class PrefabGizmoEditor {
     public void frame() {
         if (!ReplayUI.isActive()) return;
         if (dragging == null && builtMode != GizmoMode.current()) rebuild();
-        if (dragging != null && EditorInput.isGrabbed()) EditorInput.ungrab();
+        if (dragging != null && ReplayUI.imguiGlfw.isGrabbed()) ReplayUI.imguiGlfw.ungrab();
         if (dragging != null && !ImGui.isMouseDown(1)) {
             dragging = null;
             updateColors();
@@ -81,7 +80,7 @@ public final class PrefabGizmoEditor {
         if (dragging == null) {
             setHovered(ShapeGizmoEditor.mouseInViewport() ? pick(ray) : null);
             if (ImGui.isMouseClicked(1) && hovered != null) {
-                EditorInput.ungrab();
+                ReplayUI.imguiGlfw.ungrab();
                 beginDrag(hovered, ray, camera);
             }
         } else if (ImGui.isMouseDown(1)) {
@@ -120,7 +119,6 @@ public final class PrefabGizmoEditor {
         }
     }
 
-    // The models point along +Y (arrows) or lie in the XZ plane (rings), as in ShapeGizmoEditor.
     private static Vector3f handleRotation(Handle handle) {
         if (handle.operation() == Operation.ROTATE) {
             return handle.axis() == 1 ? new Vector3f(0, 0, 90) : handle.axis() == 2 ? new Vector3f(0, 90, 0) : new Vector3f();
@@ -182,7 +180,7 @@ public final class PrefabGizmoEditor {
     }
 
     private PrefabTransform drag(RayModelIntersection.Ray ray) {
-        boolean snap = EditorInput.isCtrlDown();
+        boolean snap = InputHelper.isCtrlDownRaw();
         Vec3 origin = center(dragStart);
         Vector3d center = new Vector3d(dragStart.center());
         Vector3f rotation = new Vector3f(dragStart.rotationDegrees());

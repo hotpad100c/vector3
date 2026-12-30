@@ -6,7 +6,6 @@ import net.minecraft.client.resources.language.I18n;
 
 import java.util.Locale;
 
-/** The search box at the top of the Properties window: rows whose label doesn't contain the text are not drawn. */
 public final class PropertyFilter {
     private static final ImString TEXT = new ImString(64);
 
@@ -21,7 +20,6 @@ public final class PropertyFilter {
         return !TEXT.get().isBlank();
     }
 
-    /** {@code key} is a widget key ("label#n"); widgets with hidden labels ("##id") always stay. */
     public static boolean matches(String key) {
         if (!active()) return true;
         int end = key.lastIndexOf('#');

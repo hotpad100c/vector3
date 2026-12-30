@@ -13,7 +13,6 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
-/** One pass of applying keyframes: the scene expressions can look tracks up in, and what they already read. */
 public final class EvalContext {
     private static final ArrayDeque<EvalContext> STACK = new ArrayDeque<>();
 
@@ -44,11 +43,10 @@ public final class EvalContext {
         return STACK.peek();
     }
 
-    /** The scene being applied, else the open replay's (the export's while exporting); null with no replay open. */
     static @Nullable EditorScene currentScene() {
         EvalContext current = STACK.peek();
         if (current != null && current.scene != null) return current.scene;
         EditorState state = EditorStateManager.getCurrent();
-        return state == null ? null : ((EditorStateAccessor) state).vector3$currentScene();
+        return state == null ? null : ((EditorStateAccessor) state).vector3$scenes().get(state.getSceneIndex());
     }
 }

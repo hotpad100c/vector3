@@ -11,6 +11,7 @@ import com.mojang.blaze3d.pipeline.BindGroupLayout;
 import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.shaders.UniformType;
+import com.mojang.blaze3d.textures.GpuTextureView;
 import ml.mypals.vectorthree.core.light.Light;
 import ml.mypals.vectorthree.core.light.VoxelLayout;
 import ml.mypals.vectorthree.core.fade.effects.GodRaysSettings;
@@ -25,7 +26,9 @@ import org.joml.Vector4f;
 import org.lwjgl.system.MemoryStack;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public final class LightRenderer {
@@ -36,7 +39,11 @@ public final class LightRenderer {
     private static RenderPipeline surfacePipeline, surfaceCompositePipeline, shadowPipeline, shadowBlurPipeline,
             volumePipeline, volumeCompositePipeline, visibilityPipeline;
     private static GpuBuffer settings, blurAcross, blurDown;
-    private static RenderTarget surfaceTarget, shadowTarget, shadowBlurTarget, volumeTarget, visibilityTarget;
+    private static RenderTarget surfaceTarget, shadowTarget, shadowBlurTarget, volumeTarget;
+    private static final int MAX_MAPS = 16;
+    private static final Map<Light, VisibilityMap> MAPS = new LinkedHashMap<>(16, 0.75f, true);
+
+    private record VisibilityMap(RenderTarget target, int generation) {}
 
     private LightRenderer() {}
 
@@ -55,7 +62,6 @@ public final class LightRenderer {
         return previewOriginal != null && previewOriginal.equals(light) ? previewReplacement : light;
     }
 
-    /** What is drawn for a requested light: any gizmo preview applied, moved into the world, or null when hidden. */
     private static Light shown(Light requested) {
         Light light = previewed(requested);
         return LightParents.hidden(light) ? null : LightParents.toWorld(light);
@@ -81,10 +87,8 @@ public final class LightRenderer {
             volumeTarget.destroyBuffers();
             volumeTarget = null;
         }
-        if (visibilityTarget != null) {
-            visibilityTarget.destroyBuffers();
-            visibilityTarget = null;
-        }
+        for (VisibilityMap map : MAPS.values()) map.target.destroyBuffers();
+        MAPS.clear();
     }
     public static boolean hasLights() { return !current.isEmpty(); }
 
@@ -100,8 +104,6 @@ public final class LightRenderer {
         ensure();
         ensureSurface(main);
         ensureShadow(main);
-        if (visibilityTarget == null) visibilityTarget = new TextureTarget("vector3_light_visibility", MAP_SIZE,
-                MAP_SIZE, false, GpuFormat.RGBA16_FLOAT);
         RenderTarget scene = ScreenPass.scratch(main);
         ScreenPass.copy(main, scene);
         RenderSystem.getDevice().createCommandEncoder().clearColorTexture(
@@ -115,13 +117,11 @@ public final class LightRenderer {
                     volumeTarget.getColorTexture(), new Vector4f(0));
         }
         boolean voxelReady = VoxelWorld.update(Minecraft.getInstance().level, camera.position(),
-                current.stream().map(LightRenderer::shown).filter(java.util.Objects::nonNull)
-                        .anyMatch(light -> light.intensity() > 0 && light.shadow() > 0),
+                activeLights().stream().filter(light -> light.shadow() > 0).toList(),
                 camera.isDetached() ? null : camera.entity());
         Vector3f forward = new Vector3f(camera.forwardVector());
         Vector3f up = new Vector3f(camera.upVector());
         Vector3f right = new Vector3f(forward).cross(up).normalize();
-        // Camera-aligned view space (x right, y up, -z forward) of a world offset from the camera.
         Matrix4f cameraView = new Matrix4f(
                 right.x, up.x, -forward.x, 0,
                 right.y, up.y, -forward.y, 0,
@@ -130,9 +130,10 @@ public final class LightRenderer {
         for (Light requested : current) {
             Light light = shown(requested);
             if (light == null || light.intensity() <= 0 || light.radius() <= 0) continue;
-            // Point and spot lights' haze looks its shadows up in a map baked from the voxel copy.
             boolean visibilityMap = voxelReady && light.volume() > 0 && light.shadow() > 0
-                    && light.type() != Light.Type.AREA && VoxelWorld.contains(light.position());
+                    && VoxelWorld.contains(light.position());
+            boolean hemisphere = light.type() == Light.Type.AREA
+                    || light.type() == Light.Type.SPOT && light.outerAngle() <= 80;
             Vector3f offset = new Vector3f((float) (light.position().x - camera.position().x),
                     (float) (light.position().y - camera.position().y),
                     (float) (light.position().z - camera.position().z));
@@ -178,16 +179,14 @@ public final class LightRenderer {
                         .putVec4(viewUp.x, viewUp.y, viewUp.z,
                                 AlbedoCapture.ready()
                                         ? (RenderSystem.getDevice().getDeviceInfo().isZZeroToOne() ? 2 : 1) : 0)
-                        // The world's axes in view space, to snap surface normals onto block faces.
                         .putVec4(worldOf.m00(), worldOf.m10(), worldOf.m20(), 0)
                         .putVec4(worldOf.m01(), worldOf.m11(), worldOf.m21(), 0)
                         .putVec4(worldOf.m02(), worldOf.m12(), worldOf.m22(), 0)
-                        // The voxel window: the camera inside it, its corner and wrap offsets, and its size.
                         .putVec4(origin.x, origin.y, origin.z, voxelReady ? 1 : 0)
                         .putIVec4(VoxelWorld.minX(), VoxelWorld.minY(), VoxelWorld.minZ(), visibilityMap ? 1 : 0)
                         .putIVec4(Math.floorMod(VoxelWorld.minX(), VoxelLayout.GX),
                                 Math.floorMod(VoxelWorld.minY(), VoxelLayout.GY),
-                                Math.floorMod(VoxelWorld.minZ(), VoxelLayout.GZ), 0)
+                                Math.floorMod(VoxelWorld.minZ(), VoxelLayout.GZ), hemisphere ? 1 : 0)
                         .putIVec4(VoxelLayout.GX, VoxelLayout.GY, VoxelLayout.GZ, VoxelWorld.boxCount()).get();
                 RenderSystem.getDevice().createCommandEncoder().writeToBuffer(settings.slice(), data);
             }
@@ -199,6 +198,8 @@ public final class LightRenderer {
                     pass.bindTexture("DistanceSampler", DepthOfFieldEffect.distanceView(), ScreenPass.nearest());
                     pass.setUniform("VoxelTags", VoxelWorld.tags());
                     pass.setUniform("VoxelBits", VoxelWorld.bits());
+                    pass.setUniform("VoxelPages", VoxelWorld.pages());
+                    pass.setUniform("VoxelShapes", VoxelWorld.shapes());
                     pass.setUniform("VoxelBoxes", VoxelWorld.boxes());
                     pass.setUniform("LightSettings", settings);
                     pass.draw(3, 1, 0, 0);
@@ -220,16 +221,19 @@ public final class LightRenderer {
                 pass.setUniform("LightSettings", settings);
                 pass.draw(3, 1, 0, 0);
             }
-            if (visibilityMap) bakeVisibility();
+            GpuTextureView visibility = visibilityMap ? visibility(light).getColorTextureView()
+                    : DepthOfFieldEffect.distanceView();
             if (light.volume() > 0) {
                 try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                         () -> "vector3_light_volume", volumeTarget.getColorTextureView(), Optional.empty())) {
                     pass.setPipeline(volumePipeline);
                     RenderSystem.bindDefaultUniforms(pass);
                     pass.bindTexture("DistanceSampler", DepthOfFieldEffect.distanceView(), ScreenPass.nearest());
-                    pass.bindTexture("VisibilitySampler", visibilityTarget.getColorTextureView(), ScreenPass.nearest());
+                    pass.bindTexture("VisibilitySampler", visibility, ScreenPass.nearest());
                     pass.setUniform("VoxelTags", VoxelWorld.tags());
                     pass.setUniform("VoxelBits", VoxelWorld.bits());
+                    pass.setUniform("VoxelPages", VoxelWorld.pages());
+                    pass.setUniform("VoxelShapes", VoxelWorld.shapes());
                     pass.setUniform("VoxelBoxes", VoxelWorld.boxes());
                     pass.setUniform("LightSettings", settings);
                     pass.draw(3, 1, 0, 0);
@@ -258,21 +262,36 @@ public final class LightRenderer {
         }
     }
 
-    // The distance to the first occluder in every direction from the light, traced through the voxel copy.
-    private static void bakeVisibility() {
+    private static RenderTarget visibility(Light light) {
+        boolean still = !VoxelWorld.entityNear(light);
+        VisibilityMap map = MAPS.get(light);
+        if (map != null && still && map.generation == VoxelWorld.generation()) return map.target;
+        RenderTarget target = map != null ? map.target
+                : MAPS.size() < MAX_MAPS ? newMap() : MAPS.remove(MAPS.keySet().iterator().next()).target;
+        bakeVisibility(target);
+        MAPS.put(light, new VisibilityMap(target, still ? VoxelWorld.generation() : -1));
+        return target;
+    }
+
+    private static RenderTarget newMap() {
+        return new TextureTarget("vector3_light_visibility", MAP_SIZE, MAP_SIZE, false, GpuFormat.RGBA32_FLOAT);
+    }
+
+    private static void bakeVisibility(RenderTarget target) {
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "vector3_light_visibility", visibilityTarget.getColorTextureView(), Optional.empty())) {
+                () -> "vector3_light_visibility", target.getColorTextureView(), Optional.empty())) {
             pass.setPipeline(visibilityPipeline);
             RenderSystem.bindDefaultUniforms(pass);
             pass.setUniform("VoxelTags", VoxelWorld.tags());
             pass.setUniform("VoxelBits", VoxelWorld.bits());
+            pass.setUniform("VoxelPages", VoxelWorld.pages());
+            pass.setUniform("VoxelShapes", VoxelWorld.shapes());
             pass.setUniform("VoxelBoxes", VoxelWorld.boxes());
             pass.setUniform("LightSettings", settings);
             pass.draw(3, 1, 0, 0);
         }
     }
 
-    // One axis of the depth-aware blur that turns the shadow pass's per-pixel samples into a soft shadow.
     private static void blurShadow(RenderTarget from, RenderTarget to, GpuBuffer direction) {
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 () -> "vector3_light_shadow_blur", to.getColorTextureView(), Optional.empty())) {
@@ -311,14 +330,16 @@ public final class LightRenderer {
                 .withSampler("DistanceSampler")
                 .withUniform("VoxelTags", UniformType.TEXEL_BUFFER, GpuFormat.R32_UINT)
                 .withUniform("VoxelBits", UniformType.TEXEL_BUFFER, GpuFormat.R32_UINT)
+                .withUniform("VoxelPages", UniformType.TEXEL_BUFFER, GpuFormat.R32_UINT)
+                .withUniform("VoxelShapes", UniformType.TEXEL_BUFFER, GpuFormat.R32_UINT)
                 .withUniform("VoxelBoxes", UniformType.TEXEL_BUFFER, GpuFormat.RGBA32_FLOAT)
                 .withUniform("LightSettings", UniformType.UNIFORM_BUFFER).build(),
-                GpuFormat.R16_FLOAT, null);
+                GpuFormat.RGBA16_FLOAT, null);
         shadowBlurPipeline = ScreenPass.pipeline("light_shadow_blur", BindGroupLayout.builder()
                 .withSampler("InSampler")
                 .withSampler("DistanceSampler")
                 .withUniform("ShadowBlur", UniformType.UNIFORM_BUFFER).build(),
-                GpuFormat.R16_FLOAT, null);
+                GpuFormat.RGBA16_FLOAT, null);
         blurAcross = RenderSystem.getDevice().createBuffer(() -> "vector3_light_shadow_blur_across",
                 GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, 16);
         blurDown = RenderSystem.getDevice().createBuffer(() -> "vector3_light_shadow_blur_down",
@@ -326,14 +347,18 @@ public final class LightRenderer {
         visibilityPipeline = ScreenPass.pipeline("light_visibility", BindGroupLayout.builder()
                 .withUniform("VoxelTags", UniformType.TEXEL_BUFFER, GpuFormat.R32_UINT)
                 .withUniform("VoxelBits", UniformType.TEXEL_BUFFER, GpuFormat.R32_UINT)
+                .withUniform("VoxelPages", UniformType.TEXEL_BUFFER, GpuFormat.R32_UINT)
+                .withUniform("VoxelShapes", UniformType.TEXEL_BUFFER, GpuFormat.R32_UINT)
                 .withUniform("VoxelBoxes", UniformType.TEXEL_BUFFER, GpuFormat.RGBA32_FLOAT)
                 .withUniform("LightSettings", UniformType.UNIFORM_BUFFER).build(),
-                GpuFormat.RGBA16_FLOAT, null);
+                GpuFormat.RGBA32_FLOAT, null);
         volumePipeline = ScreenPass.pipeline("light_volume", BindGroupLayout.builder()
                 .withSampler("DistanceSampler")
                 .withSampler("VisibilitySampler")
                 .withUniform("VoxelTags", UniformType.TEXEL_BUFFER, GpuFormat.R32_UINT)
                 .withUniform("VoxelBits", UniformType.TEXEL_BUFFER, GpuFormat.R32_UINT)
+                .withUniform("VoxelPages", UniformType.TEXEL_BUFFER, GpuFormat.R32_UINT)
+                .withUniform("VoxelShapes", UniformType.TEXEL_BUFFER, GpuFormat.R32_UINT)
                 .withUniform("VoxelBoxes", UniformType.TEXEL_BUFFER, GpuFormat.RGBA32_FLOAT)
                 .withUniform("LightSettings", UniformType.UNIFORM_BUFFER).build(),
                 GpuFormat.RGBA16_FLOAT, BlendFunction.ADDITIVE);
@@ -349,8 +374,8 @@ public final class LightRenderer {
     private static void ensureShadow(RenderTarget main) {
         int width = Math.max(1, main.width / 2), height = Math.max(1, main.height / 2);
         if (shadowTarget == null || shadowBlurTarget == null) {
-            shadowTarget = new TextureTarget("vector3_light_shadow", width, height, false, GpuFormat.R16_FLOAT);
-            shadowBlurTarget = new TextureTarget("vector3_light_shadow_blur", width, height, false, GpuFormat.R16_FLOAT);
+            shadowTarget = new TextureTarget("vector3_light_shadow", width, height, false, GpuFormat.RGBA16_FLOAT);
+            shadowBlurTarget = new TextureTarget("vector3_light_shadow_blur", width, height, false, GpuFormat.RGBA16_FLOAT);
         } else if (shadowTarget.width != width || shadowTarget.height != height) {
             shadowTarget.resize(width, height);
             shadowBlurTarget.resize(width, height);

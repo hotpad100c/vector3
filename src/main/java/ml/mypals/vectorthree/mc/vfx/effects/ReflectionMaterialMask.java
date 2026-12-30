@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** A camera-local block lookup texture for SSR. The scene depth supplies the visible surface position. */
 final class ReflectionMaterialMask {
     static final int HORIZONTAL = 48, VERTICAL = 64;
     private static final Identifier TEXTURE_ID = Mod.id("reflection/material_mask");

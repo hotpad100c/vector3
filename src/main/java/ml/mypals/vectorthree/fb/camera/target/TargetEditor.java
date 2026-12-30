@@ -22,7 +22,6 @@ import org.joml.Vector3fc;
 import java.util.Objects;
 import java.util.UUID;
 
-/** The editor for a {@link Target}: entity picker with body part, position with crosshair pick, or shape. */
 public final class TargetEditor {
     private static final double PICK_DISTANCE = 256;
 
@@ -32,10 +31,6 @@ public final class TargetEditor {
         return edit(target, null);
     }
 
-    /**
-     * @param fixedPositionLabel when set, a position target isn't editable and shows this instead, e.g.
-     *                           for a prefab whose position target is its placement center
-     */
     public static Target edit(Target target, @Nullable String fixedPositionLabel) {
         Target edited = target;
         Target.Kind kind = VectorCombos.targetKind(I18n.get("vector3.target"), edited.kind());

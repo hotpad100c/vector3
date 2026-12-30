@@ -27,10 +27,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
-/**
- * Drives the particle emitter shapes from replay time, so they emit steadily whenever the replay advances (playing
- * or exporting) and not at all while it is paused or being scrubbed. The shape itself is only the editor gizmo.
- */
 public final class ParticleEmitters {
     public static final Color GIZMO_COLOR = new Color(120, 200, 255, 220);
     private static final int GIZMO_SEGMENTS = 32;
@@ -64,7 +60,6 @@ public final class ParticleEmitters {
     private static long previewLast;
     private static double previewTicks;
 
-    /** Once per rendered frame. */
     public static void frame() {
         Minecraft minecraft = Minecraft.getInstance();
         var clock = Ports.clock();
@@ -85,13 +80,11 @@ public final class ParticleEmitters {
             if (state == null || shape == null) continue;
             ShapeTrackRegistry.refreshParticleGizmo(shapeId);
             Emitter emitter = EMITTERS.computeIfAbsent(shapeId, id -> new Emitter());
-            // The selected emitter plays on its own clock while the replay is paused, so it can be tuned without playing.
             boolean preview = shapeId.equals(selected) && clock.paused() && !clock.exporting();
             double at = tick;
             if (preview) {
                 if (Double.isNaN(emitter.previewTick)) emitter.previewStart = emitter.previewTick = tick;
                 else emitter.previewTick += previewDelta;
-                // The preview walks along the track, so the emitter's settings interpolate as they would when playing.
                 int end = Ports.shapeEditing().lastKeyframeTick(shapeId);
                 if (end >= 0 && emitter.previewTick > end + 20) emitter.previewTick = emitter.previewStart;
                 at = emitter.previewTick;
@@ -189,7 +182,6 @@ public final class ParticleEmitters {
         emitter.live.add(new Live(particle, settings, quadSize, r, g, b, a));
     }
 
-    /** After ParticleEngine#tick: force, noise and the over-lifetime modules. */
     public static void tick() {
         ThreadLocalRandom random = ThreadLocalRandom.current();
         for (Emitter emitter : EMITTERS.values()) {
@@ -217,7 +209,6 @@ public final class ParticleEmitters {
         }
     }
 
-    // Local simulation space: the particles ride along with the emitter's position.
     private static void follow(Emitter emitter, Vec3 delta) {
         if (delta.lengthSqr() < 1.0e-12) return;
         for (Live live : emitter.live) {
@@ -230,7 +221,6 @@ public final class ParticleEmitters {
         }
     }
 
-    /** The bursts at burstTick + k * burstInterval that fall in (from, to]. */
     static int bursts(ParticleSettings settings, double from, double to) {
         if (settings.burstCount() <= 0) return 0;
         int interval = Math.max(1, settings.burstInterval());
@@ -240,7 +230,6 @@ public final class ParticleEmitters {
         return last < first ? 0 : (int) Math.min(MAX_PER_FRAME, (last - first + 1) * settings.burstCount());
     }
 
-    /** A spawn point and direction in the emitter's local space (before its scale and rotation). */
     static void sample(ParticleSettings settings, ShapeState state, ThreadLocalRandom random, Vector3f position, Vector3f direction) {
         float radius = Math.max(0, settings.radius());
         switch (settings.shape()) {
@@ -283,7 +272,6 @@ public final class ParticleEmitters {
         direction.normalize();
     }
 
-    /** The emitter's outline in local space, as one continuous strip (some edges are drawn twice). */
     public static List<Vec3> gizmoPath(ShapeState state) {
         ParticleSettings settings = ParticleSettings.orDefault(state.particle());
         double r = Math.max(0.01, settings.radius());

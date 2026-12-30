@@ -20,24 +20,20 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
-/** A combo of the loaded entities, nearest first, searchable by name, type or UUID. */
 public final class EntityPicker {
     private static final int MAX_LISTED = 200;
     private static final ImString FILTER = new ImString(64);
 
     private EntityPicker() {}
 
-    /** Returns the picked entity's UUID, or {@code current} when nothing was picked this frame. */
     public static @Nullable UUID combo(String label, @Nullable UUID current) {
         return combo(label, current, false);
     }
 
-    /** With {@code shapes}, entity shapes are listed first: they pose as their own UUID (see ShapeEntities). */
     public static @Nullable UUID combo(String label, @Nullable UUID current, boolean shapes) {
         return combo(label, current, shapes, false);
     }
 
-    /** Returned by {@link #combo} with {@code allowNone} when the user picked "None". */
     public static final UUID NONE = new UUID(0, 0);
 
     public static @Nullable UUID combo(String label, @Nullable UUID current, boolean shapes, boolean allowNone) {
@@ -96,7 +92,6 @@ public final class EntityPicker {
         return dropped != null ? dropped : result;
     }
 
-    /** Draws the picker in place of a UUID text field; writes the pick into {@code uuidText}. */
     public static boolean pickInto(String label, ImString uuidText) {
         UUID current = parseUuid(uuidText.get().trim());
         UUID picked = combo(label, current);

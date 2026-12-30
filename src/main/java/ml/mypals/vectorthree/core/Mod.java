@@ -17,7 +17,6 @@ public final class Mod {
         return Identifier.fromNamespaceAndPath(ID, path);
     }
 
-    /** A stable id for something named by a string (a file path, a font spec): 128 bits, so two keys never share one. */
     public static Identifier idFor(String folder, String key) {
         return id(folder + "/" + UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)));
     }

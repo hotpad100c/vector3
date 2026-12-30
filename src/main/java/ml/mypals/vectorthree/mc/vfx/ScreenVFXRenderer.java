@@ -32,7 +32,6 @@ import org.joml.Matrix4fc;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Collects active effect instances and runs their passes in timeline order. */
 public final class ScreenVFXRenderer {
     private static final List<ScreenVFX> pending = new ArrayList<>();
     private static List<ScreenVFX> current = List.of();

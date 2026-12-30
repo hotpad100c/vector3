@@ -18,14 +18,6 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 
-/**
- * The UI layer: shapes marked {@code screen} are drawn after the level (and its post effects) with an orthographic
- * projection. Coordinates are 1080p reference pixels: the origin is the screen center, y points up, the screen is
- * always 1080 units tall and 1080 × aspect wide; larger z is in front.
- * <p>
- * RRK draws every enabled shape relative to the camera, so the world pass switches the UI shapes off and this pass
- * switches everything else off, then re-runs RRK's own draw with the ortho projection and the camera offset undone.
- */
 public final class ScreenLayer {
     public static final float HEIGHT = 1080;
     public static final String SHAPE_FLAG = "vector3:screen_layer";
@@ -54,7 +46,6 @@ public final class ScreenLayer {
         return ShapeTrackRegistry.onScreenLayer(id) || Ports.shapeEditing().ownsScreenOverlay(id);
     }
 
-    /** Around RRK's world draw: the UI shapes sit it out. */
     public static void beginWorldPass() {
         if (!rendering) WORLD_PASS.hide(ScreenLayer::isScreenShape);
     }
@@ -63,7 +54,6 @@ public final class ScreenLayer {
         if (!rendering) WORLD_PASS.restore();
     }
 
-    /** After the level, before the fade and the GUI. */
     public static void render() {
         if (!ShapeTrackRegistry.hasScreenShapes() && !Ports.shapeEditing().screenSpace()) return;
         Minecraft minecraft = Minecraft.getInstance();
@@ -103,24 +93,20 @@ public final class ScreenLayer {
         }
     }
 
-    /** During the UI pass: what RRK's pose stack starts from, for shapes that build their own transforms. */
     public static Matrix4f basePose() {
         return new Matrix4f(basePose);
     }
 
-    /** During the UI pass: UI coordinates to view space, for shapes that know their UI-space transform. */
     public static Matrix4f origin() {
         return new Matrix4f(origin);
     }
 
-    /** The mouse as an orthographic ray in UI coordinates, or null outside the viewport. */
     public static RayModelIntersection.Ray mouseRay() {
         var viewport = Ports.viewport();
         double x = (viewport.mouseFractionX() - 0.5) * width(), y = (0.5 - viewport.mouseFractionY()) * HEIGHT;
         return new RayModelIntersection.Ray(new Vec3(x, y, Z_FAR), new Vec3(0, 0, -1));
     }
 
-    /** Scale of a gizmo that looks about 70 pixels big on the viewport. */
     public static double gizmoScale() {
         return 70.0 * HEIGHT / Math.max(1, Ports.viewport().heightPixels());
     }

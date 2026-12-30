@@ -14,7 +14,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** The selected keyframes, each with a working copy that edits land on until they are committed together. */
 public final class MultiSelection {
     public static final class Entry {
         public final KeyframeType<?> type;
@@ -50,7 +49,6 @@ public final class MultiSelection {
         return count;
     }
 
-    /** Every selected keyframe; the one being edited, when there is one, comes first. */
     public static List<Entry> gather(EditorScene scene, List<SelectedKeyframes> selection, int editingTrack, int editingTick) {
         List<Entry> entries = new ArrayList<>();
         for (SelectedKeyframes selected : selection) {
@@ -68,7 +66,6 @@ public final class MultiSelection {
         return entries;
     }
 
-    /** Pushes one history entry for every touched copy; returns whether anything changed. */
     public static boolean commit(List<Entry> entries, Runnable upgradeToWrite, java.util.function.Supplier<EditorScene> scene) {
         List<Entry> touched = entries.stream().filter(entry -> entry.touched).toList();
         if (touched.isEmpty()) return false;

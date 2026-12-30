@@ -1,6 +1,6 @@
 package ml.mypals.vectorthree.fb.multiedit;
 
-import ml.mypals.vectorthree.fb.editor.EditorInput;
+import ml.mypals.vectorthree.fb.InputHelper;
 import imgui.moulberry90.ImDrawList;
 import imgui.moulberry90.ImGui;
 import imgui.moulberry90.flag.ImGuiCol;
@@ -47,12 +47,10 @@ public final class PropertySelection {
 
     private PropertySelection() {}
 
-    /** A left press that started on empty space is in progress (it may turn into a box). */
     public static boolean pressing() {
         return pressing;
     }
 
-    /** A widget drawn this frame: its key ("label#n") and vertical extent. */
     public record RowInfo(String key, float y0, float y1) {}
 
     public static List<RowInfo> rows() {
@@ -70,7 +68,6 @@ public final class PropertySelection {
     }
 
     static void record(String scope, String key, MultiEditSession.Kind kind, Object value) {
-        // A keyframe's tick is where it sits, not something to carry over to another keyframe.
         if (key.startsWith(I18n.get("flashback.tick") + "#")) return;
         Row row = new Row(scope + "|" + key, key, kind, value,
                 ImGui.getItemRectMinX(), ImGui.getItemRectMinY(), ImGui.getItemRectMaxX(), ImGui.getItemRectMaxY());
@@ -84,7 +81,7 @@ public final class PropertySelection {
     public static @Nullable List<PropertyClipboard.Clip> frame() {
         float mouseX = ImGui.getIO().getMousePosX(), mouseY = ImGui.getIO().getMousePosY();
         boolean hoveredWindow = ImGui.isWindowHovered(ImGuiHoveredFlags.RootAndChildWindows);
-        boolean ctrl = EditorInput.isCtrlDown();
+        boolean ctrl = InputHelper.isCtrlDownRaw();
         List<PropertyClipboard.Clip> paste = null;
 
         boolean additive = ctrl || ImGui.getIO().getKeyShift();
@@ -155,7 +152,6 @@ public final class PropertySelection {
         return paste == null || paste.isEmpty() ? null : paste;
     }
 
-    /** Rows the user asked to reset since the last call, or null. */
     public static @Nullable List<String> takeReset() {
         List<String> keys = resetKeys;
         resetKeys = null;

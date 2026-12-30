@@ -51,7 +51,6 @@ public final class LookToCamera {
         double horizontal = Math.sqrt(delta.x * delta.x + delta.z * delta.z);
         if (horizontal < 1.0E-6 && Math.abs(delta.y) < 1.0E-6) return;
 
-        // Entity#lookAt's convention; keep yaw continuous with the current one.
         float yaw = (float) (Mth.atan2(delta.z, delta.x) * Mth.RAD_TO_DEG) - 90.0F;
         yaw = player.getYRot() + Mth.wrapDegrees(yaw - player.getYRot());
         float pitch = (float) -(Mth.atan2(delta.y, horizontal) * Mth.RAD_TO_DEG);

@@ -2,7 +2,6 @@ package ml.mypals.vectorthree.core.fade.effects;
 
 import java.util.List;
 
-/** Unity-style YRGB and versus curves, in stable UI/GPU order. */
 public record GradingCurves(ColorCurve master, ColorCurve red, ColorCurve green, ColorCurve blue,
                             ColorCurve hueHue, ColorCurve hueSat, ColorCurve satSat, ColorCurve lumSat) {
     public static final List<String> CHANNELS = List.of("curve_master", "curve_red", "curve_green", "curve_blue",

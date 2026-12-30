@@ -15,18 +15,12 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import org.jspecify.annotations.NonNull;
 
-/**
- * The source region as if it floated alone in open air: everything outside reads as air, and the light is worked
- * out for the region by itself (full sky light all around it, block light only from its own emitters) instead of
- * read from the world, where the region's surroundings, and the suppression of the region itself, would skew it.
- */
 final class AreaBakeView implements BlockAndTintGetter {
     private static final Direction[] DIRECTIONS = Direction.values();
 
     private final BlockAndTintGetter delegate;
     private final BlockPos min;
     private final BlockPos max;
-    // The region plus a one-block shell of air, indexed x + sizeX * (y + sizeY * z) from min - 1.
     private final int sizeX, sizeY, sizeZ;
     private byte[] sky;
     private byte[] block;
@@ -88,8 +82,6 @@ final class AreaBakeView implements BlockAndTintGetter {
         return x == 0 || y == 0 || z == 0 || x == sizeX - 1 || y == sizeY - 1 || z == sizeZ - 1;
     }
 
-    // Vanilla's rules, simplified: a step costs max(1, dampening) and full sky light falls straight down through
-    // blocks that let it; shape-dependent occlusion (slabs, stairs) is ignored.
     private void ensureLight() {
         if (sky != null) return;
         int count = sizeX * sizeY * sizeZ;

@@ -14,12 +14,6 @@ import org.lwjgl.system.MemoryUtil;
 import java.nio.ByteBuffer;
 import java.util.List;
 
-/**
- * A blast's geometry, uploaded once: every layer's quads in clump order (so a clump at any level is one run), with
- * positions relative to the region's center. Per level, an index buffer leaves out the faces hidden between blocks
- * of the same clump; {@code starts[level][layer][i]} is where the i-th block (in clump order) begins in it. A texel
- * buffer maps each vertex to its block for the GPU-skinned draw.
- */
 final class BlastGpu implements AutoCloseable {
     static final int LAYERS = 3;
 

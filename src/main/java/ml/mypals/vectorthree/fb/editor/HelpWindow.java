@@ -18,14 +18,12 @@ import ml.mypals.vectorthree.mixin.flashback.KeybindAccessor;
 import ml.mypals.vectorthree.mixin.flashback.KeybindsAccessor;
 import java.util.Locale;
 
-/** Help window: vector3's shortcuts and Flashback's tips, one tab each. ? opens the shortcuts. */
 public final class HelpWindow {
     private static final PersistentWindow WINDOW = new PersistentWindow("vector3_help");
     private static final ImString filter = new ImString("", 64);
 
     private record Section(String title, List<String> entries) {}
 
-    // Each entry is a translation key; its value is "keys|what it does".
     private static final List<Section> SECTIONS = List.of(
             new Section("vector3.shortcuts.viewport", List.of("move", "rotate", "scale", "geometry", "gizmo_drag",
                     "gizmo_snap", "select_shape", "place", "place_face", "duplicate", "delete_shape")),
@@ -97,7 +95,6 @@ public final class HelpWindow {
         ImGui.endChild();
     }
 
-    // Flashback's own keybinds as currently bound; unbound ones aren't in keybindsForKey.
     private static List<String[]> flashbackRows(String query) {
         Set<Object> keybinds = Collections.newSetFromMap(new IdentityHashMap<>());
         KeybindsAccessor.vector3$keybindsForKey().values().forEach(keybinds::addAll);
@@ -109,7 +106,6 @@ public final class HelpWindow {
                 .toList();
     }
 
-    // Flashback's tip-of-the-day lines, flashback.tip1 upward, in the current language.
     private static void renderTips() {
         if (!ImGui.beginChild("##tips")) {
             ImGui.endChild();

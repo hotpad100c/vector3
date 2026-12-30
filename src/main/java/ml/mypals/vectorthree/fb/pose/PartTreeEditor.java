@@ -19,11 +19,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * A pose's parts as the tree they hang in: each part opens to its rotation and offset, followed by the parts hanging
- * from it. Parts the keyframe has but the model does not (the entity is not loaded, or is another model) follow the
- * tree in a list of their own.
- */
 final class PartTreeEditor {
     private static final ImString FILTER = new ImString(64);
     private static boolean editedOnly;
@@ -74,7 +69,6 @@ final class PartTreeEditor {
         if (ImGui.button(I18n.get("vector3.entity_pose.collapse_all"))) bulk = -1;
     }
 
-    // A part is shown when it matches, or something hanging from it does.
     private boolean visible(String name) {
         if (needle.isEmpty() && !editedOnly) return true;
         Boolean known = shown.get(name);
@@ -93,7 +87,6 @@ final class PartTreeEditor {
         EntityPose.Limb limb = pose.parts().getOrDefault(name, EntityPose.Limb.NONE);
 
         ImGui.pushID(name);
-        // Picks the part for the viewport gizmo.
         if (ImGui.radioButton("##gizmo", name.equals(Editors.POSE_GIZMO.part()))) Editors.POSE_GIZMO.focus(name);
         if (ImGui.isItemHovered()) ImGui.setTooltip(I18n.get("vector3.entity_pose.gizmo_part"));
         ImGui.sameLine();
@@ -135,9 +128,7 @@ final class PartTreeEditor {
     private void limbRows(String name) {
         EntityPose.Limb limb = pose.parts().getOrDefault(name, EntityPose.Limb.NONE);
 
-        // Rotation and offset switch on separately, so another track can drive the channel left off here.
         if (ImGui.checkbox("##rotate", limb.rotate())) {
-            // A part new to this keyframe starts at rest (or at zero when adding on top); otherwise the values stay.
             EntityPose.Limb atRest = rest.getOrDefault(name, EntityPose.Limb.NONE);
             EntityPose.Limb start = pose.parts().containsKey(name) ? limb
                     : additive ? limb.withRotation(0, 0, 0) : limb.withRotation(atRest.xRot(), atRest.yRot(), atRest.zRot());

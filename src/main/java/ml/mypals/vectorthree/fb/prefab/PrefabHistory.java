@@ -32,7 +32,6 @@ public final class PrefabHistory {
 
     public record Change(Map<Integer, Meta> removed, Map<Integer, Meta> added) {}
 
-    /** Implemented on EditorSceneHistory by EditorSceneHistoryMixin: the changes live and die with their history's entries. */
     public interface Store {
         Map<EditorSceneHistoryEntry, Change> vector3$prefabChanges();
     }
@@ -64,7 +63,6 @@ public final class PrefabHistory {
         if (!removed.isEmpty() || !added.isEmpty()) changes(scene).put(entry, new Change(removed, added));
     }
 
-    /** Re-reads the added tracks' fields, for callers that name and tag new tracks after pushing. */
     public static void refreshAdded(EditorScene scene, EditorSceneHistoryEntry entry) {
         Change change = changes(scene).get(entry);
         if (change == null) return;

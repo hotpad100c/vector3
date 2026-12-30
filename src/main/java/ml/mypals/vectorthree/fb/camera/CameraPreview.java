@@ -28,10 +28,10 @@ import org.joml.Vector3d;
 import java.util.Set;
 
 
-/** The camera preview window: captures the keyframed camera at the playhead and shows what {@link PreviewPass} renders from it. */
 public final class CameraPreview {
     private static final PersistentWindow WINDOW = new PersistentWindow("vector3_camera_preview");
     private static boolean fresh;
+    private static volatile long renders;
     private static @Nullable String problem;
     private static final ImBoolean withShaders = new ImBoolean(false);
     private static final ImBoolean detachMainView = new ImBoolean(true);
@@ -39,14 +39,40 @@ public final class CameraPreview {
 
     private CameraPreview() {}
 
-    /** The keyframed camera of the last preview render, while the main view is detached from it. */
     public static @Nullable PreviewPass.Shot shot() {
         return detachesMainView() ? shot : null;
     }
 
-    /** The main view ignores the camera keyframes; the preview's own pass and exports still use them. */
     public static boolean detachesMainView() {
         return detachMainView.get() && !PreviewPass.isRendering() && WINDOW.isOpen() && !Flashback.isExporting();
+    }
+
+    public static boolean isOpen() {
+        return WINDOW.isOpen();
+    }
+
+    public static void setOpen(boolean open) {
+        if (WINDOW.isOpen() != open) WINDOW.toggle();
+    }
+
+    public static boolean withShaders() {
+        return withShaders.get();
+    }
+
+    public static void setWithShaders(boolean enabled) {
+        withShaders.set(enabled);
+    }
+
+    public static boolean fresh() {
+        return fresh;
+    }
+
+    public static long renders() {
+        return renders;
+    }
+
+    public static @Nullable String problem() {
+        return problem;
     }
 
     public static void renderMenuItem() {
@@ -100,7 +126,6 @@ public final class CameraPreview {
         }
     }
 
-    /** Runs at the start of every rendered frame, after the frame was extracted from the editor's camera. */
     public static void beforeFrame() {
         if (PreviewPass.isRendering()) return;
         fresh = false;
@@ -145,6 +170,7 @@ public final class CameraPreview {
             visuals.overrideRollAmount = rollAmount;
         });
         fresh = true;
+        renders++;
     }
 
     public static void render() {

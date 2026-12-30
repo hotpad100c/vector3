@@ -20,6 +20,7 @@ import ml.mypals.vectorthree.core.shape.ShapeState;
 import ml.mypals.vectorthree.fb.shape.ShapeKeyframe;
 import ml.mypals.vectorthree.fb.shape.ShapeKeyframeType;
 import ml.mypals.vectorthree.fb.shape.ShapeReparent;
+import ml.mypals.vectorthree.fb.editor.DualLayout;
 import net.minecraft.resources.Identifier;
 import ml.mypals.vectorthree.core.port.ViewPolicy;
 import ml.mypals.vectorthree.fb.camera.CameraPreview;
@@ -32,7 +33,6 @@ import net.minecraft.world.phys.Vec2;
 
 import java.util.Map;
 
-/** The Flashback end of the ports core code calls through. Everything here is the only place that asks Flashback. */
 public final class FlashbackPorts {
     private FlashbackPorts() {}
 
@@ -40,9 +40,9 @@ public final class FlashbackPorts {
         Ports.install(new Clock(), new Viewport(), new View(), new Editing(), new SplineImpl());
         FrameHooks.beforeFrame(Editors.FOCUS_GIZMO::beforeFrame);
         FrameHooks.beforeFrame(CameraPreview::beforeFrame);
+        FrameHooks.beforeFrame(DualLayout::idleFrame);
     }
 
-    /** The replay tick an export is at. Flashback's own counter starts at 0 on the export's first tick. */
     public static double exportReplayTick() {
         return Flashback.EXPORT_JOB.getSettings().startTick() + Flashback.EXPORT_JOB.getCurrentTickDouble();
     }

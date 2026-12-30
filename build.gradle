@@ -16,6 +16,13 @@ repositories {
 	// See https://docs.gradle.org/current/userguide/declaring_repositories.html
 	// for more information about repositories.
 	exclusiveContent {
+		forRepositories(mavenLocal(), maven { url = "https://jitpack.io" })
+		filter {
+			includeGroup "com.github.Shader-Escape.emergency-exit"
+			includeGroup "com.github.hotpad100c"
+		}
+	}
+	exclusiveContent {
 		forRepository {
 			maven {
 				name = "Modrinth"
@@ -29,29 +36,50 @@ repositories {
 	}
 }
 
+def localMods = findProperty('modsDir') ? file(property('modsDir')) : null
+def modJar = { pattern -> fileTree(localMods) { include pattern }.singleFile }
+if (localMods) repositories.flatDir { dirs localMods }
 dependencies {
 	// To change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 
-	// Fabric API. This is technically optional, but you probably want it anyway.
+	if (localMods) {
+		def api = modJar('*fabric-api-0.161.2+26.2*.jar')
+		compileOnly files(zipTree(api).matching { include 'META-INF/jars/*.jar' })
+		def flashback = modJar('*Flashback*.jar')
+		implementation files(flashback, modJar('*sodium-fabric-0.9.1*.jar'), modJar('*iris-fabric-1.11.2*.jar'))
+		flashbackBundle files(flashback)
+		compileOnly files(modJar('geckolib-fabric-26.2-*.jar'), modJar('entity_model_features-*-26.2-fabric.jar'))
+		["local.port:ryansrenderingkit:${project.ryansrenderingkit_version}", "local.port:emergency_exit-fabric:${project.exit_version}"].each { module ->
+			implementation module
+			include module
+		}
+		testImplementation files(modJar('junit-platform-console-standalone-1.13.4.jar'))
+	} else {
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 	//RRK
-	implementation "maven.modrinth:CdJaAf0y:t0A6GFKP"
+	implementation "com.github.hotpad100c:ryansrenderingkit:${project.ryansrenderingkit_version}"
+	include "com.github.hotpad100c:ryansrenderingkit:${project.ryansrenderingkit_version}"
 	//Flashback
 	implementation "maven.modrinth:4das1Fjq:${project.flashback_version}"
 	flashbackBundle "maven.modrinth:4das1Fjq:${project.flashback_version}"
-	compileOnly files(layout.buildDirectory.file("generated/flashback-libs/META-INF/jars/lattice-2.1.0.jar"))
 	//Sodium
-	implementation "maven.modrinth:AANobbMI:xJZxADzI"
+	implementation "maven.modrinth:AANobbMI:2Yom1N68"
 	//Iris
-	implementation "maven.modrinth:YL57xq9U:gxZWWnKH"
+	implementation "maven.modrinth:YL57xq9U:oaD6KQls"
+	implementation("com.github.Shader-Escape.emergency-exit:emergency_exit-fabric:${project.exit_version}") { transitive = false }
+	include("com.github.Shader-Escape.emergency-exit:emergency_exit-fabric:${project.exit_version}")
 	//GeckoLib (optional at runtime)
-	compileOnly "maven.modrinth:8BmcQJ2H:7gaQHok7"
+	compileOnly "maven.modrinth:8BmcQJ2H:615kmd6B"
+	//Entity Model Features (optional at runtime)
+	compileOnly "maven.modrinth:4I1XuqiY:FYTQC7OW"
 
 	testImplementation platform("org.junit:junit-bom:5.13.4")
 	testImplementation "org.junit.jupiter:junit-jupiter"
 	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+	}
+	compileOnly files(layout.buildDirectory.file("generated/flashback-libs/META-INF/jars/lattice-2.1.0.jar"))
 }
 
 test {
@@ -73,10 +101,16 @@ processResources {
 	filesMatching("fabric.mod.json") {
 		expand "version": version
 	}
+
+	from(rootDir) {
+		include "features.en.md", "expressions.md"
+		into "assets/vector3/mcp"
+	}
 }
 
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = 25
+	options.encoding = 'UTF-8'
 }
 
 java {
@@ -96,6 +130,7 @@ jar {
 	from("LICENSE") {
 		rename { "${it}_$projectName"}
 	}
+	from('LICENSE_RRK')
 }
 
 // configure the maven publication

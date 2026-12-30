@@ -11,30 +11,15 @@ import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Which model parts are joined to which although the model lists them side by side: a dragon's neck and tail
- * segments, a player's arms, legs and head, a hat and the head it sits on. Parts hanging from the same part are looked
- * at together, and, as a limb only turns at its own hinge, a joint is only ever made between such siblings:
- * <ul>
- *   <li>numbered segments of a neck, tail or spine (neck1, neck2, ...) chain one after another, and a head hangs from
- *       the last of the neck;</li>
- *   <li>a layer (a hat, sleeves, a jacket) hangs from the limb drawn at the same pivot, told apart by what it is
- *       called when several are drawn there;</li>
- *   <li>the rest of the limbs (head, arms, legs, wings, tail) and the first segment of a chain hang from the body.</li>
- * </ul>
- */
 public final class PartJoints {
-    /** Two pivots closer than this (in model units, 1/16 block) are the same place. */
     private static final float SAME_PIVOT = 0.8f;
     private static final Pattern NUMBERED = Pattern.compile("^(.*?)_?(\\d+)$");
     private static final String[] SEGMENTED = {"neck", "tail", "spine", "segment"};
 
-    /** A part as the joints see it: its pivot at rest and how much there is of it. */
     public record Part(String name, @Nullable String parent, float x, float y, float z, double volume) {}
 
     private PartJoints() {}
 
-    /** @return each joined part and the part it hangs from; parts not mentioned hang from what they already hang from */
     public static Map<String, String> infer(List<Part> parts) {
         Map<String, List<Part>> groups = new LinkedHashMap<>();
         for (Part part : parts) {
@@ -68,7 +53,6 @@ public final class PartJoints {
             if (roleOf(part) == PartRole.TORSO && (torso == null || part.volume() > torso.volume())) torso = part;
         }
 
-        // 1. chains of numbered segments
         Map<String, TreeMap<Integer, Part>> series = new LinkedHashMap<>();
         for (Part part : group) {
             Matcher m = NUMBERED.matcher(raw(part.name()));
@@ -95,7 +79,6 @@ public final class PartJoints {
         }
         links.putAll(chain);
 
-        // 2. a part named after another with more on the end (a wing's tip) goes on from it
         for (Part part : group) {
             if (links.containsKey(part.name()) || isSegment(part, series)) continue;
             Part longest = null;
@@ -108,7 +91,6 @@ public final class PartJoints {
             if (longest != null) links.put(part.name(), longest.name());
         }
 
-        // 3. layers, 4. the rest of the limbs
         for (Part part : group) {
             if (links.containsKey(part.name()) || isSegment(part, series)) continue;
             PartRole role = roleOf(part);
@@ -132,7 +114,6 @@ public final class PartJoints {
         return series.values().stream().anyMatch(s -> s.containsValue(part));
     }
 
-    /** The limb a layer is drawn over: at its pivot, and the one it is named after when there are several. */
     private static @Nullable Part layerUnder(Part layer, List<Part> group) {
         List<Part> there = new ArrayList<>();
         for (Part other : group) {

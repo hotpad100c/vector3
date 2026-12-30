@@ -21,13 +21,7 @@ import java.util.Optional;
 
 import static org.lwjgl.stb.STBTruetype.*;
 
-/**
- * A TrueType/OpenType font rendered as signed distance fields. Glyphs are rasterized on first use by
- * stb_truetype (already bundled with Minecraft) into 1024² atlas pages, so text stays sharp at any size
- * and outline/bold are just different thresholds in the shader instead of extra geometry.
- */
 public final class SdfFont {
-    /** Rasterization size of the distance field; the on-screen size is independent of this. */
     static final int SDF_PIXEL_HEIGHT = 48;
     private static final int PADDING = 6;
     private static final int ON_EDGE = 128;
@@ -37,7 +31,6 @@ public final class SdfFont {
 
     private static final Map<String, Optional<SdfFont>> CACHE = new HashMap<>();
 
-    /** Metrics are in SDF pixels, y down, relative to the pen position on the baseline. */
     public record Glyph(float advance, float x0, float y0, float x1, float y1,
             int page, float u0, float v0, float u1, float v1) {
         public boolean visible() { return page >= 0; }
@@ -80,18 +73,11 @@ public final class SdfFont {
         this.descent = descent[0] * scale;
     }
 
-    /**
-     * The SDF font a text shape's font setting names, or null to keep vanilla rendering. A setting is
-     * either a font file (path or resource location), or a font definition such as
-     * {@code minecraft:default} whose providers include a TrueType file — the case when a resource pack
-     * replaces a font with a .ttf. Pure bitmap definitions (vanilla's pixel font) return null.
-     */
     public static SdfFont get(String spec) {
         if (spec == null || spec.isBlank()) return null;
         return CACHE.computeIfAbsent(spec, SdfFont::load).orElse(null);
     }
 
-    /** Whether {@link #get} would use SDF for this setting, without loading the font file. */
     public static boolean rendersAsSdf(String spec) {
         if (spec == null || spec.isBlank()) return false;
         if (isFontFile(spec)) return true;
@@ -99,7 +85,6 @@ public final class SdfFont {
         return fontId != null && trueTypeFileOf(fontId, 0) != null;
     }
 
-    /** Drops cached fonts, e.g. after resource packs change which file a font definition points to. */
     public static void clearCache() {
         CACHE.values().forEach(font -> font.ifPresent(SdfFont::release));
         CACHE.clear();
@@ -111,7 +96,6 @@ public final class SdfFont {
         info.free();
     }
 
-    /** The TrueType file behind a font definition, following "reference" providers; highest pack first. */
     private static Identifier trueTypeFileOf(Identifier fontId, int depth) {
         if (depth > 8) return null;
         Identifier definition = Identifier.fromNamespaceAndPath(fontId.getNamespace(), "font/" + fontId.getPath() + ".json");
@@ -133,7 +117,6 @@ public final class SdfFont {
                     }
                 }
             } catch (Exception malformed) {
-                // A broken definition in one pack shouldn't hide a usable one in another.
             }
         }
         return null;
@@ -157,8 +140,10 @@ public final class SdfFont {
                 return Optional.empty();
             }
             ByteBuffer data = ByteBuffer.allocateDirect(bytes.length).put(bytes).flip();
-            STBTTFontinfo info = STBTTFontinfo.create();
+            // malloc, not create: release() frees it, and freeing a create()d (GC-owned) buffer corrupts the native heap.
+            STBTTFontinfo info = STBTTFontinfo.malloc();
             if (!stbtt_InitFont(info, data, stbtt_GetFontOffsetForIndex(data, 0))) {
+                info.free();
                 Mod.LOGGER.warn("Not a readable TrueType/OpenType font: {}", spec);
                 return Optional.empty();
             }
@@ -169,7 +154,6 @@ public final class SdfFont {
         }
     }
 
-    /** A file path (absolute or relative to the game directory), else a resource location. */
     private static byte[] readBytes(String spec) throws Exception {
         try {
             Path path = Path.of(spec);
@@ -225,7 +209,6 @@ public final class SdfFont {
         return glyph;
     }
 
-    /** A fully-inside patch of the atlas, for underline/strikethrough bars. */
     Glyph solid() {
         if (solid == null) {
             int[] slot = allocate(SOLID_SIZE, SOLID_SIZE);
@@ -239,7 +222,6 @@ public final class SdfFont {
         return solid;
     }
 
-    /** Shelf-packs a w×h slot, starting a new page when the current one is full: {page, x, y}. */
     private int[] allocate(int w, int h) {
         Page page = pages.isEmpty() ? newPage() : pages.getLast();
         if (page.x + w + 1 > PAGE_SIZE) {
@@ -270,7 +252,6 @@ public final class SdfFont {
         return pages.get(page).id;
     }
 
-    /** Uploads glyphs rasterized since the last draw; call on the render thread before drawing. */
     void flush() {
         for (Page page : pages) {
             if (page.dirty) {
