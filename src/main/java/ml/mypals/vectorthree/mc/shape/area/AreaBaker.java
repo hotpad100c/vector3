@@ -6,7 +6,8 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.QuadInstance;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
+import ml.mypals.vectorthree.mc.compat.IrisCompat;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.BlockQuadOutput;
 import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
@@ -20,9 +21,10 @@ import net.minecraft.world.level.material.FluidState;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 
-final class AreaBaker {
+final class AreaBaker implements AutoCloseable {
     /** Split so AreaShape can draw solid/cutout unsorted and re-sort the translucent bucket per frame.
      *  outlineVertices is CPU-side (position+uv only, see OutlineVertex) rather than a GPU mesh — the
      *  outline has to be resubmitted through LevelRenderer's own SubmitNodeStorage every frame it's
@@ -34,21 +36,26 @@ final class AreaBaker {
 
     private final ModelBlockRenderer modelRenderer;
     private final FluidRenderer fluidRenderer;
+    private final ByteBufferBuilder solidBytes = new ByteBufferBuilder(2048);
+    private final ByteBufferBuilder cutoutBytes = new ByteBufferBuilder(2048);
+    private final ByteBufferBuilder translucentBytes = new ByteBufferBuilder(2048);
+    private final BufferBuilder solidBuilder;
+    private final BufferBuilder cutoutBuilder;
+    private final BufferBuilder translucentBuilder;
 
+    // On the main thread: Iris picks a BufferBuilder's vertex format when it is created, from main-thread state.
     AreaBaker() {
         Minecraft minecraft = Minecraft.getInstance();
         this.modelRenderer = new ModelBlockRenderer(true, true, minecraft.getBlockColors());
         this.fluidRenderer = new FluidRenderer(minecraft.getModelManager().getFluidStateModelSet());
+        solidBuilder = newBuilder(solidBytes, AreaRenderType.getSolid());
+        cutoutBuilder = newBuilder(cutoutBytes, AreaRenderType.getCutout());
+        translucentBuilder = newBuilder(translucentBytes, AreaRenderType.get());
     }
 
-    Result bake(ClientLevel level, BlockPos min, BlockPos max) {
-        BufferBuilder solidBuilder = newBuilder(AreaRenderType.getSolid());
-        BufferBuilder cutoutBuilder = newBuilder(AreaRenderType.getCutout());
-        BufferBuilder translucentBuilder = newBuilder(AreaRenderType.get());
+    /** Null when {@code stale} turns true before it finishes. */
+    Result bake(BlockAndTintGetter level, BlockPos min, BlockPos max, BooleanSupplier stale) {
         Output output = new Output(solidBuilder, cutoutBuilder, translucentBuilder);
-        // Every quad routes to the same single target regardless of layer — the outline is one
-        // unified silhouette of the whole bake, not split by material. Vertex color is ignored (see
-        // OutlineCapture) since the outline is always filled with the shape's own outlineColor.
         OutlineCapture outlineCapture = new OutlineCapture();
         Output outlineOutput = new Output(outlineCapture, outlineCapture, outlineCapture);
         List<BlockEntity> blockEntities = new ArrayList<>();
@@ -61,9 +68,14 @@ final class AreaBaker {
         // AreaSuppression already covers this exact AABB by the time a re-bake runs (only the very
         // first bake predates AreaSuppression.set()) — without bypassing, tesselateBlock/tesselate
         // would suppress their own source content right back out of the mesh they're building.
+        boolean[] abandoned = {false};
         AreaSuppression.bypassing(() -> {
             BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
             for (int x = min.getX(); x <= max.getX(); x++) {
+                if (stale.getAsBoolean()) {
+                    abandoned[0] = true;
+                    return;
+                }
                 for (int y = min.getY(); y <= max.getY(); y++) {
                     for (int z = min.getZ(); z <= max.getZ(); z++) {
                         pos.set(x, y, z);
@@ -87,27 +99,25 @@ final class AreaBaker {
                 }
             }
         });
-        return new Result(solidBuilder.build(), cutoutBuilder.build(), translucentBuilder.build(),
-                outlineCapture.finish(), blockEntities, blockCount[0]);
+        if (abandoned[0]) return null;
+        MeshData solid = solidBuilder.build(), cutout = cutoutBuilder.build(), translucent = translucentBuilder.build();
+        IrisCompat.writeFaceNormals(solid);
+        IrisCompat.writeFaceNormals(cutout);
+        IrisCompat.writeFaceNormals(translucent);
+        return new Result(solid, cutout, translucent, outlineCapture.finish(), blockEntities, blockCount[0]);
     }
 
-    private static BufferBuilder newBuilder(RenderType renderType) {
-        return new BufferBuilder(new ByteBufferBuilder(2048), renderType.primitiveTopology(), renderType.format());
+    private static BufferBuilder newBuilder(ByteBufferBuilder bytes, RenderType renderType) {
+        return new BufferBuilder(bytes, renderType.primitiveTopology(), renderType.format());
     }
 
-    /**
-     * Bridges ModelBlockRenderer/FluidRenderer's per-block output callbacks into up to three
-     * VertexConsumer targets, routing each quad by its own {@code ChunkSectionLayer} (blocks: from the
-     * BakedQuad's own material info; fluids: from the layer FluidRenderer itself asks for via
-     * getBuilder). Works against any VertexConsumer — a GPU-bound BufferBuilder for solid/cutout/
-     * translucent, or an OutlineCapture for the CPU-side outline.
-     * <p>
-     * FluidRenderer.tesselate writes vertex positions as {@code (pos.getX() & 15, ...)} — section-local
-     * 0..15, not the absolute x/y/z we pass ModelBlockRenderer.tesselateBlock/putBlockBakedQuad — since
-     * real chunk rendering re-adds the section origin via a per-section transform at draw time, which we
-     * don't have. getBuilder() wraps the chosen target to add that origin back itself, so fluid vertices
-     * land in the same absolute-world space as block vertices.
-     */
+    @Override
+    public void close() {
+        solidBytes.close();
+        cutoutBytes.close();
+        translucentBytes.close();
+    }
+
     private static final class Output implements BlockQuadOutput, FluidRenderer.Output {
         private final VertexConsumer solidTarget;
         private final VertexConsumer cutoutTarget;
@@ -140,7 +150,6 @@ final class AreaBaker {
         }
     }
 
-    /** Adds a constant offset to every vertex position written through it; everything else passes through. */
     private record SectionOffsetVertexConsumer(VertexConsumer delegate, float dx, float dy, float dz)
             implements VertexConsumer {
         @Override
@@ -179,6 +188,8 @@ final class AreaBaker {
             return this;
         }
 
+
+
         @Override
         public VertexConsumer setNormal(float x, float y, float z) {
             delegate.setNormal(x, y, z);
@@ -192,14 +203,6 @@ final class AreaBaker {
         }
     }
 
-    /**
-     * Records position+uv (only what OutlineVertex needs — the outline is always filled with a flat
-     * outlineColor at submit time, not the baked per-vertex AO color) instead of writing into a GPU
-     * buffer, since the outline has to be replayed through SubmitNodeStorage.submitCustomGeometry's
-     * immediate-mode callback each frame. addVertex starts a new vertex; its attributes arrive via the
-     * following setXxx calls, so each vertex is only committed once the next one starts (or finish()
-     * runs) — the same "pending vertex" pattern BufferBuilder itself uses internally.
-     */
     private static final class OutlineCapture implements VertexConsumer {
         private final List<OutlineVertex> vertices = new ArrayList<>();
         private boolean hasPending;
@@ -233,6 +236,7 @@ final class AreaBaker {
         @Override public VertexConsumer setColor(int argb) { return this; }
         @Override public VertexConsumer setUv1(int u, int v) { return this; }
         @Override public VertexConsumer setUv2(int u, int v) { return this; }
+
         @Override public VertexConsumer setNormal(float x, float y, float z) { return this; }
         @Override public VertexConsumer setLineWidth(float width) { return this; }
     }

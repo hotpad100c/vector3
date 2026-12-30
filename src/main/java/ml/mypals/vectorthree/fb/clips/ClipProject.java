@@ -21,10 +21,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.*;
 
-/**
- * A replay becomes a project once it has a Clips track. Its working replay (the file that is open) is rebuilt from
- * the clips whenever they change; clip sources are private copies so the originals can be moved or deleted.
- */
 public final class ClipProject {
     private static @Nullable Path openReplay;
     private static volatile boolean composing;
@@ -41,7 +37,6 @@ public final class ClipProject {
         return openReplay;
     }
 
-    /** Extra height the Clips track row gets above itself on the timeline; 0 when it isn't the top track. */
     private static float band;
 
     public static float band() {
@@ -80,13 +75,11 @@ public final class ClipProject {
         return clips;
     }
 
-    /** Clips that are new: only they need composing, since composed clips are cut, moved and copied as views. */
     public static boolean dirty(EditorScene scene) {
         for (ClipRef clip : clips(scene)) if (!clip.composed()) return true;
         return false;
     }
 
-    /** Where the last clip ends, so the timeline can show clips placed past the end of the open replay. */
     public static int end(EditorScene scene) {
         KeyframeTrack track = clipTrack(scene);
         int end = 0;
@@ -98,7 +91,6 @@ public final class ClipProject {
         return end;
     }
 
-    /** The clip boundary (a start, an end, or 0) nearest {@code tick}, ignoring the clip at {@code ignore}. */
     public static int snap(EditorScene scene, int tick, int ignore) {
         KeyframeTrack track = clipTrack(scene);
         int best = 0;
@@ -112,7 +104,6 @@ public final class ClipProject {
         return best;
     }
 
-    /** Adds a clip at {@code tick}; the first clip added to a plain replay turns the replay itself into clip one. */
     public static void addClip(EditorScene scene, Path replay, int tick) throws IOException {
         KeyframeTrack track = clipTrack(scene);
         if (track == null) {
@@ -160,11 +151,6 @@ public final class ClipProject {
         return progress;
     }
 
-    /**
-     * Appends the sources of the clips that are not in the working replay yet, in the background while the replay
-     * stays open. Once the grown archive is written the replay is left, swapped for it and opened again. Clips
-     * already in the replay are never rebuilt (they are only edited on the timeline), and they keep their places.
-     */
     public static void apply(EditorState editorState, EditorScene scene) throws IOException {
         Path working = openReplay;
         if (working == null || clipTrack(scene) == null || composing) return;
@@ -205,7 +191,6 @@ public final class ClipProject {
         try {
             Files.deleteIfExists(pending);
         } catch (IOException ignored) {
-            // Left for the next compose to overwrite.
         }
         Minecraft minecraft = Minecraft.getInstance();
         SystemToast.add(minecraft.gui.toastManager(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
@@ -219,7 +204,6 @@ public final class ClipProject {
             EditorScene scene = editorState.getCurrentScene(stamp);
             KeyframeTrack track = clipTrack(scene);
             if (track != null) {
-                // The new sources now sit whole at the end of the archive; their clips keep their timeline places.
                 for (Map.Entry<Integer, Keyframe> entry : track.keyframesByTick.entrySet()) {
                     if (!(entry.getValue() instanceof ClipKeyframeType.ClipKeyframe keyframe) || keyframe.value.composed()) continue;
                     Integer start = starts.get(keyframe.value.source());
@@ -267,12 +251,10 @@ public final class ClipProject {
         }
     }
 
-    /** Implemented on EditorScene by EditorSceneMixin: undo steps are meaningless once the timeline is rebuilt. */
     public interface ClearableHistory {
         void vector3$clearHistory();
     }
 
-    /** Implemented on EditorSceneHistory by EditorSceneHistoryMixin. */
     public interface ResettableHistory {
         void vector3$reset();
     }

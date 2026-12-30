@@ -4,7 +4,6 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.textures.GpuTextureView;
 import com.mojang.blaze3d.GpuFormat;
-import ml.mypals.vectorthree.mc.render.RenderTargets;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -12,7 +11,6 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
-/** Renders the world a second time from a keyframed camera, into a target of its own. The editor decides when and from where. */
 public final class PreviewPass {
     public record Shot(Vec3 eye, Vec3 forward, Vec3 up, float fov, float aspect) {}
 
@@ -22,7 +20,6 @@ public final class PreviewPass {
 
     private PreviewPass() {}
 
-    /** Called by the GameRenderer hook at the start of every frame. */
     public static void bind(GameRenderer gameRenderer) {
         renderer = gameRenderer;
     }
@@ -37,7 +34,6 @@ public final class PreviewPass {
         return main.width > 0 && main.height > 0;
     }
 
-    /** {@code applyCamera} moves the camera before the pass, {@code restoreCamera} puts everything back after it. */
     public static Shot render(Runnable applyCamera, Runnable restoreCamera) {
         GameRenderer renderer = PreviewPass.renderer;
         DeltaTracker deltaTracker = Minecraft.getInstance().getDeltaTracker();
@@ -48,7 +44,7 @@ public final class PreviewPass {
             applyCamera.run();
             renderer.update(deltaTracker);
             renderer.extract(deltaTracker, true);
-            renderer.render(deltaTracker, true);
+            renderer.render(deltaTracker,true);
             Camera camera = renderer.mainCamera();
             Shot shot = new Shot(camera.position(), new Vec3(camera.forwardVector()), new Vec3(camera.upVector()),
                     camera.getFov(), (float) main.width / main.height);
@@ -56,7 +52,8 @@ public final class PreviewPass {
                 release();
                 image = new TextureTarget("vector3_camera_preview", main.width, main.height, false, GpuFormat.RGBA8_UNORM);
             }
-            RenderTargets.copyColor(main, image);
+            com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder().copyTextureToTexture(
+                    main.getColorTexture(),image.getColorTexture(),0,0,0,0,0,main.width,main.height);
             return shot;
         } finally {
             EditorOverlays.restore();
@@ -69,6 +66,10 @@ public final class PreviewPass {
 
     public static @Nullable GpuTextureView textureView() {
         return image == null ? null : image.getColorTextureView();
+    }
+
+    public static @Nullable RenderTarget target() {
+        return image;
     }
 
     public static float aspect() {

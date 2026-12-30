@@ -18,7 +18,6 @@ import org.lwjgl.system.MemoryStack;
 
 import java.util.Optional;
 
-/** Geometric-mean metering with a ping-pong temporal exposure value. */
 public final class AutoExposureEffect {
     private static RenderPipeline meterPipeline, adaptPipeline, applyPipeline;
     private static RenderTarget luminance;

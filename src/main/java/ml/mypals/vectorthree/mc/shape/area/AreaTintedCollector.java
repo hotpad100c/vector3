@@ -22,6 +22,7 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -32,7 +33,6 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Quaternionf;
 import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -95,10 +95,9 @@ public final class AreaTintedCollector implements SubmitNodeCollector {
 
     @Override
     public <S> void submitModel(Model<? super S> model, S state, PoseStack poseStack, RenderType renderType,
-            int light, int overlay, int color, @Nullable TextureAtlasSprite sprite, int outlineColor,
-            ModelFeatureRenderer.@Nullable CrumblingOverlay crumbling) {
+            int light, int overlay, int color, TextureAtlasSprite uvMapping, int outlineColor, ModelFeatureRenderer.CrumblingOverlay crumbling) {
         target.submitModel(model, state, poseStack, entityVariant(renderType), light, overlay,
-                ARGB.multiply(color, tint), sprite, outlineColor, crumbling);
+                ARGB.multiply(color, tint), uvMapping, outlineColor, crumbling);
     }
 
     @Override
@@ -151,6 +150,8 @@ public final class AreaTintedCollector implements SubmitNodeCollector {
                 ARGB.multiply(backgroundColor, tint), outlineColor);
     }
 
+
+
     @Override
     public void submitShadow(@NonNull PoseStack poseStack, float radius, List<EntityRenderState.ShadowPiece> pieces) {
         target.submitShadow(poseStack, radius, pieces);
@@ -171,6 +172,8 @@ public final class AreaTintedCollector implements SubmitNodeCollector {
     public void submitLeash(@NonNull PoseStack poseStack, EntityRenderState.@NonNull LeashState leash) {
         target.submitLeash(poseStack, leash);
     }
+
+
 
     @Override
     public void submitMovingBlock(PoseStack poseStack, MovingBlockRenderState state, int outlineColor) {
@@ -240,6 +243,8 @@ public final class AreaTintedCollector implements SubmitNodeCollector {
             delegate.setUv2(u, v);
             return this;
         }
+
+
 
         @Override
         public VertexConsumer setNormal(float x, float y, float z) {

@@ -1,12 +1,12 @@
 package ml.mypals.vectorthree.fb.camera.orbit;
 
-import ml.mypals.vectorthree.fb.editor.EditorInput;
 import ml.mypals.vectorthree.core.camera.orbit.OrbitMath;
 import ml.mypals.vectorthree.core.camera.orbit.OrbitTilt;
 
 import ml.mypals.vectorthree.core.Mod;
 import com.moulberry.flashback.editor.ui.ReplayUI;
 import com.moulberry.flashback.keyframe.impl.CameraOrbitKeyframe;
+import ml.mypals.vectorthree.fb.InputHelper;
 import imgui.moulberry90.ImGui;
 import ml.mypals.ryansrenderingkit.builders.shapeBuilders.ShapeGenerator;
 import ml.mypals.ryansrenderingkit.collision.RayModelIntersection;
@@ -142,7 +142,7 @@ public final class OrbitGizmoEditor {
 
     public void frame() {
         if (!ReplayUI.isActive() || keyframe == null) return;
-        if (dragging != null && EditorInput.isGrabbed()) EditorInput.ungrab();
+        if (dragging != null && ReplayUI.imguiGlfw.isGrabbed()) ReplayUI.imguiGlfw.ungrab();
         if (dragging != null && !ImGui.isMouseDown(1)) {
             if (preview != null) commit.accept(preview);
             preview = null;
@@ -164,7 +164,7 @@ public final class OrbitGizmoEditor {
         if (dragging == null) {
             setHovered(ShapeGizmoEditor.mouseInViewport() ? pick(ray) : null);
             if (ImGui.isMouseClicked(1) && hovered != null) {
-                EditorInput.ungrab();
+                ReplayUI.imguiGlfw.ungrab();
                 beginDrag(hovered, orbit, ray, camera);
             }
         }
@@ -281,7 +281,6 @@ public final class OrbitGizmoEditor {
         ball.generateSphereShape(false);
     }
 
-    /** Just beyond the camera along the center-to-camera line. */
     private static Vec3 distanceHandlePosition(Orbit orbit) {
         Vec3 eye = vec(orbit.eye());
         Vector3d outward = new Vector3d(orbit.offset());
@@ -354,7 +353,6 @@ public final class OrbitGizmoEditor {
                 dragParameter = ShapeGizmoEditor.axisParameter(ray, dragOrigin, dragAxis);
             }
             case TILT -> {
-                // The ring tilts about the axis along it at the camera, through the center.
                 dragOrigin = center;
                 dragAxis = vec(orbit.yawTangent());
                 Vec3 point = ShapeGizmoEditor.intersectPlane(ray, dragOrigin, dragAxis);
@@ -366,7 +364,7 @@ public final class OrbitGizmoEditor {
     }
 
     private Orbit drag(RayModelIntersection.Ray ray) {
-        boolean snap = EditorInput.isCtrlDown();
+        boolean snap = InputHelper.isCtrlDownRaw();
         Orbit start = dragStart;
         switch (dragging.kind()) {
             case CENTER_FREE -> {
@@ -392,7 +390,6 @@ public final class OrbitGizmoEditor {
                 return start.with(start.center(), distance, start.yaw(), start.pitch(), start.tiltX(), start.tiltZ());
             }
             case YAW -> {
-                // Wherever the mouse ray meets the ring's plane, the camera goes to that azimuth.
                 Vector3d ringCenter = new Vector3d(start.center()).add(start.frame()
                         .transform(new Vector3d(0, start.distance() * Math.sin(Math.toRadians(start.pitch())), 0)));
                 Vec3 hit = ShapeGizmoEditor.intersectPlane(ray, vec(ringCenter), vec(start.normal()));
@@ -402,7 +399,6 @@ public final class OrbitGizmoEditor {
                 return start.with(start.center(), start.distance(), yaw, start.pitch(), start.tiltX(), start.tiltZ());
             }
             case PITCH -> {
-                // Meridian plane through the center: the elevation of the mouse ray's hit becomes the pitch.
                 Vec3 hit = ShapeGizmoEditor.intersectPlane(ray, dragOrigin, vec(start.yawTangent()));
                 if (hit == null) return null;
                 double pitch = OrbitMath.orbitOf(offsetTo(start, hit), start.tiltX(), start.tiltZ(), start.yaw())[1];
@@ -422,7 +418,6 @@ public final class OrbitGizmoEditor {
                     tilt[0] = ShapeGizmoEditor.snap(tilt[0], start.tiltX(), ShapeGizmoEditor.ANGLE_STEP, false);
                     tilt[1] = ShapeGizmoEditor.snap(tilt[1], start.tiltZ(), ShapeGizmoEditor.ANGLE_STEP, false);
                 }
-                // Keep the camera where the tilted ring carried it: re-express its position in the new frame.
                 Vector3d carried = rotated.transform(OrbitMath.flatOffset(start.yaw(), start.pitch(), start.distance()));
                 double[] orbit = OrbitMath.orbitOf(carried, tilt[0], tilt[1], start.yaw());
                 return start.with(start.center(), start.distance(), orbit[0],

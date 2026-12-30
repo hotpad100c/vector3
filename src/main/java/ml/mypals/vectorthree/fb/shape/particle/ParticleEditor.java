@@ -9,11 +9,9 @@ import imgui.moulberry90.type.ImBoolean;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
 import net.minecraft.client.resources.language.I18n;
 
-/** The particle emitter's panel, one collapsible section per module like Unity's inspector. */
 public final class ParticleEditor {
     private ParticleEditor() {}
 
-    /** Edits {@code settings[0]}, the emission {@code rate} and the box {@code size} in place; true when anything changed. */
     public static boolean edit(String[] particleId, ParticleSettings[] settings, float[] rate, float[] size) {
         boolean changed = false;
         ParticleSettings s = settings[0];

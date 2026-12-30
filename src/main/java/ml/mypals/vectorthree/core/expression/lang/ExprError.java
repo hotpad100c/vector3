@@ -1,6 +1,5 @@
 package ml.mypals.vectorthree.core.expression.lang;
 
-/** A parse or evaluation error; {@code position} is the character offset in the source, or -1. */
 public final class ExprError extends RuntimeException {
     private final int position;
 

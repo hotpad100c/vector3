@@ -14,6 +14,7 @@ import ml.mypals.vectorthree.mixin.minecraft.area.TextureBindingAccessor;
 import ml.mypals.vectorthree.mc.render.TextGlow;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.font.GlyphRenderTypes;
+import net.minecraft.client.gui.font.TextRenderable;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
@@ -55,7 +56,6 @@ public final class VanillaText {
 
     private VanillaText() {}
 
-    /** Vanilla's outline is one ring one text pixel out; wider outlines stack rings out to the width. */
     public static Font.PreparedText rings(Supplier<Font.PreparedText> ring) {
         float width = outlineWidth;
         if (width == 1) return ring.get();
@@ -81,9 +81,19 @@ public final class VanillaText {
 
     public static @Nullable RenderType glowType(GlyphRenderTypes types, Font.DisplayMode mode) {
         Identifier texture = texture(types.normal());
-        if (texture == null) return null;
-        boolean grayscale = types.guiPipeline() == RenderPipelines.GUI_TEXT_GRAYSCALE;
-        return GLOW_TYPES.computeIfAbsent(new Key(texture, grayscale, mode), key -> RenderType.create(
+        return texture == null ? null
+                : glowType(texture, types.guiPipeline() == RenderPipelines.GUI_TEXT_GRAYSCALE, mode);
+    }
+
+    // Mods that replace the font renderer (Modern UI) bring their own render types, which do not fit the glow buffer.
+    public static RenderType glowType(RenderType type, TextRenderable glyph, Font.DisplayMode mode) {
+        if (TextGlow.accepts(type.pipeline())) return type;
+        Identifier texture = texture(type);
+        return texture == null ? type : glowType(texture, glyph.textureView().texture().getFormat().componentCount() == 1, mode);
+    }
+
+    private static RenderType glowType(Identifier texture, boolean grayscale, Font.DisplayMode mode) {
+        return GLOW_TYPES.computeIfAbsent(new Key(texture, grayscale, mode), key -> ml.mypals.vectorthree.mixin.minecraft.TypeAccess.create(
                 "vector3_text_glow",
                 RenderSetup.builder(pipeline(grayscale, mode))
                         .withTexture("Sampler0", texture, () -> RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST))
@@ -104,7 +114,7 @@ public final class VanillaText {
                 case POLYGON_OFFSET -> new DepthStencilState(DepthStencilState.DEFAULT.depthTest(), false, 1, 10);
                 default -> new DepthStencilState(DepthStencilState.DEFAULT.depthTest(), false);
             };
-            RenderPipeline.Builder builder = RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+            RenderPipeline.Builder builder = RenderPipeline.builder(ml.mypals.vectorthree.mixin.minecraft.PipelineAccess.gui())
                     .withLocation(Identifier.fromNamespaceAndPath("vector3", n))
                     .withVertexShader(Identifier.fromNamespaceAndPath("vector3", "core/text_glow"))
                     .withFragmentShader(Identifier.fromNamespaceAndPath("vector3", "core/text_glow"))
@@ -114,7 +124,7 @@ public final class VanillaText {
                     .withDepthStencilState(depth)
                     .withCull(false);
             if (grayscale) builder.withShaderDefine("GRAYSCALE");
-            return RenderPipelines.register(builder.build());
+            return ml.mypals.vectorthree.mixin.minecraft.PipelineAccess.register(builder.build());
         });
     }
 }

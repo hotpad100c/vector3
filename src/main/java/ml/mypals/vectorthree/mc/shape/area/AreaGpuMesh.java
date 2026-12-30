@@ -27,8 +27,6 @@ final class AreaGpuMesh {
         }
     }
 
-    /** Like upload, but writes into the current buffer when it is big enough, so a mesh rebuilt every frame
-     *  doesn't allocate a new one each time. */
     void uploadReusing(MeshData mesh) {
         if (mesh == null) {
             indexCount = 0;

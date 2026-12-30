@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** Snapshots, comparisons and injection for the value holders ImGui widgets edit in place. */
 final class WidgetValues {
     private static final float EPSILON = 1.0e-4f;
 
@@ -43,7 +42,6 @@ final class WidgetValues {
         return false;
     }
 
-    /** Per component, whether the targets that have this widget disagree. */
     static boolean[] mixed(String key, Object primary, @Nullable List<Map<String, Object>> captures) {
         boolean[] mixed = new boolean[size(primary)];
         if (captures == null) return mixed;
@@ -79,7 +77,6 @@ final class WidgetValues {
         return Objects.equals(a, b);
     }
 
-    /** Writes the replayed edit into this target's holder and returns what the widget reports. */
     static boolean inject(MultiEditSession.Change edit, @Nullable Object container, MultiEditSession.Kind kind) {
         return switch (kind) {
             case BUTTON, COMBO -> true;

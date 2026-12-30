@@ -11,6 +11,6 @@ public class ImGuiHelperPopupMixin {
     @ModifyArg(method = "beginPopup(Ljava/lang/String;I)Z", at = @At(value = "INVOKE",
             target = "Limgui/moulberry90/ImGui;beginPopup(Ljava/lang/String;I)Z"), index = 1)
     private static int vector3$movablePopup(int flags) {
-        return flags & ~ImGuiWindowFlags.NoMove;//Disable flashback's pin,
+        return flags & ~ImGuiWindowFlags.NoMove;
     }
 }

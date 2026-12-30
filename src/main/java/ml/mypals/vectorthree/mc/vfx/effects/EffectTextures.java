@@ -16,7 +16,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
-/** Effect textures given either as a resource ID or as an image file on disk. */
 public final class EffectTextures {
     private static final Map<Path, Optional<Identifier>> FILES = new HashMap<>();
 

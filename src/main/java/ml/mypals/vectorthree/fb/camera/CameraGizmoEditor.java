@@ -1,9 +1,9 @@
 package ml.mypals.vectorthree.fb.camera;
 
-import ml.mypals.vectorthree.fb.editor.EditorInput;
 import ml.mypals.vectorthree.core.Mod;
 import com.moulberry.flashback.editor.ui.ReplayUI;
 import com.moulberry.flashback.keyframe.impl.CameraKeyframe;
+import ml.mypals.vectorthree.fb.InputHelper;
 import imgui.moulberry90.ImGui;
 import ml.mypals.ryansrenderingkit.builders.shapeBuilders.ShapeGenerator;
 import ml.mypals.ryansrenderingkit.collision.RayModelIntersection;
@@ -139,7 +139,7 @@ public final class CameraGizmoEditor {
             typedInput.frame(false, null);
             return;
         }
-        if (dragging != null && EditorInput.isGrabbed()) EditorInput.ungrab();
+        if (dragging != null && ReplayUI.imguiGlfw.isGrabbed()) ReplayUI.imguiGlfw.ungrab();
         if (dragging != null && !ImGui.isMouseDown(1)) {
             if (preview != null) commit.accept(preview);
             preview = null;
@@ -162,7 +162,7 @@ public final class CameraGizmoEditor {
         if (dragging == null) {
             setHovered(ShapeGizmoEditor.mouseInViewport() ? pick(ray) : null);
             if (ImGui.isMouseClicked(1) && hovered != null) {
-                EditorInput.ungrab();
+                ReplayUI.imguiGlfw.ungrab();
                 beginDrag(hovered, pose, ray, camera);
             }
         }
@@ -301,7 +301,7 @@ public final class CameraGizmoEditor {
     }
 
     private Pose drag(RayModelIntersection.Ray ray) {
-        boolean snap = EditorInput.isCtrlDown();
+        boolean snap = InputHelper.isCtrlDownRaw();
         Pose start = dragStart;
         switch (dragging.kind()) {
             case MOVE_X, MOVE_Y, MOVE_Z -> {
@@ -380,7 +380,6 @@ public final class CameraGizmoEditor {
                 }
                 result = start.with(position, start.yaw(), start.pitch(), start.roll());
             } else {
-                // X turns the pitch, Y the yaw and Z the roll, like the rings.
                 result = switch (axis) {
                     case X -> start.with(start.position(), start.yaw(),
                             (float) Math.clamp(start.pitch() + value, -90, 90), start.roll());

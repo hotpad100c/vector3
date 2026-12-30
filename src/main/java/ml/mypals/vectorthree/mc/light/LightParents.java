@@ -6,11 +6,9 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
-/** Moves lights between their parent shape's space and the world, using the shape's pose as it is right now. */
 public final class LightParents {
     private LightParents() {}
 
-    /** A light whose parent rides an entity that isn't loaded is not shown, like the shape's own children. */
     public static boolean hidden(Light light) {
         return light.hasParent() && ShapeTrackRegistry.hiddenByMount(light.parent());
     }
@@ -20,7 +18,6 @@ public final class LightParents {
         return moved(light, ShapeTrackRegistry.worldTransformOrIdentity(light.parent()), "");
     }
 
-    /** {@code world} expressed relative to {@code parent} (or unchanged when there is none). */
     public static Light toLocal(Light world, String parent) {
         if (parent == null || parent.isEmpty()) return world.withParent("");
         Matrix4f matrix = ShapeTrackRegistry.worldTransformOrIdentity(parent);

@@ -17,7 +17,6 @@ import ml.mypals.vectorthree.fb.shape.ShapeKeyframeType;
 import ml.mypals.vectorthree.fb.skip.SkipKeyframeType;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 
-/** Everything vector3 plugs into Flashback: keyframe types, channels, and the ports core code calls back through. */
 public final class FlashbackBootstrap {
     private FlashbackBootstrap() {}
 

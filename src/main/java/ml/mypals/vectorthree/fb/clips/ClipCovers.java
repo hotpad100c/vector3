@@ -9,7 +9,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
-/** The icon.png Flashback saves in every replay, as ImGui textures for the clip bars. */
 public final class ClipCovers {
     record Cover(CoverTexture texture) {
         // Asked every frame: the renderer drops ids of textures a frame didn't draw.
@@ -26,7 +25,6 @@ public final class ClipCovers {
 
     private ClipCovers() {}
 
-    /** Replay covers are only shown inside the editor, so they go when it closes. */
     public static void clear() {
         try {
             for (Optional<Cover> cover : COVERS.values()) {

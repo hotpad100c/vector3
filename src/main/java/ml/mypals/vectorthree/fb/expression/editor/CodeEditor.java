@@ -23,11 +23,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * A multi-line input with syntax colours. ImGui's own input does the editing with its text made invisible; the
- * coloured text, caret and error underline are drawn over it from the same layout (lines of the font size, glyph
- * advances from calcTextSize). The box grows with its text, so it never scrolls and the two stay aligned.
- */
 public final class CodeEditor {
     public static final class State {
         final ImString buffer;
@@ -66,19 +61,16 @@ public final class CodeEditor {
             return context;
         }
 
-        /** The suggestion Tab or Enter would insert. */
         public int selected() {
             return selected;
         }
 
-        /** True once after the selection moved by keyboard, so the list can scroll to it. */
         public boolean consumeScroll() {
             boolean scroll = scrollToSelected;
             scrollToSelected = false;
             return scroll;
         }
 
-        /** Replaces the word being typed with {@code completion} and puts the caret after it. */
         public void complete(String completion) {
             if (context == null) return;
             String text = text();
@@ -88,7 +80,6 @@ public final class CodeEditor {
             focus = true;
         }
 
-        /** Inserts {@code snippet} at the caret (the end when there is none); a '|' in it marks where the caret goes. */
         public void insert(String snippet) {
             String text = text();
             int at = cursor < 0 ? text.length() : Math.min(cursor, text.length());
@@ -157,7 +148,6 @@ public final class CodeEditor {
 
     private CodeEditor() {}
 
-    /** Draws the editor; true when the text changed. {@code errorAt} is a character to underline, or -1. */
     public static boolean render(String id, State state, boolean template, float width, int minLines,
             @Nullable Hints hints, int errorAt) {
         String before = state.text();
@@ -203,7 +193,6 @@ public final class CodeEditor {
         return changed;
     }
 
-    /** One line of highlighted code as a clickable box, for showing an expression where there is no room to edit it. */
     public static boolean preview(String id, String text, boolean template, float width) {
         float fontSize = ImGui.getTextLineHeight();
         float padX = ImGui.getStyle().getFramePaddingX(), padY = ImGui.getStyle().getFramePaddingY();
@@ -263,7 +252,6 @@ public final class CodeEditor {
         return filter(all, prefix, false);
     }
 
-    /** Starts-with matches first, then contains; an argument also matches on its value (a UUID being pasted). */
     private static List<Suggestion> filter(List<Suggestion> all, String prefix, boolean matchValue) {
         List<Suggestion> starts = new ArrayList<>(), contains = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
@@ -354,7 +342,6 @@ public final class CodeEditor {
         }
     }
 
-    /** Where each character of the text is drawn. */
     private record Layout(String text, float originX, float originY, float fontSize, int[] lineStarts) {
         Layout(String text, float originX, float originY, float fontSize) {
             this(text, originX, originY, fontSize, starts(text));
@@ -382,7 +369,6 @@ public final class CodeEditor {
             return originY + line(index) * fontSize;
         }
 
-        /** The character under a point, or -1. */
         int index(float px, float py) {
             int line = (int) Math.floor((py - originY) / fontSize);
             if (line < 0 || line >= lineStarts.length) return -1;

@@ -85,7 +85,6 @@ public final class PrefabPlacement {
         gizmo.setTransform(new PrefabTransform(new Vector3d(target.x, target.y, target.z), new Vector3f(), 1));
     }
 
-    /** Re-opens a placed prefab's placement; confirming replaces its tracks. */
     public void beginEdit(PrefabGroup group) {
         clear();
         kind = Kind.EDIT;
@@ -310,7 +309,6 @@ public final class PrefabPlacement {
         return from + (to - from) * amount;
     }
 
-    /** Look To targets, shape roots, orbit centers and, if asked, camera eyes. */
     private static List<Vector3d> spatialPoints(Prefab prefab, boolean cameras) {
         double eye = PrefabCoordinates.eyeHeight();
         List<Vector3d> points = new ArrayList<>();

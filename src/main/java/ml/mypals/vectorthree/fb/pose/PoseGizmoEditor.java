@@ -1,11 +1,11 @@
 package ml.mypals.vectorthree.fb.pose;
 
-import ml.mypals.vectorthree.fb.editor.EditorInput;
 import ml.mypals.vectorthree.core.pose.EntityPose;
 import ml.mypals.vectorthree.mc.pose.EntityPoses;
 
 import ml.mypals.vectorthree.core.Mod;
 import com.moulberry.flashback.editor.ui.ReplayUI;
+import ml.mypals.vectorthree.fb.InputHelper;
 import imgui.moulberry90.ImGui;
 import ml.mypals.ryansrenderingkit.collision.RayModelIntersection;
 import ml.mypals.ryansrenderingkit.shape.Shape;
@@ -30,15 +30,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-/**
- * Viewport gizmo for an Entity Pose keyframe: a marker on every part's pivot (right-click one to pick it) and, on the
- * picked part, one ring per rotation and one arrow per offset axis (R / G pick which). The three rings stand square to
- * each other, along the axes of the part's parent; a ring turns the part about its axis, and the part's X / Y / Z angles
- * are worked out from that. Right-drag a handle; Ctrl snaps.
- * <p>
- * The part frames come from the renderer (see EntityPoses#modelSubmitted), which reports them for the selected
- * entity each frame.
- */
 public final class PoseGizmoEditor {
     private enum Axis { X, Y, Z }
 
@@ -134,14 +125,14 @@ public final class PoseGizmoEditor {
         for (Marker marker : markers) marker.shape().discard();
         rings.clear();
         markers.clear();
-        ShapeManagers.removeShapes(Mod.id("pose_gizmo/" + session));
+        ShapeManagers.removeShapes(Mod.id("pose_gizmo_" + session.toLowerCase().replace('-', '_')));
     }
 
     public void frame() {
         EntityPoses.watch(keyframe == null ? null : entity());
         frames = EntityPoses.watchedFrames();
         if (!ReplayUI.isActive() || keyframe == null) return;
-        if (dragging != null && EditorInput.isGrabbed()) EditorInput.ungrab();
+        if (dragging != null && ReplayUI.imguiGlfw.isGrabbed()) ReplayUI.imguiGlfw.ungrab();
         if (dragging != null && !ImGui.isMouseDown(1)) {
             if (preview != null) commit.accept(preview);
             EntityPoses.clearPreview(entity());
@@ -171,7 +162,7 @@ public final class PoseGizmoEditor {
             if (ImGui.isMouseClicked(1) && hovered instanceof Marker marker) {
                 focus(marker.part());
             } else if (ImGui.isMouseClicked(1) && hovered instanceof Ring ring && part != null) {
-                EditorInput.ungrab();
+                ReplayUI.imguiGlfw.ungrab();
                 beginDrag(ring, frames.get(part), ray);
             }
         }
@@ -191,7 +182,7 @@ public final class PoseGizmoEditor {
         for (String name : frames.keySet()) {
             ObjModelShape shape = new ObjModelShape(Shape.RenderingType.BATCH, transformer -> {},
                     ShapeGizmoEditor.CENTER_MODEL, Vec3.ZERO, name.equals(part) ? SELECTED_COLOR : MARKER_COLOR, true);
-            ShapeManagers.addShape(Mod.id("pose_gizmo/" + session + "/marker/" + markers.size()), shape);
+            ShapeManagers.addShape(Mod.id("pose_gizmo_" + session.toLowerCase().replace('-', '_') + "_marker_" + markers.size()), shape);
             markers.add(new Marker(name, shape));
         }
         for (boolean move : new boolean[]{false, true}) {
@@ -204,7 +195,7 @@ public final class PoseGizmoEditor {
     private void addRing(Axis axis, boolean move, Color color) {
         ObjModelShape shape = new ObjModelShape(Shape.RenderingType.BATCH, transformer -> {},
                 move ? ShapeGizmoEditor.MOVE_MODEL : ShapeGizmoEditor.ROTATE_MODEL, Vec3.ZERO, color, true);
-        ShapeManagers.addShape(Mod.id("pose_gizmo/" + session + "/" + (move ? "arrow/" : "ring/") + axis), shape);
+        ShapeManagers.addShape(Mod.id("pose_gizmo_" + session.toLowerCase().replace('-', '_') + "_" + (move ? "arrow_" : "ring_") + axis.name().toLowerCase()), shape);
         rings.add(new Ring(axis, move, shape, color));
     }
 
@@ -354,7 +345,7 @@ public final class PoseGizmoEditor {
             case Z -> limb.z();
         };
         double value = start + moved;
-        if (EditorInput.isCtrlDown()) value = ShapeGizmoEditor.snap(value, start, 1, false);
+        if (InputHelper.isCtrlDownRaw()) value = ShapeGizmoEditor.snap(value, start, 1, false);
         float offset = (float) value;
         EntityPose.Limb movedLimb = switch (dragging.axis()) {
             case X -> limb.withOffset(offset, limb.y(), limb.z());
@@ -373,7 +364,7 @@ public final class PoseGizmoEditor {
         double turned = Math.toDegrees(Math.atan2(dragFrom.cross(to).dot(dragAxis), dragFrom.dot(to)));
         if (dragMirrored) turned = -turned;
         EntityPose.Limb limb = dragStart.parts().get(part);
-        if (EditorInput.isCtrlDown()) turned = Math.round(turned / ShapeGizmoEditor.ANGLE_STEP) * ShapeGizmoEditor.ANGLE_STEP;
+        if (InputHelper.isCtrlDownRaw()) turned = Math.round(turned / ShapeGizmoEditor.ANGLE_STEP) * ShapeGizmoEditor.ANGLE_STEP;
         return dragStart.withPart(part, turn(limb, dragFrame, dragging.axis(), turned));
     }
 

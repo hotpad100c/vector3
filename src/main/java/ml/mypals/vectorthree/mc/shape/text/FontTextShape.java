@@ -9,6 +9,7 @@ import ml.mypals.ryansrenderingkit.shape.minecraftBuiltIn.TextShape;
 import ml.mypals.vectorthree.mc.text.SdfFont;
 import ml.mypals.vectorthree.mc.text.SdfTextRenderer;
 import ml.mypals.vectorthree.mc.text.VanillaText;
+import ml.mypals.vectorthree.mc.render.ShapeExit;
 import ml.mypals.vectorthree.mc.render.TextGlow;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
@@ -21,7 +22,6 @@ import java.util.Arrays;
 import java.util.List;
 
 public final class FontTextShape extends TextShape {
-    /** Pick padding around the text bounds, in text units (1/64 block before scaling). */
     private static final float PICK_PADDING = 1f;
     private static final int[] PICK_INDICES = {0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2};
 
@@ -41,12 +41,15 @@ public final class FontTextShape extends TextShape {
     public FontTextShape(TextSettings settings, Color color, boolean seeThrough) {
         super(Shape.RenderingType.BATCH, transformer -> {}, Vec3.ZERO,
                 Arrays.asList(settings.value().split("\\R", -1)), List.of(color),
-                BillBoardMode.valueOf(settings.billboard()), seeThrough, settings.shadow(), settings.outline());
+                billboard(settings.billboard()), seeThrough, settings.shadow(), settings.outline());
         font = settings.fontOrDefault();
     }
 
-    /** A font setting naming a .ttf/.otf/.ttc file, or a definition backed by one, uses vector3's SDF
-     *  renderer; bitmap fonts stay vanilla. Either way the drawn bounds are kept for picking. */
+    public static BillBoardMode billboard(String id) {
+        for (BillBoardMode mode : BillBoardMode.values()) if (mode.name().equalsIgnoreCase(id)) return mode;
+        return BillBoardMode.ALL;
+    }
+
     @Override
     protected void drawInternal(VertexBuilder builder) {
         SdfFont sdf = SdfFont.get(font);
@@ -54,7 +57,7 @@ public final class FontTextShape extends TextShape {
         if (sdf == null) {
             VanillaText.outlineWidth = outline ? outlineWidth : 1;
             try {
-                super.drawInternal(builder);
+                ShapeExit.portal(() -> super.drawInternal(builder));
                 drawVanillaGlow(builder);
             } finally {
                 VanillaText.outlineWidth = 1;
@@ -71,7 +74,6 @@ public final class FontTextShape extends TextShape {
         lastCamera = Minecraft.getInstance().gameRenderer.mainCamera().position();
     }
 
-    // The same text again into TextGlow's buffer, outlined only when the outline glows and without its shadow.
     private void drawVanillaGlow(VertexBuilder builder) {
         boolean outlineGlows = outline && outlineGlow;
         int strength = Math.min(Math.round(glowStrength * 8), 63);
@@ -89,7 +91,6 @@ public final class FontTextShape extends TextShape {
         }
     }
 
-    /** Same centered layout TextShape uses: 9-unit lines at 1.25× spacing. */
     private float[] vanillaBounds() {
         var mcFont = Minecraft.getInstance().font;
         float width = 0;
@@ -98,7 +99,6 @@ public final class FontTextShape extends TextShape {
         return new float[]{-width / 2f, -halfHeight, width / 2f, halfHeight};
     }
 
-    /** Ray distance to the text's last drawn quad (both faces), or -1 when missed or never drawn. */
     public double hitDistance(RayModelIntersection.Ray ray) {
         if (lastPose == null) return -1;
         float[][] corners = {{minX - PICK_PADDING, minY - PICK_PADDING}, {maxX + PICK_PADDING, minY - PICK_PADDING},

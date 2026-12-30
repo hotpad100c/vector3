@@ -14,15 +14,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.DoubleConsumer;
 
-/**
- * Grows a project's working replay: each new source is appended whole, with Flashback's own ReplayCombiner (which
- * remaps the chunk caches). What is already in the working replay is never rebuilt, and nothing is cut, so clips can
- * later be trimmed back out to their full source without composing again.
- */
 public final class ClipComposer {
     private ClipComposer() {}
 
-    /** Where each new source starts in the grown replay, in the order they are appended. */
     public static Map<String, Integer> layout(int workingTicks, List<String> sources) throws IOException {
         Map<String, Integer> starts = new LinkedHashMap<>();
         int position = workingTicks;
@@ -36,7 +30,6 @@ public final class ClipComposer {
         return starts;
     }
 
-    /** Writes {@code working} followed by {@code sources} to {@code output}, keeping {@code id}. */
     public static void compose(Path working, List<String> sources, UUID id, String name, Path output,
             RegistryAccess registries, DoubleConsumer progress) throws Exception {
         Path work = Files.createTempDirectory(output.getParent(), ".vector3_compose");

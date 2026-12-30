@@ -65,7 +65,6 @@ public final class EntityFields {
 
     private static Map<String, MethodHandle> scanFields(Class<?> type) {
         Map<String, MethodHandle> fields = new LinkedHashMap<>();
-        // An entity's chain stops at Entity; a state object's is its own classes up to Object.
         for (Class<?> current = type; current != null && current != Object.class; current = current.getSuperclass()) {
             for (Field field : current.getDeclaredFields()) {
                 if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic() || fields.containsKey(field.getName())) continue;
@@ -97,7 +96,6 @@ public final class EntityFields {
         return Collections.unmodifiableMap(data);
     }
 
-    /** DATA_HEALTH_ID -> health. */
     private static String dataName(String field) {
         String name = field;
         if (name.startsWith("DATA_")) name = name.substring(5);
@@ -111,7 +109,6 @@ public final class EntityFields {
                 || type == BlockPos.class || Vector3fc.class.isAssignableFrom(type) || Quaternionfc.class.isAssignableFrom(type);
     }
 
-    // Only small state objects that belong with entities: from net.minecraft.world.entity or the entity's own package.
     private static boolean enterable(Class<?> type, Class<?> owner) {
         if (type.isPrimitive() || type.isArray() || type.isInterface() || Entity.class.isAssignableFrom(type)
                 || Iterable.class.isAssignableFrom(type) || Map.class.isAssignableFrom(type)) {

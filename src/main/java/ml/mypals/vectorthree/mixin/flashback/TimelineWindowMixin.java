@@ -1,6 +1,5 @@
 package ml.mypals.vectorthree.mixin.flashback;
 
-import ml.mypals.vectorthree.fb.editor.EditorInput;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -8,11 +7,15 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.moulberry.flashback.editor.ui.windows.TimelineWindow;
 import com.moulberry.flashback.keyframe.KeyframeType;
 import com.moulberry.flashback.playback.ReplayServer;
+import com.moulberry.flashback.record.FlashbackMeta;
+import com.moulberry.flashback.record.ReplayMarker;
 import com.moulberry.flashback.state.EditorScene;
 import com.moulberry.flashback.state.EditorSceneHistoryEntry;
+import ml.mypals.vectorthree.fb.InputHelper;
 import imgui.moulberry90.ImDrawList;
 import imgui.moulberry90.ImGui;
 import imgui.moulberry90.flag.ImGuiHoveredFlags;
+import ml.mypals.vectorthree.fb.clips.ProjectMarkers;
 import ml.mypals.vectorthree.fb.editor.PropertiesWindow;
 import ml.mypals.vectorthree.fb.shape.ShapeManagerWindow;
 import ml.mypals.vectorthree.fb.timeline.ChannelTimeline;
@@ -23,7 +26,6 @@ import ml.mypals.vectorthree.fb.timeline.Timeline;
 import ml.mypals.vectorthree.fb.timeline.TrackTimeline;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -35,12 +37,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.callback.LocalCapture;
 
-/** Flashback's timeline: the injection points only. What they do lives in fb/timeline. */
+import java.util.TreeMap;
+
 @Mixin(value = TimelineWindow.class, remap = false)
 public abstract class TimelineWindowMixin {
-    // Flashback for 26.2 passes GLFW key codes to ImGui.isKeyDown.
-    @Unique private static final int GLFW_KEY_LEFT_CONTROL = 341, GLFW_KEY_LEFT_ALT = 342, GLFW_KEY_RIGHT_ALT = 346;
-
     @Inject(method = "renderInner", at = @At(value = "INVOKE",
             target = "Lcom/moulberry/flashback/editor/ui/ImGuiHelper;beginPopup(Ljava/lang/String;)Z",
             shift = At.Shift.BEFORE))
@@ -59,13 +59,18 @@ public abstract class TimelineWindowMixin {
         return ClipTimeline.bandHeight(totalTrackHeight);
     }
 
-    // Until they are composed, clips can reach past the end of the open replay; the timeline stretches to show them.
     @WrapOperation(method = {"renderInner", "handleClick"}, at = @At(value = "INVOKE",
             target = "Lcom/moulberry/flashback/playback/ReplayServer;getTotalReplayTicks()I"))
     private static int vector3$timelineCoversClips(ReplayServer server, Operation<Integer> original) {
         int total = Math.max(original.call(server), ClipTimeline.end());
         // A project's timeline keeps going past its last clip (the world holds still there), a minute at a time.
-        return ml.mypals.vectorthree.fb.clips.ProjectClock.active() ? total + 1200 : total;
+        return ml.mypals.vectorthree.fb.clips.ProjectClock.open() ? total + 1200 : total;
+    }
+
+    @WrapOperation(method = {"renderInner", "handleKeyPresses", "handleClick"}, at = @At(value = "FIELD",
+            target = "Lcom/moulberry/flashback/record/FlashbackMeta;replayMarkers:Ljava/util/TreeMap;", opcode = Opcodes.GETFIELD))
+    private static TreeMap<Integer, ReplayMarker> vector3$markersOnTimeline(FlashbackMeta meta, Operation<TreeMap<Integer, ReplayMarker>> original) {
+        return ProjectMarkers.onTimeline(original.call(meta));
     }
 
     // Both the drag preview and the drop read this, so a single dragged clip visibly snaps while it moves.
@@ -75,10 +80,10 @@ public abstract class TimelineWindowMixin {
     }
 
     // Flashback previews keyframes while scrubbing the playhead only with Ctrl held; instant preview always does.
-    // renderInner reads Ctrl as ImGui.isKeyDown(GLFW_KEY_LEFT_CONTROL) || ImGui.isKeyDown(GLFW_KEY_RIGHT_CONTROL).
-    @WrapOperation(method = "renderInner", at = @At(value = "INVOKE", target = "Limgui/moulberry90/ImGui;isKeyDown(I)Z"))
+    @WrapOperation(method = "renderInner", at = @At(value = "INVOKE",
+            target = "Limgui/moulberry90/ImGui;isKeyDown(I)Z"))
     private static boolean vector3$scrubWithKeyframes(int key, Operation<Boolean> original) {
-        return original.call(key) || key == GLFW_KEY_LEFT_CONTROL && ShapeManagerWindow.isInstantPreview();
+        return original.call(key) || (key==341 || key==345) && ShapeManagerWindow.isInstantPreview();
     }
 
     // Flashback's keyframe popup becomes the Properties window: begin/end are swapped for the window's, and
@@ -95,7 +100,6 @@ public abstract class TimelineWindowMixin {
         PropertiesPanel.page(totalTicks, () -> original.call(totalTicks));
     }
 
-    // "Custom" joins the interpolation types: choosing it gives the selected keyframes a speed curve.
     @WrapOperation(method = "renderKeyframeOptionsPopup", at = @At(value = "INVOKE", ordinal = 0,
             target = "Lcom/moulberry/flashback/editor/ui/ImGuiHelper;combo(Ljava/lang/String;[I[Ljava/lang/String;)Z"))
     private static boolean vector3$customInterpolation(String label, int[] selected, String[] names,
@@ -118,7 +122,6 @@ public abstract class TimelineWindowMixin {
         PropertiesWindow.end();
     }
 
-    // Keyframes keying only some channels have the lower half of their diamond darkened; hovering lists the channels.
     @Inject(method = "renderKeyframes", at = @At("RETURN"))
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static void vector3$drawPartialKeyframes(float x, float y, float mouseX, int minTicks, float availableTicks,
@@ -177,7 +180,6 @@ public abstract class TimelineWindowMixin {
         TrackTimeline.drawOverlays(x, y, mouseX);
     }
 
-    // Dropping on another row of the same type moves the keyframes there instead of Flashback's in-track move.
     @Inject(method = "releaseGrabbed", at = @At(value = "FIELD", opcode = Opcodes.GETFIELD, ordinal = 0,
             target = "Lcom/moulberry/flashback/editor/ui/windows/TimelineWindow$GrabMovementInfo;grabbedScalePivotTick:I"),
             locals = LocalCapture.CAPTURE_FAILHARD)
@@ -187,15 +189,12 @@ public abstract class TimelineWindowMixin {
     }
 
     // Flashback scales the dragged keyframes about a pivot while Alt is held; Alt now copies, so scaling moves to Ctrl+Alt.
-    // calculateGrabMovementInfo reads Alt as ImGui.isKeyDown(GLFW_KEY_LEFT_ALT) / ImGui.isKeyDown(GLFW_KEY_RIGHT_ALT).
-    @WrapOperation(method = "calculateGrabMovementInfo", at = @At(value = "INVOKE", target = "Limgui/moulberry90/ImGui;isKeyDown(I)Z"))
-    private static boolean vector3$scaleWithCtrlAlt(int key, Operation<Boolean> original) {
-        boolean down = original.call(key);
-        return key == GLFW_KEY_LEFT_ALT || key == GLFW_KEY_RIGHT_ALT ? down && EditorInput.isCtrlDown() : down;
+    @WrapOperation(method = "calculateGrabMovementInfo", at = @At(value = "INVOKE",
+            target = "Limgui/moulberry90/ImGui;isKeyDown(I)Z"))
+    private static boolean vector3$scaleWithCtrlAlt(int key,Operation<Boolean> original) {
+        return original.call(key) && (key!=342 && key!=346 || InputHelper.isCtrlDownRaw());
     }
 
-    // Grabbing a selected track's handle drags the whole selection; Alt leaves a copy of the track behind instead,
-    // and the original is the one being dragged.
     @Inject(method = "renderKeyframeElements", at = @At(value = "FIELD", opcode = Opcodes.PUTSTATIC, shift = At.Shift.AFTER,
             target = "Lcom/moulberry/flashback/editor/ui/windows/TimelineWindow;repositioningKeyframeTrack:I"))
     private static void vector3$copyDraggedTrack(float x, float y, int cursorTicks, int middleX, CallbackInfo ci) {
@@ -215,7 +214,6 @@ public abstract class TimelineWindowMixin {
         return ClipTimeline.belowClips(index);
     }
 
-    // The track list: click or box-select tracks, drag the selection by a handle, Delete removes it.
     @Inject(method = "renderKeyframeElements", at = @At("TAIL"))
     private static void vector3$selectTracks(float panelX, float panelY, int cursorTicks, int middleX, CallbackInfo ci) {
         TrackTimeline.selectTracks(panelX, panelY, middleX);
@@ -241,14 +239,12 @@ public abstract class TimelineWindowMixin {
         ShapeTimeline.afterRender();
     }
 
-    // Inside Flashback's track popup, just above "Clear keyframes".
     @Inject(method = "renderKeyframeElements", at = @At(value = "CONSTANT", args = "stringValue=flashback.clear_keyframes"))
     private static void vector3$trackGroupItems(float x, float y, int cursorTicks, int middleX, CallbackInfo ci,
             @Local(name = "trackIndex") int trackIndex) {
         TrackTimeline.trackPopupItems(trackIndex);
     }
 
-    // Ctrl+Delete: delete the selection and pull everything after it back by the time it took up.
     @WrapOperation(method = "handleKeyPresses", at = @At(value = "INVOKE",
             target = "Lcom/moulberry/flashback/editor/ui/windows/TimelineWindow;removeAllSelectedKeyframes()V"))
     private static void vector3$rippleDelete(Operation<Void> original) {

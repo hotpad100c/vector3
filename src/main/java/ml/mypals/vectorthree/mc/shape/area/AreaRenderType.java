@@ -1,6 +1,5 @@
 package ml.mypals.vectorthree.mc.shape.area;
 
-import ml.mypals.vectorthree.mc.render.Pipelines;
 import ml.mypals.vectorthree.core.Mod;
 import com.mojang.blaze3d.GpuFormat;
 import com.mojang.blaze3d.pipeline.BindGroupLayout;
@@ -11,7 +10,6 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 
 import java.util.Optional;
@@ -72,7 +70,6 @@ final class AreaRenderType {
         return ownCutout;
     }
 
-    /** BlastShape's GPU-skinned block layers (0 solid, 1 cutout, 2 translucent), with core/blast_skin. */
     static RenderType skinned(int layer) {
         if (skinned[layer] == null) {
             RenderPipeline base = layer == 0 ? RenderPipelines.SOLID_BLOCK : layer == 1 ? RenderPipelines.CUTOUT_BLOCK
@@ -89,7 +86,7 @@ final class AreaRenderType {
                 .withTexture("Sampler0", TextureAtlas.LOCATION_BLOCKS)
                 .affectsCrumbling()
                 .createRenderSetup();
-        return RenderType.create(name, setup);
+        return ml.mypals.vectorthree.mixin.minecraft.TypeAccess.create(name, setup);
     }
 
     private static RenderPipeline derive(RenderPipeline base, String name) {
@@ -99,21 +96,37 @@ final class AreaRenderType {
     private static RenderPipeline derive(RenderPipeline base, String name, String vertexShader, BindGroupLayout extra) {
         java.util.List<BindGroupLayout> layouts = new java.util.ArrayList<>(base.getBindGroupLayouts());
         if (extra != null) layouts.add(extra);
-        RenderPipeline.Snippet snippet = Pipelines.snippetOf(base, layouts);
-        return RenderPipelines.register(RenderPipeline.builder(snippet)
+        return ml.mypals.vectorthree.mixin.minecraft.PipelineAccess.register(RenderPipeline.builder(snippetOf(base, layouts))
                 .withLocation(Mod.id("pipeline/" + name))
                 .withVertexShader(Mod.id(vertexShader))
                 .build());
     }
 
+    private static RenderPipeline.Snippet snippetOf(RenderPipeline base, java.util.List<BindGroupLayout> layouts) {
+        return new RenderPipeline.Snippet(Optional.of(base.getVertexShader()), Optional.of(base.getFragmentShader()), Optional.of(base.getShaderDefines()),
+                Optional.of(layouts), base.getColorTargetStates(),
+                base.getColorTargetStates().length, Optional.ofNullable(base.getDepthStencilState()),
+                Optional.of(base.getPolygonMode()), Optional.of(base.isCull()),
+                base.getVertexFormatBindings(), Optional.of(base.getPrimitiveTopology()));
+    }
+
     /**
-     * Vanilla's own glow/outline RenderType — the same one that outlines glowing mobs. Its pipeline
-     * (RenderPipelines.OUTLINE_CULL/NO_CULL) uses DefaultVertexFormat.POSITION_TEX_COLOR, not the
-     * richer block format the solid/cutout/translucent pipelines above use, so this needs its own
-     * bake (see AreaBaker's outline output) rather than reusing those buffers.
+     * Vanilla's outline RenderType (the one glowing mobs use) with a fragment shader that keeps the vertex
+     * alpha; the area_entity_outline post chain turns that alpha into the outline's opacity. Its
+     * POSITION_TEX_COLOR format needs AreaBaker's separate outline bake.
      */
     static RenderType getOutline() {
-        if (outlineType == null) outlineType = RenderTypes.outline(TextureAtlas.LOCATION_BLOCKS);
+        if (outlineType == null) {
+            RenderPipeline base = RenderPipelines.OUTLINE_NO_CULL;
+            RenderPipeline pipeline = ml.mypals.vectorthree.mixin.minecraft.PipelineAccess.register(RenderPipeline.builder(snippetOf(base, base.getBindGroupLayouts()))
+                    .withLocation(Mod.id("pipeline/area_outline"))
+                    .withFragmentShader(Mod.id("core/area_outline"))
+                    .build());
+            outlineType = ml.mypals.vectorthree.mixin.minecraft.TypeAccess.create("vector3_area_outline", RenderSetup.builder(pipeline)
+                    .withTexture("Sampler0", TextureAtlas.LOCATION_BLOCKS)
+                    .setOutline(RenderSetup.OutlineProperty.IS_OUTLINE)
+                    .createRenderSetup());
+        }
         return outlineType;
     }
 }

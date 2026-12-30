@@ -3,13 +3,19 @@ package ml.mypals.vectorthree.mixin.flashback;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.moulberry.flashback.exporting.ExportJob;
+import com.moulberry.flashback.ext.MinecraftExt;
+import net.minecraft.client.Minecraft;
 import com.moulberry.flashback.state.EditorState;
+import ml.mypals.vectorthree.core.clips.Holds;
 import ml.mypals.vectorthree.core.loop.Loop;
+import ml.mypals.vectorthree.fb.clips.ProjectClock;
 import ml.mypals.vectorthree.fb.loop.LoopKeyframeType;
 import ml.mypals.vectorthree.fb.skip.SkipKeyframeType;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,11 +23,18 @@ import java.util.NavigableMap;
 
 @Mixin(value = ExportJob.class, remap = false)
 public class ExportJobSkipMixin {
+    // A paused 0.43.6 editor won't otherwise re-evaluate its own tracks after the last export frame.
+    @Inject(method = "run", at = @At("RETURN"))
+    private void vector3$restorePreview(CallbackInfo ci) {
+        ((MinecraftExt) Minecraft.getInstance()).flashback$applyKeyframes();
+    }
+
     @WrapOperation(method = "doExport", at = @At(value = "INVOKE",
             target = "Lcom/moulberry/flashback/exporting/ExportJob;calculateTicks(Lcom/moulberry/flashback/state/EditorState;IID)Ljava/util/List;"))
     private List<?> vector3$skipFrames(EditorState editorState, int startTick, int endTick, double fps,
             Operation<List<?>> original) {
         List<?> ticks = original.call(editorState, startTick, endTick, fps);
+        vector3$holdClient(ticks, startTick);
         List<Loop.Scope> loops = LoopKeyframeType.scopes(editorState);
         if (!loops.isEmpty()) ticks = vector3$loop(ticks, loops, editorState, startTick, endTick, fps, original);
         NavigableMap<Integer, Integer> scopes = SkipKeyframeType.scopes(editorState);
@@ -60,6 +73,17 @@ public class ExportJobSkipMixin {
         }
         while (index < ticks.size()) vector3$add(result, ticks.get(index++), 0, offset);
         return result;
+    }
+
+    @Unique
+    private static void vector3$holdClient(List<?> ticks, int startTick) {
+        Holds holds = ProjectClock.holds();
+        if (holds.isEmpty() || !ProjectClock.active()) return;
+        for (Object info : ticks) {
+            ExportTickInfoAccessor accessor = (ExportTickInfoAccessor) info;
+            double lag = holds.clientLag(startTick + accessor.vector3$serverTick(), startTick);
+            if (lag > 0) accessor.vector3$setClientTick(Math.max(0, accessor.vector3$clientTick() - lag));
+        }
     }
 
     @Unique

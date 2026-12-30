@@ -30,7 +30,6 @@ import net.minecraft.client.resources.language.I18n;
 public final class ClipTimeline {
     private ClipTimeline() {}
 
-    // Every track row is laid out from contentY, so moving it down frees a band above the top track for the Clips track.
     public static float band(float contentY) {
         if (Timeline.scene() == null) return contentY;
         return contentY + ClipProject.updateBand(Timeline.scene(), ImGui.getTextLineHeightWithSpacing() + ImGui.getStyle().getItemSpacingY());
@@ -42,12 +41,10 @@ public final class ClipTimeline {
 
     static boolean clipsDirty;
 
-    /** The last tick any clip reaches; the timeline stretches to it until the clips are composed. */
     public static int end() {
         return clipsEnd;
     }
 
-    /** Both the drag preview and the drop read the grab movement, so a single dragged clip visibly snaps while it moves. */
     public static void snapMovement(Object result) {
         if (Timeline.scene() == null || !(result instanceof GrabMovementInfoAccessor movement)) return;
         int delta = movement.vector3$delta(), snapped = snappedClipDelta(delta, movement.vector3$scalePivot());
@@ -57,7 +54,6 @@ public final class ClipTimeline {
 
     static int snapGuide = -1;
 
-    // The dragged clips' outer edges snap onto the nearest edge of a clip that isn't being dragged, or the playhead.
     public static int snappedClipDelta(int delta, int pivot) {
         snapGuide = -1;
         if (pivot >= 0 || Timeline.selected().isEmpty()) return delta;
@@ -108,7 +104,6 @@ public final class ClipTimeline {
         return snapped != Integer.MIN_VALUE && Math.abs(snapped - start) <= threshold ? Math.max(-tick, snapped - tick) : delta;
     }
 
-    /** A line at the tick the dragged clips just snapped to. */
     public static void drawSnapGuide() {
         if (snapGuide < 0 || !ImGui.isMouseDown(0)) {
             snapGuide = -1;
@@ -118,7 +113,6 @@ public final class ClipTimeline {
         ImGui.getForegroundDrawList().addLine(x, Timeline.y(), x, Timeline.y() + Timeline.height(), 0xFF40D0FF, 2);
     }
 
-    /** The timeline tick of the audio beat nearest {@code tick} (ignoring the audio keyframe at {@code ignore}), or MIN_VALUE. */
     public static int nearestBeat(int tick, int ignore) {
         int best = Integer.MIN_VALUE;
         for (KeyframeTrack track : Timeline.scene().keyframeTracks) {
@@ -138,7 +132,6 @@ public final class ClipTimeline {
         return best;
     }
 
-    /** After keyframes are dropped: clips that now overlap the dropped ones are pushed right. */
     public static void pushClipsAside() {
         if (Timeline.scene() == null || trimTrack >= 0) return;
         for (int row = 0; row < Timeline.scene().keyframeTracks.size(); row++) {
@@ -178,7 +171,6 @@ public final class ClipTimeline {
         return track.keyframeType == ClipKeyframeType.INSTANCE || track.keyframeType == AudioKeyframeType.INSTANCE;
     }
 
-    // Clips and audio, as in DaVinci: drag an edge to trim, middle-click to cut in two.
     public static void clipEdges(float x, float rowsY, float lineHeight) {
         hoverTrack = -1;
         hoverTick = -1;
@@ -228,7 +220,6 @@ public final class ClipTimeline {
         trimStartX = Timeline.mouseX();
     }
 
-    /** The start or end of another media keyframe on {@code track} nearest {@code tick}, or {@code tick} itself. */
     public static int snapOnTrack(KeyframeTrack track, int tick, int ignore) {
         int best = track.keyframeType == ClipKeyframeType.INSTANCE ? 0 : tick;
         for (Map.Entry<Integer, Keyframe> entry : track.keyframesByTick.entrySet()) {
@@ -301,7 +292,6 @@ public final class ClipTimeline {
         }
     }
 
-    /** The blade: the media keyframe at {@code tick} becomes two meeting at {@code at}. */
     public static void split(int row, int tick, int at) {
         KeyframeTrack track = Timeline.scene().keyframeTracks.get(row);
         Keyframe keyframe = track.keyframesByTick.get(tick);
@@ -322,7 +312,6 @@ public final class ClipTimeline {
 
     public static void handleClips() {
         drawSnapGuide();
-        // Ctrl+B cuts every clip and audio keyframe under the playhead.
         if (!ImGui.getIO().getWantTextInput() && ImGui.getIO().getKeyCtrl() && ImGui.isKeyPressed(ImGuiKey.B, false)) {
             int cursor = TimelineWindow.getCursorTick();
             for (int row = 0; row < Timeline.scene().keyframeTracks.size(); row++) {

@@ -15,7 +15,6 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** Editor switches that belong to the user rather than to a replay, kept in {@code config/vector3/preferences.json}. */
 public final class Preferences {
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("vector3").resolve("preferences.json");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();

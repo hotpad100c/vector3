@@ -1,6 +1,5 @@
 package ml.mypals.vectorthree.fb.camera;
 
-import ml.mypals.vectorthree.fb.editor.EditorInput;
 import com.moulberry.flashback.editor.SelectedKeyframes;
 import com.moulberry.flashback.editor.ui.ReplayUI;
 import com.moulberry.flashback.keyframe.Keyframe;
@@ -38,11 +37,6 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
 
-/**
- * Draws every camera keyframe track and every shape's keyframes as a path in the viewport: a line through samples
- * taken every N ticks, small dots at the samples and a big dot at each keyframe. Right-clicking a keyframe dot selects
- * that keyframe, which opens its gizmo and the Properties window.
- */
 public final class MotionPaths {
     private static final Color CAMERA_COLOR = new Color(80, 200, 255, 230);
     private static final Color SHAPE_COLOR = new Color(255, 170, 60, 230);
@@ -203,7 +197,6 @@ public final class MotionPaths {
         return dot;
     }
 
-    // Sample dots past the cap are dropped, evenly, so a long path is thinned rather than cut off.
     private static void trimDots(List<Dot> samples) {
         int over = dots.size() - MAX_DOTS;
         if (over <= 0 || samples.isEmpty()) return;
@@ -264,7 +257,7 @@ public final class MotionPaths {
         if (hovered != null) {
             ImGui.setTooltip(I18n.get("vector3.motion_path.tooltip", hovered.tick()));
             if (ImGui.isMouseClicked(1)) {
-                EditorInput.ungrab();
+                ReplayUI.imguiGlfw.ungrab();
                 select(hovered);
             }
         }

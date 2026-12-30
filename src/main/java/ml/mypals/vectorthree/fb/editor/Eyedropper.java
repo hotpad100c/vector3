@@ -49,17 +49,14 @@ public final class Eyedropper {
 
     private Eyedropper() {}
 
-    /** Draws the button on the current line; returns the entity picked this frame, if any. */
     public static @Nullable UUID entity(String id) {
         return button(id, Kind.ENTITY) instanceof Entity entity ? entity.getUUID() : null;
     }
 
-    /** Draws the button on the current line; returns the shape picked this frame, if any. */
     public static @Nullable String shape(String id) {
         return button(id, Kind.SHAPE) instanceof String shapeId ? shapeId : null;
     }
 
-    /** Called once per frame after the UI: drops the highlight box once no picker drew it. */
     public static void endFrame() {
         if (box != null && boxFrame != ImGui.getFrameCount()) {
             box.discard();

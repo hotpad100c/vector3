@@ -27,18 +27,11 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * Bloom for text: glowing text is drawn a second time into an HDR buffer, which goes down a mip chain and
- * back up, then is added onto the main target once per frame. The spread picks how deep the chain reaches,
- * continuously between levels. Each spread (in quarter steps) keeps its own buffers.
- */
 public final class TextGlow {
     public static final GpuFormat FORMAT = GpuFormat.RGBA16_FLOAT;
     private static final int IDLE_FRAMES_BEFORE_FREE = 5;
     private static final int LEVELS = 7;
-    // How much of the wider level each upsample keeps; lower keeps the glow tighter to the text.
     private static final float SCATTER = 0.7f;
-    // Spread 1 is a glow radius of about this many pixels at 1080p.
     private static final float PIXELS_PER_SPREAD = 6;
 
     private static final class Layer {
@@ -84,15 +77,18 @@ public final class TextGlow {
         int key = Math.max(1, Math.round(spread * 4));
         Layer previous = routing;
         routing = LAYERS.computeIfAbsent(key, k -> new Layer(k / 4f));
-        IrisBypassTarget.beginIrisBypass();
         routeDepth++;
         try {
-            draw.run();
+            ShapeExit.portal(draw);
         } finally {
             routeDepth--;
-            IrisBypassTarget.endIrisBypass();
             routing = previous;
         }
+    }
+
+    public static boolean accepts(RenderPipeline pipeline) {
+        var targets = pipeline.getColorTargetStates();
+        return targets.length == 1 && targets[0] != null && targets[0].format() == FORMAT;
     }
 
     public static RenderTarget prepareForDraw() {
@@ -194,7 +190,7 @@ public final class TextGlow {
     }
 
     private static RenderPipeline screenPass(String name, BindGroupLayout layout, ColorTargetState target) {
-        return RenderPipelines.register(RenderPipeline.builder()
+        return ml.mypals.vectorthree.mixin.minecraft.PipelineAccess.register(RenderPipeline.builder()
                 .withLocation(Mod.id("pipeline/text_glow_" + name))
                 .withVertexShader("core/screenquad")
                 .withFragmentShader(Mod.id("post/glow_" + name))

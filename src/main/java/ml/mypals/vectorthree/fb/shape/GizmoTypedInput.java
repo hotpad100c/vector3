@@ -1,37 +1,32 @@
 package ml.mypals.vectorthree.fb.shape;
 
-import ml.mypals.vectorthree.fb.editor.EditorInput;
 import imgui.moulberry90.ImGui;
+import com.mojang.blaze3d.platform.InputConstants;
 import imgui.moulberry90.flag.ImGuiKey;
 import net.minecraft.client.resources.language.I18n;
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayDeque;
 
-/**
- * Typed values for any viewport gizmo, as in Blender: G / R / B, then an axis and a number (G X 1.5 moves 1.5 along
- * X, R Z 90 turns 90 degrees, B 2 scales by 2). Enter or a click applies it, Esc or a right click cancels, and
- * Backspace takes the last key back (an axis returns to the one before it). The gizmo only says what a typed value
- * does to what it edits, through {@link Target}.
- */
 public final class GizmoTypedInput {
+    // GLFW's key codes (LWJGL's GLFW class is not on the compile classpath).
+    private static final class GLFW {
+        static final int GLFW_KEY_X = 88, GLFW_KEY_Y = 89, GLFW_KEY_Z = 90, GLFW_KEY_0 = 48, GLFW_KEY_KP_0 = 320,
+                GLFW_KEY_PERIOD = 46, GLFW_KEY_KP_DECIMAL = 330, GLFW_KEY_MINUS = 45, GLFW_KEY_KP_SUBTRACT = 333,
+                GLFW_KEY_BACKSPACE = 259, GLFW_KEY_ESCAPE = 256, GLFW_KEY_ENTER = 257, GLFW_KEY_KP_ENTER = 335;
+    }
+
     public enum Axis { NONE, X, Y, Z }
 
     public interface Target {
-        /** What is being edited; the input is cancelled when this changes. */
         Object identity();
 
-        /** A gesture starts: remember the starting state. */
         void begin();
 
-        /** Show {@code value} along {@code axis} (NONE for none) for {@code mode} (MOVE, ROTATE or SCALE), from the starting state. */
         void preview(GizmoMode mode, Axis axis, double value);
 
-        /** Back to the starting state. */
         void restore();
 
-        /** Keep the last preview. */
         void commit();
     }
 
@@ -40,7 +35,7 @@ public final class GizmoTypedInput {
     // Read from GLFW directly, like the G / R / B keys: ImGui is only fed the keyboard while one of its own windows
     // has focus, so it misses keys pressed right after clicking the viewport.
     private static boolean pressed(int key) {
-        boolean down = EditorInput.isKeyDown(key);
+        boolean down = InputConstants.isKeyDown(net.minecraft.client.Minecraft.getInstance().getWindow(), key);
         boolean wasDown = down ? !HELD.add(key) : HELD.remove(key);
         return down && !wasDown;
     }
@@ -48,7 +43,6 @@ public final class GizmoTypedInput {
     private GizmoMode mode;
     private Axis axis = Axis.NONE;
     private final StringBuilder text = new StringBuilder();
-    // What each key did, newest first, so Backspace can take them back one at a time.
     private final ArrayDeque<Object> history = new ArrayDeque<>();
     private Target target;
     private Object identity;
@@ -58,10 +52,6 @@ public final class GizmoTypedInput {
         return mode != null;
     }
 
-    /**
-     * Once per frame. {@code target} is null when the gizmo has nothing selected or is being dragged, which
-     * cancels a running input.
-     */
     public void frame(boolean inViewport, @Nullable Target target) {
         if (target == null) {
             end(false);
@@ -76,7 +66,6 @@ public final class GizmoTypedInput {
             this.target = target;
             identity = target.identity();
             target.begin();
-            // Keys held while the mode key went down must not count as typed.
             drain();
         }
         boolean typing = mode != null && inViewport && !ImGui.getIO().getWantTextInput();

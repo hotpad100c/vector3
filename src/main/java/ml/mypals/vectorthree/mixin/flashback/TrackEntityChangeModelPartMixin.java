@@ -31,7 +31,6 @@ public class TrackEntityChangeModelPartMixin implements ModelPartHolder {
     @Override public boolean vector3$followPartRotation() { return vector3$followPartRotation; }
     @Override public void vector3$setFollowPartRotation(boolean follow) { vector3$followPartRotation = follow; }
 
-    // Not blended: the part switches halfway, like the tracked entity.
     @Inject(method = "interpolate", at = @At("RETURN"))
     private void vector3$interpolateModelPart(KeyframeChange other, double amount, CallbackInfoReturnable<KeyframeChange> cir) {
         if (!(cir.getReturnValue() instanceof ModelPartHolder result)) return;

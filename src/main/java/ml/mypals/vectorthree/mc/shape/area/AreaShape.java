@@ -1,6 +1,5 @@
 package ml.mypals.vectorthree.mc.shape.area;
 
-import ml.mypals.vectorthree.mc.render.PreparedDraws;
 import ml.mypals.vectorthree.core.shape.area.AreaOptions;
 
 import ml.mypals.vectorthree.core.Mod;
@@ -19,6 +18,7 @@ import ml.mypals.vectorthree.core.shape.point.ShapePoint;
 import ml.mypals.vectorthree.core.shape.ShapeState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.StagedVertexBuffer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
@@ -27,6 +27,7 @@ import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Util;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -37,17 +38,18 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 import java.awt.Color;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.function.BooleanSupplier;
 
 
 public class AreaShape extends Shape implements EmptyMesh {
     protected final AreaGpuMesh solidMesh = new AreaGpuMesh();
     protected final AreaGpuMesh cutoutMesh = new AreaGpuMesh();
     protected final AreaTranslucentGpuMesh translucentMesh = new AreaTranslucentGpuMesh();
-    // CPU-side, not a GPU mesh — see AreaBaker.Result's javadoc for why.
     private List<AreaBaker.OutlineVertex> outlineVertices = List.of();
     protected final String shapeId;
     protected int blockCount;
@@ -58,16 +60,35 @@ public class AreaShape extends Shape implements EmptyMesh {
     private Vec3 sourceCenter = Vec3.ZERO;
     private final Matrix4d localTransform = new Matrix4d();
     private final Matrix4d parentTransform = new Matrix4d();
-    // Source-region world coordinates to destination world coordinates.
     private final Matrix4d destTransform = new Matrix4d();
     protected List<BlockEntity> blockEntities = List.of();
     private AABB sourceBounds;
     private AreaOptions options = AreaOptions.DEFAULT;
     private boolean projectionShown;
+    private boolean suppressSource = true;
     private float projectionAlpha = 1.0f;
     private AreaProjection.Projection projection;
-    // On the UI layer only the baked copy is drawn, flat on the screen; the source region stays in the world.
     private boolean screen;
+    private final ArrayDeque<FinishedBuild> finishedBuilds = new ArrayDeque<>();
+    private boolean discarded;
+    private volatile int buildGeneration;
+    private Boolean meshExtended;
+
+    /**
+     * One bake of the region: prepared on the main thread, built on a worker from a snapshot, then applied on the
+     * render thread if no newer bake was started meanwhile. Closed last in every case.
+     */
+    protected interface ContentBuild {
+        /** False when {@code stale} turned true first. */
+        boolean build(AreaSnapshot region, BooleanSupplier stale);
+
+        void apply();
+
+        default void close() {}
+    }
+
+    private record FinishedBuild(int generation, ContentBuild build, BlockPos min, BlockPos max, boolean extended,
+            boolean built) {}
 
     public AreaShape(ShapeState state, Color color, boolean seeThrough) {
         super(RenderingType.BATCH, transformer -> {}, color, Vec3.ZERO, seeThrough);
@@ -91,6 +112,11 @@ public class AreaShape extends Shape implements EmptyMesh {
         options = AreaOptions.orDefault(state.areaOptions());
         screen = state.screen();
         projectionShown = state.visible() && ((state.color() >>> 24) & 0xFF) > 0;
+        if (suppressSource != state.visible()) {
+            suppressSource = state.visible();
+            if (!suppressSource) AreaSuppression.clear(shapeId);
+            else if (sourceBounds != null) rebakeRegion();
+        }
         projectionAlpha = ((state.color() >>> 24) & 0xFF) / 255.0f;
         publishProjection();
     }
@@ -107,12 +133,10 @@ public class AreaShape extends Shape implements EmptyMesh {
         return sourceCenter;
     }
 
-    /** Source-region world coordinates to destination world coordinates. */
     protected Matrix4d destTransform() {
         return new Matrix4d(destTransform);
     }
 
-    /** What the meshes' coordinates are relative to, in source-region world coordinates. */
     protected Matrix4d meshToSource() {
         return new Matrix4d();
     }
@@ -121,7 +145,6 @@ public class AreaShape extends Shape implements EmptyMesh {
         destTransform.set(parentTransform).mul(localTransform).translate(-sourceCenter.x, -sourceCenter.y, -sourceCenter.z);
     }
 
-    /** Tells the entity/particle mixins where this area carries its source region's contents. */
     private void publishProjection() {
         boolean wanted = !screen && sourceBounds != null && projectionShown
                 && (options.projectEntities() || options.projectParticles());
@@ -162,27 +185,102 @@ public class AreaShape extends Shape implements EmptyMesh {
     private void rebakeRegion() {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) return;
-        bakedExtended = irisExtendsNow();
-        drawFailed = false;
-        blockEntityDrawFailed = false;
-        bakeContent(level, bakedMin, bakedMax);
-        AreaSuppression.set(shapeId, bakedMin, bakedMax);
+        boolean extended = irisExtendsNow();
+        bakedExtended = extended;
+        int generation = ++buildGeneration;
+        BlockPos min = bakedMin, max = bakedMax;
+        ContentBuild build = prepareContent();
+        AreaSnapshot snapshot;
+        try {
+            snapshot = new AreaSnapshot(level, min, max);
+        } catch (RuntimeException exception) {
+            build.close();
+            throw exception;
+        }
+        BooleanSupplier stale = () -> generation != buildGeneration;
+        Util.backgroundExecutor().forName("vector3_area_build").execute(() -> {
+            boolean built = false;
+            try {
+                built = !stale.getAsBoolean() && build.build(snapshot, stale);
+            } catch (Exception exception) {
+                Mod.LOGGER.warn("AreaShape build failed", exception);
+            } finally {
+                finishBuild(new FinishedBuild(generation, build, min, max, extended, built));
+            }
+        });
     }
 
-    protected void bakeContent(ClientLevel level, BlockPos min, BlockPos max) {
-        AreaBaker.Result result = new AreaBaker().bake(level, min, max);
-        solidMesh.upload(result.solidMesh());
-        cutoutMesh.upload(result.cutoutMesh());
-        translucentMesh.upload(result.translucentMesh());
-        outlineVertices = result.outlineVertices();
-        blockCount = result.blockCount();
-        blockEntities = result.blockEntities();
+    private void finishBuild(FinishedBuild finished) {
+        synchronized (finishedBuilds) {
+            if (!discarded) {
+                finishedBuilds.add(finished);
+                return;
+            }
+        }
+        finished.build().close();
     }
 
-    /** Once per level frame, drawn or not: a subclass keeps its editor overlays up to date here. */
+    private void applyFinishedBuilds() {
+        while (true) {
+            FinishedBuild finished;
+            synchronized (finishedBuilds) {
+                finished = finishedBuilds.poll();
+            }
+            if (finished == null) return;
+            try {
+                if (finished.built() && finished.generation() == buildGeneration) {
+                    finished.build().apply();
+                    meshExtended = finished.extended();
+                    drawFailed = false;
+                    blockEntityDrawFailed = false;
+                    if (suppressSource) AreaSuppression.set(shapeId, finished.min(), finished.max());
+                }
+            } finally {
+                finished.build().close();
+            }
+        }
+    }
+
+    protected ContentBuild prepareContent() {
+        AreaBaker baker = new AreaBaker();
+        return new ContentBuild() {
+            private AreaBaker.Result result;
+
+            @Override
+            public boolean build(AreaSnapshot region, BooleanSupplier stale) {
+                result = baker.bake(region, region.min(), region.max(), stale);
+                return result != null;
+            }
+
+            @Override
+            public void apply() {
+                solidMesh.upload(result.solidMesh());
+                cutoutMesh.upload(result.cutoutMesh());
+                translucentMesh.upload(result.translucentMesh());
+                outlineVertices = result.outlineVertices();
+                blockCount = result.blockCount();
+                blockEntities = result.blockEntities();
+            }
+
+            @Override
+            public void close() {
+                if (result != null) {
+                    if (result.solidMesh() != null) result.solidMesh().close();
+                    if (result.cutoutMesh() != null) result.cutoutMesh().close();
+                    if (result.translucentMesh() != null) result.translucentMesh().close();
+                }
+                baker.close();
+            }
+        };
+    }
+
+    // A mesh widened for Iris (or not) only suits draws made in that same state, until its rebake lands.
+    protected boolean meshFormatCurrent() {
+        return meshExtended == null || meshExtended == irisExtendsNow();
+    }
+
     protected void editorFrame() {}
 
-    /** Runs before each draw is prepared; a subclass may rebuild its meshes here. */
     protected void beforePrepare() {}
 
     protected boolean hasContent() {
@@ -225,13 +323,14 @@ public class AreaShape extends Shape implements EmptyMesh {
     }
 
     private void drawOnScreen() {
+        applyFinishedBuilds();
         if (AreaSuppression.consumeDirty(shapeId) || (bakedExtended != null && bakedExtended != irisExtendsNow())) {
             rebakeRegion();
         }
         if (baseColor.getAlpha() == 0) return;
         beforePrepare();
         Matrix4f model = ScreenLayer.origin().mul(new Matrix4f(new Matrix4d(destTransform).mul(meshToSource())));
-        if (hasContent() && !drawFailed) {
+        if (hasContent() && !drawFailed && meshFormatCurrent()) {
             drawSafely(() -> {
                 // No fog on the UI layer: a zero fog transform puts every vertex at distance 0.
                 prepareMesh(model, new Matrix4f().zero(), !IrisCompat.isPackInUse());
@@ -263,6 +362,7 @@ public class AreaShape extends Shape implements EmptyMesh {
     }
 
     public void submitFrame(SubmitNodeCollector collector, CameraRenderState camera) {
+        applyFinishedBuilds();
         editorFrame();
         if (!enabled() || screen) return;
         if (AreaSuppression.consumeDirty(shapeId) || (bakedExtended != null && bakedExtended != irisExtendsNow())) {
@@ -271,7 +371,7 @@ public class AreaShape extends Shape implements EmptyMesh {
         if (baseColor.getAlpha() == 0) return;
         beforePrepare();
         Matrix4f model = destinationModel(camera.pos);
-        if (hasContent() && !drawFailed) {
+        if (hasContent() && !drawFailed && meshFormatCurrent()) {
             try {
                 prepareMesh(model, model, !IrisCompat.isPackInUse());
                 PREPARED.add(this);
@@ -357,13 +457,18 @@ public class AreaShape extends Shape implements EmptyMesh {
 
     private static void reserveSequentialIndices(AreaGpuMesh mesh) {
         if (mesh.isEmpty()) return;
-        PreparedDraws.reserveSequential(mesh.topology(), mesh.indexCount());
+        var sequentialIndices = RenderSystem.getSequentialBuffer(mesh.topology());
+        sequentialIndices.getBuffer(mesh.indexCount());
+
     }
 
     protected static PreparedRenderType withTransform(RenderType renderType, GpuBufferSlice transform) {
-        return PreparedDraws.withTransform(renderType.prepare(), transform);
+        PreparedRenderType prepared = renderType.prepare();
+        return new PreparedRenderType(prepared.pipeline(), prepared.outputTarget(), transform,
+                prepared.scissorState(), prepared.textures());
     }
 
+    public static boolean hasPrepared(){return !PREPARED.isEmpty();}
     public static void drawPreparedOpaque(RenderPass pass) {
         for (AreaShape area : PREPARED) {
             if (!area.frameTranslucent) area.drawSafely(() -> area.drawOpaqueMeshes(pass));
@@ -382,25 +487,13 @@ public class AreaShape extends Shape implements EmptyMesh {
 
     public static void drawPreparedTranslucent() {
         if (PREPARED.isEmpty()) return;
-        try (RenderPass pass = mainPass("vector3_area")) {
+        RenderTarget target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                () -> "vector3_area", target.getColorTextureView(), Optional.empty(),
+                target.useDepth ? target.getDepthTextureView() : null, OptionalDouble.empty())) {
+            RenderSystem.bindDefaultUniforms(pass);
             drawPreparedTranslucent(pass);
         }
-    }
-
-    public static void drawPreparedOpaque() {
-        if (PREPARED.stream().allMatch(area -> area.frameTranslucent)) return;
-        try (RenderPass pass = mainPass("vector3_area_opaque")) {
-            drawPreparedOpaque(pass);
-        }
-    }
-
-    private static RenderPass mainPass(String label) {
-        RenderTarget target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-        RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> label, target.getColorTextureView(), Optional.empty(),
-                target.useDepth ? target.getDepthTextureView() : null, OptionalDouble.empty());
-        RenderSystem.bindDefaultUniforms(pass);
-        return pass;
     }
 
     private void drawSafely(Runnable draw) {
@@ -415,8 +508,9 @@ public class AreaShape extends Shape implements EmptyMesh {
 
     protected void drawTranslucentMesh(RenderPass pass) {
         if (frameTranslucentMesh == null) return;
-        PreparedDraws.draw(pass, frameTranslucentMesh, translucentMesh.vertexBuffer(), translucentMesh.indexBuffer(),
-                translucentMesh.indexType(), 0, 0, translucentMesh.indexCount(), translucentMesh.topology());
+        ml.mypals.vectorthree.mc.Draw26.draw(frameTranslucentMesh, translucentMesh.vertexBuffer(),
+                translucentMesh.indexBuffer(), translucentMesh.indexType(), 0, 0, translucentMesh.indexCount(),
+                translucentMesh.topology(), pass);
     }
 
     protected void drawOpaqueMeshes(RenderPass pass) {
@@ -425,17 +519,17 @@ public class AreaShape extends Shape implements EmptyMesh {
     }
 
     private static void drawSequential(RenderPass pass, PreparedRenderType prepared, AreaGpuMesh mesh) {
-        PreparedDraws.draw(pass, prepared, mesh.vertexBuffer(), null, null, 0, 0, mesh.indexCount(), mesh.topology());
+        ml.mypals.vectorthree.mc.Draw26.draw(prepared, mesh.vertexBuffer(), null,
+                RenderSystem.getSequentialBuffer(mesh.topology()).type(), 0, 0, mesh.indexCount(), mesh.topology(), pass);
     }
 
-    /** Whether this shape has outline content to contribute this frame; checked by AreaOutlineSubmitMixin. */
     public boolean hasOutline() {
-        return !screen && outlineEnabled && !outlineVertices.isEmpty();
+        return !screen && outlineEnabled && outlineColor.w() > 0 && !outlineVertices.isEmpty();
     }
 
     /**
-     * Resubmits the outline geometry through vanilla's own SubmitNodeStorage — the outline pipeline is
-     * vanilla's glow/entity-outline RenderType, which only composites for geometry collected this way
+     * Resubmits the outline geometry through vanilla's own SubmitNodeStorage — the outline RenderType
+     * writes into vanilla's entity-outline target, which only composites for geometry collected this way
      * (see AreaOutlineSubmitMixin); this shape's own manual RenderPass (used for solid/cutout/
      * translucent above) can't reach it. Called once per frame, per AreaShape with outline enabled, by
      * that mixin — not from drawInternal.
@@ -459,6 +553,14 @@ public class AreaShape extends Shape implements EmptyMesh {
 
     @Override
     public void discard() {
+        List<FinishedBuild> pending;
+        synchronized (finishedBuilds) {
+            discarded = true;
+            pending = new ArrayList<>(finishedBuilds);
+            finishedBuilds.clear();
+        }
+        buildGeneration++;
+        for (FinishedBuild finished : pending) finished.build().close();
         PREPARED.remove(this);
         AreaSuppression.clear(shapeId);
         AreaProjection.clear(shapeId);

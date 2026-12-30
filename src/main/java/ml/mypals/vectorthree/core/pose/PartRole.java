@@ -2,7 +2,6 @@ package ml.mypals.vectorthree.core.pose;
 
 import java.util.Locale;
 
-/** What a model part is, as far as its name says (head, arm, a hat or nose that goes with another part, ...). */
 public enum PartRole {
     HEAD, TORSO, ARM, LEG, WING, TAIL, ATTACHMENT, OTHER;
 

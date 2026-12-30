@@ -2,7 +2,6 @@ package ml.mypals.vectorthree.core.expression.lang;
 
 import java.util.List;
 
-/** One evaluation of a program: its let locals, around the scope it runs in. */
 final class Frame implements Scope {
     private final Scope outer;
     final Value[] locals;

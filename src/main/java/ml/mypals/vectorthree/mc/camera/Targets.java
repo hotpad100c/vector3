@@ -11,7 +11,6 @@ import org.joml.Vector3f;
 public final class Targets {
     private Targets() {}
 
-    /** Where the target is, or null when its entity or shape isn't loaded. */
     public static @Nullable Vec3 resolve(Target target, float partialTick) {
         return switch (target.kind()) {
             case POSITION -> new Vec3(target.x(), target.y(), target.z());

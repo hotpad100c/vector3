@@ -11,7 +11,6 @@ import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** The icon.png Flashback saves in every replay, as a texture. */
 public record CoverTexture(DynamicTexture texture, float aspect) {
     public GpuTextureView view() {
         return texture.getTextureView();

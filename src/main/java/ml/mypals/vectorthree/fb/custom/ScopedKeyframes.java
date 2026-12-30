@@ -9,16 +9,11 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 
-/**
- * Keyframes that act from one keyframe until the next, stopped by a keyframe marked as ending the
- * scope (Look To, Dolly Zoom). The value is blended from a keyframe toward the next one.
- */
 public final class ScopedKeyframes {
     public record Segment<T>(T from, T to, float amount) {}
 
     private ScopedKeyframes() {}
 
-    /** The segment {@code tick} falls in, eased by the keyframes' interpolation, or null outside any scope. */
     public static <T> @Nullable Segment<T> segment(TreeMap<Integer, Keyframe> keyframes, float tick, Predicate<T> endsScope) {
         Map.Entry<Integer, Keyframe> start = keyframes.floorEntry((int) Math.floor(tick));
         if (start == null) return null;
@@ -32,7 +27,6 @@ public final class ScopedKeyframes {
         return new Segment<>(from, CustomKeyframeType.valueOf(end.getValue()), amount);
     }
 
-    /** Draws a scope as a bar to the next keyframe and scope ends as hollow squares; see CustomKeyframeType. */
     public static boolean draw(boolean endsScope, ImDrawList drawList, int size, float x, float y, int colour,
             float ticksPerPixel, float minX, float maxX, int tick, TreeMap<Integer, Keyframe> keyframes) {
         if (!endsScope) {

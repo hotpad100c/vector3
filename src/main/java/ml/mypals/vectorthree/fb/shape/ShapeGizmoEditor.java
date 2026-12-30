@@ -1,6 +1,5 @@
 package ml.mypals.vectorthree.fb.shape;
 
-import ml.mypals.vectorthree.fb.editor.EditorInput;
 import ml.mypals.vectorthree.core.shape.ShapeState;
 import ml.mypals.vectorthree.core.shape.ShapeTimelineSelection;
 import ml.mypals.vectorthree.mc.shape.ShapeTrackRegistry;
@@ -18,6 +17,7 @@ import ml.mypals.vectorthree.mc.render.ScreenLayer;
 import ml.mypals.vectorthree.mc.shape.area.BlastShape;
 import ml.mypals.vectorthree.mixin.flashback.ReplayUIAccessor;
 import com.moulberry.flashback.editor.ui.ReplayUI;
+import ml.mypals.vectorthree.fb.InputHelper;
 import imgui.moulberry90.ImGui;
 import ml.mypals.ryansrenderingkit.builders.shapeBuilders.ShapeGenerator;
 import ml.mypals.ryansrenderingkit.collision.RayModelIntersection;
@@ -118,8 +118,8 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         if (!ReplayUI.isActive()) return;
         Minecraft minecraft = Minecraft.getInstance();
         followMode();
-        if (dragging != null && EditorInput.isGrabbed()) {
-            EditorInput.ungrab();
+        if (dragging != null && ReplayUI.imguiGlfw.isGrabbed()) {
+            ReplayUI.imguiGlfw.ungrab();
         }
 
         if (dragging != null && !ImGui.isMouseDown(1)) {
@@ -163,7 +163,7 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
                 ImGui.setTooltip(BlastShape.pointLabel(state, hovered.point()));
             }
             if (ImGui.isMouseClicked(1) && hovered != null) {
-                EditorInput.ungrab();
+                ReplayUI.imguiGlfw.ungrab();
                 beginDrag(hovered, state, ray, camera);
             } else if (ImGui.isMouseClicked(1) && inViewport && !Editors.ORBIT_GIZMO.isHovering()
                     && !Editors.CAMERA_GIZMO.isHovering() && !Editors.POSE_GIZMO.isHovering()
@@ -217,12 +217,11 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         }
     }
 
-    // Middle click: the clicked surface point, an entity's center, or with Ctrl the cell in front of the clicked face.
     private static Vec3 placementTarget(RayModelIntersection.Ray ray) {
         ViewportPick.Hit hit = ViewportPick.pick(ray.origin, ray.direction);
         if (hit == null) return null;
         if (hit.entity() != null) return hit.entity().getBoundingBox().getCenter();
-        if (EditorInput.isCtrlDown()) return Vec3.atCenterOf(hit.block().getBlockPos().relative(hit.block().getDirection()));
+        if (InputHelper.isCtrlDownRaw()) return Vec3.atCenterOf(hit.block().getBlockPos().relative(hit.block().getDirection()));
         return hit.location();
     }
 
@@ -247,7 +246,6 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         updateAreaSelectionMarker(keyframe.value);
     }
 
-    /** Several shape keyframes edited together; the first member is the one the handles belong to. */
     public void selectGroup(List<GroupTransform.Member> members, Consumer<Map<GroupTransform.Member, ShapeState>> commit) {
         if (isDragging() || members.isEmpty()) return;
         groupCommit = commit;
@@ -316,7 +314,6 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         return result;
     }
 
-    // One shape can be selected at several ticks; the live preview shows the keyframe nearest the playhead.
     private void previewGroup(Map<GroupTransform.Member, ShapeState> states) {
         int cursor = TimelineWindow.getCursorTick();
         Map<String, GroupTransform.Member> nearest = new HashMap<>();
@@ -331,7 +328,7 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
     private Map<GroupTransform.Member, ShapeState> dragGroup(RayModelIntersection.Ray ray) {
         Map<GroupTransform.Member, ShapeState> starts = groupStart;
         if (starts == null) return null;
-        boolean snap = EditorInput.isCtrlDown();
+        boolean snap = InputHelper.isCtrlDownRaw();
         int axis = index(dragging.axis());
         switch (dragging.operation()) {
             case MOVE_FREE -> {
@@ -436,7 +433,6 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         }
     }
 
-    // Geometry handles always follow the shape; move, rotate and scale follow it only in local space.
     private boolean usesLocalAxes(ShapeState state) {
         return mode == GizmoMode.GEOMETRY ? !usesAbsolutePoints(state) : localSpace;
     }
@@ -467,7 +463,6 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         return mode + ":" + state.shapeType() + ":" + points + ":" + state.screen() + blast;
     }
 
-    /** The selected shape is on the UI layer: rays, handles and sizes work in its orthographic space. */
     public @org.jetbrains.annotations.Nullable String selectedShapeId() {
         ShapeKeyframe selected = keyframe;
         if (selected == null) return null;
@@ -479,7 +474,6 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         ShapeKeyframe selected = keyframe;
         if (selected == null) return false;
         ShapeState state = previewState != null ? previewState : selected.value;
-        // An area's corners (geometry mode) pick its source region, which stays in the world.
         return state != null && state.screen() && !(usesAbsolutePoints(state) && mode == GizmoMode.GEOMETRY);
     }
 
@@ -490,8 +484,6 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         return state != null && state.screen();
     }
 
-    // The handles follow the gizmo's space; the bounding box marks the shape itself, so it stays on the UI layer,
-    // while an area's source selection is in the world.
     public boolean ownsScreenOverlay(Identifier id) {
         if (!screenState() || !id.getNamespace().equals(Mod.ID) || !id.getPath().contains(session)) return false;
         String path = id.getPath();
@@ -572,7 +564,6 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
     }
 
     private void add(Operation operation, Axis axis, int point, Identifier model, Color color) {
-        // On the UI layer only the in-plane handles make sense: no depth axis, and only the ring about it.
         if (isScreenSpace() && (operation == Operation.ROTATE ? axis != Axis.Z : axis == Axis.Z)) return;
         ObjModelShape shape = new ObjModelShape(Shape.RenderingType.BATCH, transformer -> {},
                 model, Vec3.ZERO, color, true);
@@ -586,7 +577,6 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         double scale = scaleAt(center);
         for (Handle handle : handles) {
             Vec3 position = handlePosition(state, handle);
-            // An area's corners sit at its source region, far from its center; each gets its own size.
             double handleScale = mode == GizmoMode.GEOMETRY && usesAbsolutePoints(state) ? scaleAt(position) : scale;
             if (handle.operation() == Operation.POINT && state.shapeType().equals("arrow"))
                 handleScale *= ARROW_POINT_GIZMO_SCALE;
@@ -692,12 +682,10 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         areaSelectionBox = null;
     }
 
-    // Area-like shapes: their first two points are the source region's corners, in world coordinates.
     private static boolean usesAbsolutePoints(ShapeState state) {
         return state.shapeType().equals("area") || state.shapeType().equals("blast");
     }
 
-    // A blast's later points are its path, in the shape's local space.
     private static boolean absolutePoint(ShapeState state, int index) {
         return state.shapeType().equals("area") || state.shapeType().equals("blast") && index < 2;
     }
@@ -796,10 +784,9 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         updateColors();
     }
 
-    /** Ctrl snaps whatever the drag changed: positions/points and sizes/scale to 0.5, rotation to 15°. */
     private ShapeState drag(RayModelIntersection.Ray ray, Camera camera) {
         ShapeState result = dragUnsnapped(ray);
-        return result != null && EditorInput.isCtrlDown() ? snapChanged(result) : result;
+        return result != null && InputHelper.isCtrlDownRaw() ? snapChanged(result) : result;
     }
 
     private ShapeState snapChanged(ShapeState state) {
@@ -827,7 +814,6 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         return with(state, position, rotation, scale, size, points);
     }
 
-    /** Snaps {@code value} to the step grid only if the drag moved it away from {@code before}. */
     public static double snap(double value, double before, double step, boolean positive) {
         if (Math.abs(value - before) < 1.0e-6) return value;
         double snapped = Math.round(value / step) * step;
@@ -851,7 +837,7 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
             Vec3 point = intersectPlane(ray, dragOrigin, dragAxis);
             if (point == null) return null;
             double delta = Math.toDegrees(wrapAngle(angleOnPlane(point.subtract(dragOrigin), dragAxis) - dragAngle));
-            if (EditorInput.isCtrlDown()) delta = Math.round(delta / ANGLE_STEP) * ANGLE_STEP;
+            if (InputHelper.isCtrlDownRaw()) delta = Math.round(delta / ANGLE_STEP) * ANGLE_STEP;
             return with(dragStart, null, rotatedAbout(dragStart, dragAxis, delta), null, null, null);
         }
 
@@ -864,7 +850,6 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
                     int index = index(dragging.axis());
                     scale[index] = Math.max(0.001f, scale[index] + (float) delta);
                 } else {
-                    // A world axis stretches each local axis by how much it lines up with it.
                     Axis[] axes = {Axis.X, Axis.Y, Axis.Z};
                     for (int i = 0; i < 3; i++) {
                         double alignment = localAxis(dragStart, axes[i]).dot(dragAxis);
@@ -888,7 +873,6 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         };
     }
 
-    /** The shape's pitch/yaw/roll after turning it {@code degrees} about a world-space axis. */
     public static float[] rotatedAbout(ShapeState state, Vec3 worldAxis, double degrees) {
         Quaternionf parent = parentWorldTransform(state).getNormalizedRotation(new Quaternionf());
         Quaternionf turned = new Quaternionf().rotateAxis((float) Math.toRadians(degrees),
@@ -950,7 +934,6 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         return with(state, null, null, null, size, null);
     }
 
-    /** {@code worldPosition} is where the shape should appear; converted to parent-local before storing. */
     public static ShapeState withPosition(ShapeState state, Vec3 worldPosition) {
         Vector3f local = parentWorldTransform(state).invert().transformPosition(worldPosition.toVector3f());
         return with(state, new float[]{local.x, local.y, local.z}, null, null, null, null);
@@ -1060,7 +1043,6 @@ public final class ShapeGizmoEditor implements ShapeTrackEditor {
         return angle;
     }
 
-    /** Inside the viewport rect and not over an ImGui window drawn on top of it (see EditorCameraController). */
     public static boolean mouseInViewport() {
         var mouse = ReplayUI.getMouseViewportFraction();
         return ReplayUI.isActive() && mouse != null

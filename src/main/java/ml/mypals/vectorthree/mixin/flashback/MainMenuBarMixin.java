@@ -23,7 +23,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Locale;
 
-// Flashback's row of window toggles becomes one Window menu, which also holds vector3's windows.
 @Mixin(value = MainMenuBar.class, remap = false)
 public class MainMenuBarMixin {
     @Inject(method = "renderInner", at = @At(value = "CONSTANT", args = "stringValue=flashback.player_list"))
@@ -31,6 +30,7 @@ public class MainMenuBarMixin {
         vector3$window();
         HelpWindow.renderMenu();
         ml.mypals.vectorthree.fb.camera.MotionPaths.renderMenu();
+
     }
 
     @Unique
@@ -43,10 +43,12 @@ public class MainMenuBarMixin {
         }
         ImGui.separator();
         PropertiesWindow.renderMenuItem();
+        ml.mypals.vectorthree.fb.editor.SceneWindow.renderMenuItem();
         ShapeManagerWindow.renderMenuItem();
         PrefabBasketWindow.renderMenuItem();
         ClipsWindow.renderMenuItem();
         CameraPreview.renderMenuItem();
+        ml.mypals.vectorthree.fb.editor.DualWindow.renderMenu();
         ImGui.separator();
         ml.mypals.vectorthree.fb.editor.PacketCompat.renderMenuItem();
         HistoryWindow.renderMenuItem();

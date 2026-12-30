@@ -1,6 +1,5 @@
 package ml.mypals.vectorthree.core.port;
 
-/** The sockets core code plugs into. The Flashback adapter installs the real implementations at startup. */
 public final class Ports {
     private static volatile ReplayClock clock = ReplayClock.NONE;
     private static volatile EditorViewport viewport = EditorViewport.NONE;

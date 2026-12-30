@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** The scene's global variables: evaluated when read, once per pass, each in a scope of its own. */
 public final class Globals {
     /** Implemented on EditorScene; saved with it by Flashback's reflective Gson. */
     public interface Holder {
@@ -24,7 +23,6 @@ public final class Globals {
         void vector3$setGlobals(GlobalVariable @Nullable [] globals);
     }
 
-    /** The last evaluation of a global: its value, or the error. */
     public record Status(@Nullable Value value, @Nullable String error, int position, Map<String, Value> lets) {}
 
     private static final Map<String, Status> STATUS = new HashMap<>();
@@ -47,7 +45,6 @@ public final class Globals {
         return names;
     }
 
-    /** Forgets the last results, when another replay opens. */
     public static void reset() {
         STATUS.clear();
     }
@@ -80,7 +77,6 @@ public final class Globals {
         }
     }
 
-    /** Evaluates a global for the editor, outside a keyframe pass; errors land in its status. */
     public static void preview(String name, float tick) {
         try {
             get(name, tick);

@@ -4,7 +4,6 @@ import ml.mypals.vectorthree.core.fade.effects.ColorGradingSettings.Rgb;
 
 import java.util.List;
 
-/** Light shafts from the sun: what emits light, how far the rays reach, and how they fade. */
 public record GodRaysSettings(float intensity, float length, float decay, int samples, Rgb tint, float falloff,
                               boolean sky, boolean bright, float threshold, boolean localLights) {
     public static final List<String> CHANNELS = List.of("rays_intensity", "rays_length", "rays_decay", "rays_samples",

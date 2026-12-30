@@ -37,11 +37,9 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
-/** What expressions can read besides time: other tracks' parameters, entities and the camera. */
 final class References {
     private References() {}
 
-    /** A track's editor widgets at a tick ("label#n" to snapshot) and the keyframe they were read from. */
     record Snapshot(Map<String, Object> values, @Nullable Keyframe keyframe) {}
 
     static Value track(String name, float tick) {
@@ -92,7 +90,7 @@ final class References {
         return snapshot;
     }
 
-    private static Map<String, Object> read(Keyframe keyframe) {
+    static Map<String, Object> read(Keyframe keyframe) {
         Map<String, Object> captured = new LinkedHashMap<>();
         ExpressionRuntime.runEditor(() -> captured.putAll(MultiEditSession.capture(() -> keyframe.renderEditKeyframe(edit -> {}), false)));
         return captured;
@@ -107,7 +105,6 @@ final class References {
         return value;
     }
 
-    /** local(p) turns a world position into the shape's own space (where its points live), world(p) the other way. */
     private static Value transform(@Nullable Keyframe keyframe, String owner, String name, Value[] args) {
         boolean toLocal = name.equals("local");
         if (!toLocal && !name.equals("world")) throw new ExprError(owner + " has no " + name + "() (it has: local, world)");
@@ -149,7 +146,6 @@ final class References {
         }
     }
 
-    /** The keyframe being driven, as its keyframes have it before any expression; read at most once. */
     static final class SelfRef implements Value.Obj {
         private final Keyframe keyframe;
         private final String namespace;

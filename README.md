@@ -16,7 +16,9 @@ Animate 3D shapes, text, images and even pieces of the world inside your [Flashb
 
 ### Requirements
 
-Minecraft 26.2 · Fabric Loader · Fabric API · Flashback · RyansRenderingKit
+Minecraft 26.2 · Java 25 · Fabric Loader 0.19.3+ · Fabric API · Flashback 0.43.6
+
+RyansRenderingKit and Emergency Exit are bundled. [26.2 compatibility and build notes](PORT-26.2.md)
 
 ---
 
@@ -36,4 +38,6 @@ Minecraft 26.2 · Fabric Loader · Fabric API · Flashback · RyansRenderingKit
 
 ### 前置
 
-Minecraft 26.2 · Fabric Loader · Fabric API · Flashback · RyansRenderingKit
+Minecraft 26.2 · Java 25 · Fabric Loader 0.19.3+ · Fabric API · Flashback 0.43.6
+
+已内嵌 RyansRenderingKit 和 Emergency Exit。[26.2 适配与构建说明](PORT-26.2.md)

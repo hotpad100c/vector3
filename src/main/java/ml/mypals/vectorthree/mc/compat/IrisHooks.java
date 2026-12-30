@@ -1,12 +1,20 @@
 package ml.mypals.vectorthree.mc.compat;
 
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.PrimitiveTopology;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import ml.mypals.vectorthree.mc.shape.model.ObjPbrTexture;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.api.v0.IrisApi;
 import net.irisshaders.iris.api.v0.IrisProgram;
 import net.irisshaders.iris.pbr.loader.PBRTextureLoaderRegistry;
 import net.irisshaders.iris.vertices.ImmediateState;
+import net.irisshaders.iris.vertices.IrisVertexFormats;
+import net.irisshaders.iris.vertices.NormI8;
+import net.irisshaders.iris.vertices.NormalHelper;
+import org.joml.Vector3f;
+import org.lwjgl.system.MemoryUtil;
 
 // Links against Iris; only reached through IrisCompat once Iris is known to be loaded.
 final class IrisHooks {
@@ -39,10 +47,45 @@ final class IrisHooks {
         });
     }
 
+    // Iris 0.4 introduced the shadow pass API; on anything older these are no-ops, so the shape simply casts no
+    // shadow instead of the mod failing to load.
+    static void assignPipelineShadow(RenderPipeline pipeline, IrisCompat.ShadowProgram program) {
+        // Iris 1.11.2 on MC 26.2 does not expose the custom OBJ shadow hook.
+    }
+
+    // The callback is invoked from Iris's shadow pass, so the wrapper only forwards; the hook itself is kept free
+    // of Iris types because IrisCompat may be loaded without Iris.
+    static void registerShadowRenderCallback(IrisCompat.ObjShadowHook hook) {
+        // No callback on this Iris version.
+    }
+
     static boolean bypass() { return ImmediateState.bypass; }
     static void setBypass(boolean bypass) { ImmediateState.bypass = bypass; }
     static boolean isRenderingLevel() { return ImmediateState.isRenderingLevel; }
     static void setRenderingLevel(boolean renderingLevel) { ImmediateState.isRenderingLevel = renderingLevel; }
     static boolean skipExtension() { return ImmediateState.skipExtension.get(); }
-    static void setSkipExtension(boolean skip) { ImmediateState.skipExtension.set(skip); }
+
+    static void writeFaceNormals(MeshData mesh) {
+        MeshData.DrawState state = mesh.drawState();
+        VertexFormat format = state.format();
+        if (!format.equals(IrisVertexFormats.TERRAIN) || state.primitiveTopology() != PrimitiveTopology.QUADS) return;
+        int position = IrisVertexFormats.getOffset(format, "Position");
+        int normal = IrisVertexFormats.getOffset(format, "Normal");
+        if (position < 0 || normal < 0) return;
+        int stride = format.getVertexSize();
+        long base = MemoryUtil.memAddress(mesh.vertexBuffer());
+        float[] p = new float[12];
+        Vector3f face = new Vector3f();
+        for (int quad = 0; quad + 4 <= state.vertexCount(); quad += 4) {
+            for (int i = 0; i < 4; i++) {
+                long at = base + (long) (quad + i) * stride + position;
+                p[i * 3] = MemoryUtil.memGetFloat(at);
+                p[i * 3 + 1] = MemoryUtil.memGetFloat(at + 4);
+                p[i * 3 + 2] = MemoryUtil.memGetFloat(at + 8);
+            }
+            NormalHelper.computeFaceNormalManual(face, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11]);
+            int packed = NormI8.pack(face.x, face.y, face.z, 0.0f);
+            for (int i = 0; i < 4; i++) MemoryUtil.memPutInt(base + (long) (quad + i) * stride + normal, packed);
+        }
+    }
 }

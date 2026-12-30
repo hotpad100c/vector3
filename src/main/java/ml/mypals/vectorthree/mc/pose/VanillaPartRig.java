@@ -24,13 +24,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** A vanilla model: its {@link ModelPart}s, named by their keys in the parents' children maps. */
 final class VanillaPartRig implements PartRig {
     private final PartTree tree;
     private final PartTree jointTree;
     private final Map<String, String> joints;
     private final Map<String, ModelPart> parts = new LinkedHashMap<>();
-    // What each joined part was carried by this frame (in its parent's space), so its own rotation and offset can be told.
     private final Map<String, Matrix4f> carries = new HashMap<>();
 
     VanillaPartRig(Model<?> model) {
@@ -93,8 +91,6 @@ final class VanillaPartRig implements PartRig {
             });
             return;
         }
-        // Parents first. A part that moved (by its own limb, or because what it is joined to moved) carries the joined
-        // parts along: each takes the same rigid move about the hinge, on top of what its own limb gives it.
         Map<String, Matrix4f> moved = new HashMap<>();
         for (String name : jointTree.names()) {
             ModelPart part = parts.get(name);
@@ -128,7 +124,6 @@ final class VanillaPartRig implements PartRig {
         }
     }
 
-    // The part's place in its parent's space, as ModelPart#translateAndRotate takes it there.
     private static Matrix4f placement(ModelPart part) {
         return new Matrix4f().translation(part.x / 16f, part.y / 16f, part.z / 16f).rotateZYX(part.zRot, part.yRot, part.xRot);
     }
@@ -177,7 +172,6 @@ final class VanillaPartRig implements PartRig {
             Matrix4f parentMatrix = stack.last().pose();
             Vector3f pivot = parentMatrix.transformPosition(new Vector3f(part.x / 16f, part.y / 16f, part.z / 16f));
             PartPose rest = part.getInitialPose();
-            // The part's own place is where it is drawn less what a joint carried it by.
             float x = part.x, y = part.y, z = part.z, xRot = part.xRot, yRot = part.yRot, zRot = part.zRot;
             Quaternionf carry = new Quaternionf();
             Matrix4f carried = carries.get(name);

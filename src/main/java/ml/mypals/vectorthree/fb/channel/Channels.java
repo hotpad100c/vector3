@@ -14,14 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/**
- * Per-channel keyframing. On a track switched to it, each channel is evaluated over only the keyframes that key it,
- * through the track's normal evaluation (interpolation types, smooth neighbours, speed curves and repeat all apply
- * per channel for free), and the results are put together. Before a channel's first keyframe and after its last, the
- * channel holds that keyframe's value.
- */
 public final class Channels {
-    /** Implemented on KeyframeTrack. */
     public interface TrackHolder {
         boolean vector3$perChannel();
 
@@ -49,7 +42,6 @@ public final class Channels {
         ((TrackHolder) track).vector3$setPerChannel(enabled);
     }
 
-    /** Whether the track needs the per-channel path this call; otherwise it evaluates as usual. */
     public static boolean handles(KeyframeTrack track) {
         if (EVALUATING.get() || !enabled(track)) return false;
         for (Keyframe keyframe : track.keyframesByTick.values()) {
@@ -67,7 +59,6 @@ public final class Channels {
             if (full == null) return null;
             Object base = spec.result(full);
             if (base == null) return full;
-            // The track's own repeat decides where in the cycle every channel is.
             float at = TrackRepeat.of(track).remap(track.keyframesByTick, tick);
             List<String> channels = spec.channels(track.keyframesByTick.values());
             Map<String, Object> byChannel = new HashMap<>();
@@ -95,7 +86,6 @@ public final class Channels {
         ((TrackManagement.Holder) channelTrack).vector3$setSolo(((TrackManagement.Holder) track).vector3$solo());
         KeyframeChange change = channelTrack.createKeyframeChange(tick, mapping);
         if (change == null) {
-            // Outside the channel's own keyframes it holds the nearest one.
             Map.Entry<Integer, Keyframe> held = tick < keyed.firstKey() ? keyed.firstEntry() : keyed.floorEntry((int) tick);
             if (held == null) held = keyed.lastEntry();
             change = held.getValue().createChange();

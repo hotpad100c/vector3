@@ -23,7 +23,6 @@ final class GeckoLibHooks {
         GeoReplacedEntityPreRenderEvent.EVENT.register(event -> poseDraw(((GeoReplacedEntityPreRenderEvent) event).getRenderPassInfo()));
     }
 
-    /** @return true: the draw goes on */
     @SuppressWarnings({"rawtypes", "unchecked"})
     private static boolean poseDraw(RenderPassInfo info) {
         GeoRenderState state = info.renderState();

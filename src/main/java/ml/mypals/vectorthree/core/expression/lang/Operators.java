@@ -24,7 +24,6 @@ final class Operators {
         return r != 0 && (r < 0) != (y < 0) ? r + y : r;
     }
 
-    /** Element-wise over vectors, a number broadcasting to every component. */
     static Value zip(Value a, Value b, DoubleBinaryOperator math) {
         if (a instanceof Value.Vec x && b instanceof Value.Vec y) {
             double[] result = new double[Math.max(x.values().length, y.values().length)];

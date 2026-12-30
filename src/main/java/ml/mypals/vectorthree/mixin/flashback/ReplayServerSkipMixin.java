@@ -45,14 +45,15 @@ public abstract class ReplayServerSkipMixin {
         TimeMap map = ProjectClock.map();
         int last = ProjectClock.lastTick(), project = ProjectClock.tick();
         boolean playing = ProjectClock.playing();
-        if (playing && project < map.end()) project++;
+        int end = ProjectClock.end();
+        if (playing && project < end) project++;
         project = LoopKeyframeType.resolve(LoopKeyframeType.scopes(editorState), last, project, replayPaused);
         if (!replayPaused) {
             project = PlaybackRange.resolve(editorState, last, project);
             project = SkipKeyframeType.resolve(SkipKeyframeType.scopes(editorState), project);
         }
-        if (playing) replayPaused = project >= map.end();
-        if (playing && project > map.end()) project = map.end();
+        if (playing) replayPaused = project >= end;
+        if (playing && project > end) project = end;
         ProjectClock.set(project);
         targetTick = map.physical(project);
     }

@@ -6,11 +6,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
 
-/**
- * One LookTo keyframe. From a keyframe that doesn't end the scope until the next keyframe, the camera
- * looks at a point blended from this keyframe's target toward the next one's; an ending keyframe
- * only supplies that final target. The target's fields stay flat so older saves still load.
- */
 public record LookTo(boolean endsScope, Target.Kind kind, @Nullable UUID entity, BodyPart bodyPart,
                      double x, double y, double z, @Nullable String shapeId) {
 

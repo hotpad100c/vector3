@@ -17,7 +17,6 @@ import java.lang.reflect.Type;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Registers {@link CustomKeyframeType}s with Flashback and saves their keyframes as {type, value}. */
 public final class CustomKeyframes implements JsonSerializer<CustomKeyframe<?>>, JsonDeserializer<CustomKeyframe<?>> {
     public static final CustomKeyframes SERIALIZER = new CustomKeyframes();
     private static final Map<String, CustomKeyframeType<?>> TYPES = new LinkedHashMap<>();

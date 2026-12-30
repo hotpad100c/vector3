@@ -6,7 +6,6 @@ import imgui.moulberry90.flag.ImGuiCol;
 import imgui.moulberry90.flag.ImGuiHoveredFlags;
 import net.minecraft.client.resources.language.I18n;
 
-/** Covers the disagreeing parts of the widget just drawn with a "-". */
 final class MixedOverlay {
     private static final String DASH = "-";
 
